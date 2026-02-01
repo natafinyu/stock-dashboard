@@ -623,6 +623,24 @@ def init_db():
             )
         """))
 
+        # Analyst recommendations cache
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS analyst_recommendations (
+                symbol TEXT PRIMARY KEY,
+                rating TEXT,
+                rating_color TEXT,
+                score REAL,
+                strong_buy INTEGER,
+                buy INTEGER,
+                hold INTEGER,
+                sell INTEGER,
+                strong_sell INTEGER,
+                total_analysts INTEGER,
+                period TEXT,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+
         # ========== JOURNAL ENTRIES ==========
         conn.execute(sql_for_db("""
             CREATE TABLE IF NOT EXISTS journal_entries (
@@ -832,6 +850,36 @@ def save_stock_data(data):
                   stock["change"], stock["change_pct"], stock["volume"]))
         conn.commit()
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Saved {len(data)} stock records to database")
+
+    # Also fetch and cache analyst recommendations for US stocks
+    fetch_and_cache_recommendations([s["symbol"] for s in data])
+
+
+def fetch_and_cache_recommendations(symbols):
+    """Fetch and cache analyst recommendations for symbols (US stocks only)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    # Filter to only US stocks (no crypto, no TLV)
+    us_symbols = [s for s in symbols if not s.endswith("-USD") and not s.endswith(".TA")]
+
+    if not us_symbols:
+        return
+
+    cached_count = 0
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = {executor.submit(fetch_analyst_recommendation, sym): sym for sym in us_symbols}
+        for future in as_completed(futures):
+            symbol = futures[future]
+            try:
+                rec = future.result()
+                if rec:
+                    cache_analyst_recommendation(symbol, rec)
+                    cached_count += 1
+            except Exception as e:
+                print(f"Error caching recommendation for {symbol}: {e}")
+
+    if cached_count > 0:
+        print(f"[{datetime.now().strftime('%H:%M:%S')}] Cached {cached_count} analyst recommendations")
 
 
 def get_latest_stocks():
@@ -1666,6 +1714,67 @@ def fetch_analyst_recommendation(symbol):
         return None
 
 
+def cache_analyst_recommendation(symbol, rec):
+    """Cache analyst recommendation in database."""
+    if not rec:
+        return
+    with get_db() as conn:
+        if USE_POSTGRES:
+            conn.execute("""
+                INSERT INTO analyst_recommendations
+                (symbol, rating, rating_color, score, strong_buy, buy, hold, sell, strong_sell, total_analysts, period, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                ON CONFLICT (symbol) DO UPDATE SET
+                    rating = EXCLUDED.rating, rating_color = EXCLUDED.rating_color, score = EXCLUDED.score,
+                    strong_buy = EXCLUDED.strong_buy, buy = EXCLUDED.buy, hold = EXCLUDED.hold,
+                    sell = EXCLUDED.sell, strong_sell = EXCLUDED.strong_sell,
+                    total_analysts = EXCLUDED.total_analysts, period = EXCLUDED.period,
+                    updated_at = CURRENT_TIMESTAMP
+            """, (symbol, rec["rating"], rec["rating_color"], rec["score"],
+                  rec["strong_buy"], rec["buy"], rec["hold"], rec["sell"], rec["strong_sell"],
+                  rec["total_analysts"], rec.get("period")))
+        else:
+            conn.execute("""
+                INSERT OR REPLACE INTO analyst_recommendations
+                (symbol, rating, rating_color, score, strong_buy, buy, hold, sell, strong_sell, total_analysts, period, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """, (symbol, rec["rating"], rec["rating_color"], rec["score"],
+                  rec["strong_buy"], rec["buy"], rec["hold"], rec["sell"], rec["strong_sell"],
+                  rec["total_analysts"], rec.get("period")))
+        conn.commit()
+
+
+def get_cached_recommendations(symbols):
+    """Get cached analyst recommendations for multiple symbols."""
+    if not symbols:
+        return {}
+
+    recommendations = {}
+    with get_db() as conn:
+        placeholders = ','.join(['?' if not USE_POSTGRES else '%s' for _ in symbols])
+        rows = conn.execute(f"""
+            SELECT symbol, rating, rating_color, score, strong_buy, buy, hold, sell, strong_sell, total_analysts, period
+            FROM analyst_recommendations
+            WHERE symbol IN ({placeholders})
+        """, symbols if not USE_POSTGRES else tuple(symbols)).fetchall()
+
+        for row in rows:
+            recommendations[row["symbol"]] = {
+                "rating": row["rating"],
+                "rating_color": row["rating_color"],
+                "score": row["score"],
+                "strong_buy": row["strong_buy"],
+                "buy": row["buy"],
+                "hold": row["hold"],
+                "sell": row["sell"],
+                "strong_sell": row["strong_sell"],
+                "total_analysts": row["total_analysts"],
+                "period": row["period"]
+            }
+
+    return recommendations
+
+
 def load_exchange_symbols(exchange_code):
     """Load stock symbols from Finnhub for a given exchange."""
     if not FINNHUB_API_KEY:
@@ -2019,9 +2128,8 @@ async def get_portfolio(category_id: int = None):
                 except:
                     quotes[symbol] = None
 
-    # Skip live analyst recommendations to keep page load instant
-    # TODO: Cache recommendations in database if needed
-    recommendations = {}
+    # Use cached analyst recommendations (background fetcher keeps them updated)
+    recommendations = get_cached_recommendations(symbols)
 
     # Get cached dividend data (no API calls - just read from DB)
     dividend_cache = {}
@@ -3394,6 +3502,24 @@ async def get_dashboard_data(user_id: int = DEFAULT_USER_ID):
     total_outflow = total_monthly_expenses + monthly_payments
     net_monthly_savings = total_monthly_income - total_outflow
 
+    # Get analyst recommendations for portfolio stocks
+    recommendations = get_cached_recommendations(symbols)
+    analyst_summary = []
+    for row in portfolio_rows:
+        rec = recommendations.get(row["symbol"])
+        if rec:
+            quote = quotes.get(row["symbol"])
+            market_value = quote["price"] * row["quantity"] if quote and quote.get("price") else 0
+            analyst_summary.append({
+                "symbol": row["symbol"],
+                "name": row["name"],
+                "rating": rec["rating"],
+                "rating_color": rec["rating_color"],
+                "score": rec["score"],
+                "total_analysts": rec["total_analysts"],
+                "market_value": round(market_value, 2)
+            })
+
     return {
         "net_worth": round(net_worth, 2),
         "total_assets": round(total_assets, 2),
@@ -3476,7 +3602,8 @@ async def get_dashboard_data(user_id: int = DEFAULT_USER_ID):
                                         real_estate_taxable_gain + real_estate_tax_exempt_gain) -
                                        (portfolio_estimated_tax + real_estate_estimated_tax), 2)
             }
-        }
+        },
+        "analyst_signals": analyst_summary
     }
 
 

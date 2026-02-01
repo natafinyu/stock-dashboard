@@ -876,6 +876,7 @@
                                     <th>Price</th>
                                     <th>Value</th>
                                     <th>Gain</th>
+                                    <th>Analyst</th>
                                     <th>Tax</th>
                                     <th>Div</th>
                                     <th></th>
@@ -890,6 +891,16 @@
                                         <td>$${h.market_value?.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) || '0'}</td>
                                         <td class="${(h.gain_loss || 0) >= 0 ? 'text-up' : 'text-down'}">
                                             ${h.gain_loss !== null ? ((h.gain_loss >= 0 ? '+' : '') + h.gain_loss_pct?.toFixed(1) + '%') : '-'}
+                                        </td>
+                                        <td>
+                                            ${h.analyst_rating ? `<span style="
+                                                background: ${h.analyst_rating_color}22;
+                                                color: ${h.analyst_rating_color};
+                                                padding: 2px 6px;
+                                                border-radius: 4px;
+                                                font-size: 11px;
+                                                font-weight: 500;
+                                            ">${h.analyst_rating}</span>` : '<span style="color: var(--text-muted);">-</span>'}
                                         </td>
                                         <td class="${h.tax_exempt ? 'text-muted' : (h.estimated_tax > 0 ? 'text-down' : 'text-muted')}">
                                             ${h.tax_exempt ? 'Exempt' : (h.estimated_tax > 0 ? '-$' + h.estimated_tax.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) : '-')}
