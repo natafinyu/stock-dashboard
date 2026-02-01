@@ -1,0 +1,38 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv
+venv/
+ENV/
+env/
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Local development
+*.db
+stocks.db
+.env
+.env.local
+
+# Documentation
+*.md
+!CLAUDE.md
+
+# AWS/Deployment
+.aws-sam
+samconfig.toml
+
+# Misc
+.DS_Store
+*.log

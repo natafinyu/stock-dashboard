@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portfolio - wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Portfolio-specific styles */
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: var(--space-4);
+            margin-bottom: var(--space-6);
+        }
+        .summary-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+            text-align: center;
+        }
+        .summary-card .label {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            margin-bottom: var(--space-2);
+        }
+        .summary-card .value {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+        }
+        .summary-card .value.positive { color: var(--semantic-up); }
+        .summary-card .value.negative { color: var(--semantic-down); }
+
+        /* Tax badge */
+        .tax-badge {
+            display: inline-block;
+            font-size: 9px;
+            background: var(--semantic-up);
+            color: var(--bg-base);
+            padding: 1px 4px;
+            border-radius: 3px;
+            margin-left: 4px;
+            font-weight: var(--font-bold);
+            vertical-align: middle;
+        }
+
+        /* Dividend Tooltip */
+        .summary-card.has-tooltip {
+            position: relative;
+            cursor: pointer;
+        }
+        .dividend-tooltip {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-3);
+            min-width: 220px;
+            z-index: 100;
+            margin-top: var(--space-2);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+        }
+        .summary-card.has-tooltip:hover .dividend-tooltip {
+            display: block;
+        }
+        .dividend-tooltip::before {
+            content: '';
+            position: absolute;
+            top: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-left: 6px solid transparent;
+            border-right: 6px solid transparent;
+            border-bottom: 6px solid var(--border-default);
+        }
+        .dividend-tooltip-title {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            margin-bottom: var(--space-2);
+            text-align: left;
+        }
+        .dividend-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: var(--space-1) 0;
+            font-size: var(--text-sm);
+        }
+        .dividend-item .symbol {
+            color: var(--accent-primary);
+            font-weight: var(--font-medium);
+        }
+        .dividend-item .amount {
+            color: var(--semantic-up);
+            font-weight: var(--font-medium);
+        }
+        .dividend-item .yield {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            margin-left: var(--space-2);
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            gap: var(--space-6);
+        }
+        @media (max-width: 1000px) {
+            .main-grid { grid-template-columns: 1fr; }
+        }
+
+        .search-wrapper { position: relative; }
+        .search-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            max-height: 300px;
+            overflow-y: auto;
+            z-index: 100;
+            display: none;
+        }
+        .search-results.show { display: block; }
+        .search-item {
+            padding: var(--space-3);
+            cursor: pointer;
+            border-bottom: 1px solid var(--border-subtle);
+            transition: background var(--transition-fast);
+        }
+        .search-item:hover { background: var(--bg-hover); }
+        .search-item:last-child { border-bottom: none; }
+        .search-item .symbol { font-weight: var(--font-semibold); color: var(--accent-primary); }
+        .search-item .name { color: var(--text-tertiary); font-size: var(--text-sm); }
+
+        .category-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+            margin-bottom: var(--space-4);
+        }
+        .category-pill {
+            padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-full);
+            font-size: var(--text-sm);
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all var(--transition-fast);
+        }
+        .category-pill:hover { opacity: 0.8; }
+        .category-pill.selected { border-color: white; }
+
+        .portfolio-section { margin-bottom: var(--space-6); }
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-4);
+            padding-bottom: var(--space-3);
+            border-bottom: 2px solid;
+        }
+        .section-header h3 {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            font-size: var(--text-lg);
+        }
+        .section-total {
+            font-size: var(--text-xl);
+            font-weight: var(--font-bold);
+        }
+
+        .symbol-cell {
+            font-weight: var(--font-semibold);
+            color: var(--accent-primary);
+        }
+        .actions-cell {
+            display: flex;
+            gap: var(--space-2);
+        }
+        .btn-icon {
+            background: none;
+            border: none;
+            color: var(--text-tertiary);
+            cursor: pointer;
+            padding: var(--space-1);
+            font-size: var(--text-lg);
+            transition: color var(--transition-fast);
+        }
+        .btn-icon:hover { color: var(--text-primary); }
+        .btn-icon.delete:hover { color: var(--semantic-down); }
+
+        .time-range-btns {
+            display: flex;
+            gap: var(--space-2);
+        }
+        .time-btn {
+            padding: var(--space-2) var(--space-3);
+            background: var(--bg-elevated);
+            color: var(--text-tertiary);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            font-size: var(--text-xs);
+            transition: all var(--transition-fast);
+        }
+        .time-btn:hover { background: var(--bg-hover); }
+        .time-btn.active {
+            background: var(--accent-primary);
+            color: white;
+            border-color: var(--accent-primary);
+        }
+        .history-stats {
+            display: flex;
+            gap: var(--space-5);
+            font-size: var(--text-sm);
+        }
+        .history-stat { color: var(--text-tertiary); }
+        .history-stat strong { margin-left: var(--space-1); }
+        .history-stat strong.positive { color: var(--semantic-up); }
+        .history-stat strong.negative { color: var(--semantic-down); }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            display: none;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-xl);
+            padding: var(--space-6);
+            width: 420px;
+            max-width: 90%;
+        }
+        .modal h3 { margin-bottom: var(--space-5); color: var(--text-primary); }
+        .modal-actions {
+            display: flex;
+            gap: var(--space-3);
+            margin-top: var(--space-5);
+        }
+        .modal-actions .btn { flex: 1; }
+
+        /* Collapsible panel */
+        .collapsible-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        .collapsible-header h2 {
+            font-size: var(--text-lg);
+            color: var(--text-primary);
+            margin: 0;
+        }
+        .collapse-icon {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-tertiary);
+            transition: transform var(--transition-fast);
+        }
+        .collapsible-header.collapsed .collapse-icon {
+            transform: rotate(-90deg);
+        }
+        .collapsible-content {
+            margin-top: var(--space-4);
+            overflow: hidden;
+            transition: max-height 0.3s ease, opacity 0.2s ease;
+            max-height: 1000px;
+            opacity: 1;
+        }
+        .collapsible-content.collapsed {
+            max-height: 0;
+            opacity: 0;
+            margin-top: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="app-sidebar">
+            <div class="sidebar-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <a href="/" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        Home
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Wealth</div>
+                    <a href="/portfolio" class="nav-item active">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                                <polyline points="16 7 22 7 22 13"></polyline>
+                            </svg>
+                        </span>
+                        Portfolio
+                    </a>
+                    <a href="/real-estate" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </span>
+                        Real Estate
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Money Flow</div>
+                    <a href="/income" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                        </span>
+                        Income
+                    </a>
+                    <a href="/expenses" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </span>
+                        Expenses
+                    </a>
+                    <a href="/liabilities" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                                <line x1="1" y1="10" x2="23" y2="10"></line>
+                            </svg>
+                        </span>
+                        Liabilities
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reflect</div>
+                    <a href="/journal" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        Journal
+                    </a>
+                </div>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/admin" class="nav-item">
+                    <span class="nav-item-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </span>
+                    Settings
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="app-main">
+            <header class="page-header">
+                <h1 class="page-greeting">Portfolio</h1>
+                <p class="page-subtitle">Track your investments and monitor performance.</p>
+            </header>
+
+            <!-- Summary Cards -->
+            <div class="summary-cards">
+                <div class="summary-card">
+                    <div class="label">Total Value</div>
+                    <div class="value" id="totalValue">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Total Cost</div>
+                    <div class="value" id="totalCost">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Gain/Loss</div>
+                    <div class="value" id="totalGain">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Return</div>
+                    <div class="value" id="totalReturn">0%</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Holdings</div>
+                    <div class="value" id="holdingsCount">0</div>
+                </div>
+                <div class="summary-card has-tooltip" id="dividendCard">
+                    <div class="label">Annual Div</div>
+                    <div class="value positive" id="annualDividends">$0</div>
+                    <div class="dividend-tooltip" id="dividendTooltip">
+                        <div class="dividend-tooltip-title">Top Contributors</div>
+                        <div id="dividendBreakdown">
+                            <div style="color: var(--text-muted); font-size: var(--text-xs);">No dividend data</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="summary-card has-tooltip" id="taxCard">
+                    <div class="label">Est. Tax (25%)</div>
+                    <div class="value negative" id="estimatedTax">$0</div>
+                    <div class="dividend-tooltip" id="taxTooltip">
+                        <div class="dividend-tooltip-title">Tax Breakdown</div>
+                        <div id="taxBreakdown">
+                            <div class="dividend-item">
+                                <span>Taxable Gain</span>
+                                <span class="amount" id="taxableGain">$0</span>
+                            </div>
+                            <div class="dividend-item">
+                                <span>Tax Exempt Gain</span>
+                                <span class="amount" style="color: var(--semantic-up);" id="taxExemptGain">$0</span>
+                            </div>
+                            <div class="dividend-item" style="border-top: 1px solid var(--border-subtle); margin-top: var(--space-2); padding-top: var(--space-2);">
+                                <span>Gain After Tax</span>
+                                <span class="amount" id="gainAfterTax">$0</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Portfolio History Chart -->
+            <div class="card" style="margin-bottom: var(--space-6);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
+                    <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin: 0;">Portfolio History</h2>
+                    <div class="time-range-btns">
+                        <button class="time-btn active" data-days="1" onclick="setHistoryRange(1)">1D</button>
+                        <button class="time-btn" data-days="7" onclick="setHistoryRange(7)">1W</button>
+                        <button class="time-btn" data-days="30" onclick="setHistoryRange(30)">1M</button>
+                        <button class="time-btn" data-days="90" onclick="setHistoryRange(90)">3M</button>
+                    </div>
+                </div>
+                <div class="history-stats">
+                    <span class="history-stat">1D: <strong id="change1d">-</strong></span>
+                    <span class="history-stat">1W: <strong id="change1w">-</strong></span>
+                    <span class="history-stat">1M: <strong id="change1m">-</strong></span>
+                </div>
+                <div class="chart-container" style="height: 200px; margin-top: var(--space-4);">
+                    <canvas id="historyChart"></canvas>
+                </div>
+            </div>
+
+            <div class="main-grid">
+                <!-- Add Stock Panel -->
+                <div>
+                    <div class="card">
+                        <div class="collapsible-header collapsed" onclick="toggleAddStock()">
+                            <h2>Add Stock</h2>
+                            <span class="collapse-icon">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                            </span>
+                        </div>
+                        <div class="collapsible-content collapsed" id="addStockContent">
+
+                        <div class="form-group">
+                            <label class="form-label">Exchange</label>
+                            <select id="exchangeFilter" class="form-input" onchange="onExchangeChange()">
+                                <option value="">All Exchanges</option>
+                                <option value="US">US (NYSE, NASDAQ)</option>
+                                <option value="TLV">TLV (Tel Aviv)</option>
+                                <option value="CRYPTO">Crypto</option>
+                            </select>
+                        </div>
+                        <div class="form-group search-wrapper">
+                            <label class="form-label">Search Stock</label>
+                            <input type="text" id="stockSearch" class="form-input" placeholder="Search by symbol or name..." autocomplete="off">
+                            <div class="search-results" id="searchResults"></div>
+                        </div>
+
+                        <div id="selectedStock" style="display:none; margin-bottom: var(--space-4); padding: var(--space-3); background: var(--bg-base); border-radius: var(--radius-md);">
+                            <span class="symbol-cell" id="selectedSymbol"></span>
+                            <span id="selectedName" style="color: var(--text-tertiary); margin-left: var(--space-2);"></span>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Category</label>
+                            <div class="category-pills" id="categoryPills"></div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+                            <div class="form-group">
+                                <label class="form-label">Quantity</label>
+                                <input type="number" id="quantity" class="form-input" placeholder="0" min="0" step="any">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Purchase Price</label>
+                                <input type="number" id="purchasePrice" class="form-input" placeholder="0.00" min="0" step="0.01">
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary" id="addBtn" onclick="addStock()" disabled style="width: 100%; margin-top: var(--space-2);">Add to Portfolio</button>
+                        </div><!-- end collapsible-content -->
+                    </div>
+
+                    <!-- Category Chart -->
+                    <div class="card" style="margin-top: var(--space-4);">
+                        <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin-bottom: var(--space-4);">Allocation</h2>
+                        <div class="chart-container" style="height: 200px;">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Holdings -->
+                <div class="card">
+                    <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin-bottom: var(--space-4);">Holdings</h2>
+                    <div id="portfolioContent">
+                        <div class="empty-state">Loading portfolio...</div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Edit Modal -->
+    <div class="modal-overlay" id="editModal">
+        <div class="modal">
+            <h3>Edit: <span id="editSymbol"></span></h3>
+            <input type="hidden" id="editId">
+            <div class="form-group">
+                <label class="form-label">Category</label>
+                <select id="editCategory" class="form-input">
+                    <option value="">Uncategorized</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Quantity</label>
+                <input type="number" id="editQuantity" class="form-input" min="0" step="any">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Purchase Price</label>
+                <input type="number" id="editPurchasePrice" class="form-input" min="0" step="0.01">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Custom Dividend Yield %</label>
+                <input type="number" id="editDividendYield" class="form-input" min="0" max="200" step="0.1" placeholder="Leave empty for API data">
+                <p style="color: var(--text-muted); font-size: var(--text-xs); margin-top: var(--space-1);">Override for ETFs like MSTY, QYLD</p>
+            </div>
+            <div class="form-group">
+                <label class="form-label" style="display: flex; align-items: center; gap: var(--space-2); cursor: pointer;">
+                    <input type="checkbox" id="editTaxExempt" style="width: 18px; height: 18px; cursor: pointer;">
+                    <span>Tax Exempt</span>
+                </label>
+                <p style="color: var(--text-muted); font-size: var(--text-xs); margin-top: var(--space-1);">Check if gains from this holding are tax exempt (e.g., IRA, 401k, or held in tax-advantaged account)</p>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function toggleAddStock() {
+            const header = document.querySelector('.collapsible-header');
+            const content = document.getElementById('addStockContent');
+            header.classList.toggle('collapsed');
+            content.classList.toggle('collapsed');
+        }
+
+        let categories = [];
+        let selectedCategory = null;
+        let selectedStockData = null;
+        let categoryChart = null;
+        let historyChart = null;
+        let historyDays = 1;
+
+        loadCategories();
+        loadPortfolio();
+        loadPortfolioSummary();
+        loadHistoryChart();
+
+        const searchInput = document.getElementById('stockSearch');
+        const searchResults = document.getElementById('searchResults');
+        let searchTimeout = null;
+
+        searchInput.addEventListener('input', (e) => {
+            clearTimeout(searchTimeout);
+            const query = e.target.value.trim();
+            if (query.length < 1) {
+                searchResults.classList.remove('show');
+                return;
+            }
+            searchTimeout = setTimeout(() => searchStocks(query), 300);
+        });
+
+        searchInput.addEventListener('focus', () => {
+            if (searchResults.children.length > 0) {
+                searchResults.classList.add('show');
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.search-wrapper')) {
+                searchResults.classList.remove('show');
+            }
+        });
+
+        async function searchStocks(query) {
+            try {
+                const exchange = document.getElementById('exchangeFilter').value;
+                let url = `/api/symbols/search?q=${encodeURIComponent(query)}`;
+                if (exchange) {
+                    url += `&exchange=${exchange}`;
+                }
+                const response = await fetch(url);
+                const results = await response.json();
+
+                if (results.length === 0) {
+                    searchResults.innerHTML = '<div class="search-item" style="color: var(--text-muted);">No results found</div>';
+                } else {
+                    searchResults.innerHTML = results.map(stock => {
+                        const exchangeBadge = getExchangeBadge(stock.exchange);
+                        return `
+                            <div class="search-item" onclick="selectStock('${stock.symbol}', '${stock.name.replace(/'/g, "\\'")}', '${stock.exchange}')">
+                                <span class="symbol">${stock.symbol}</span>
+                                <span class="name">${stock.name}</span>
+                                ${exchangeBadge}
+                            </div>
+                        `;
+                    }).join('');
+                }
+                searchResults.classList.add('show');
+            } catch (error) {
+                console.error('Search failed:', error);
+            }
+        }
+
+        function getExchangeBadge(exchange) {
+            const colors = {
+                'US': 'var(--accent-primary)',
+                'TLV': '#0066cc',
+                'CRYPTO': '#f7931a'
+            };
+            const color = colors[exchange] || 'var(--text-muted)';
+            return `<span style="float:right; color: ${color}; font-size: var(--text-xs); font-weight: 500;">${exchange}</span>`;
+        }
+
+        function onExchangeChange() {
+            // Clear previous results and trigger new search if there's a query
+            const query = document.getElementById('stockSearch').value.trim();
+            if (query.length >= 1) {
+                searchStocks(query);
+            }
+        }
+
+        function selectStock(symbol, name, exchange) {
+            selectedStockData = { symbol, name, exchange };
+            document.getElementById('selectedSymbol').textContent = symbol;
+            document.getElementById('selectedName').textContent = name;
+            document.getElementById('selectedStock').style.display = 'block';
+            searchResults.classList.remove('show');
+            searchInput.value = '';
+            updateAddButton();
+        }
+
+        async function loadCategories() {
+            try {
+                const response = await fetch('/api/categories');
+                categories = await response.json();
+
+                const container = document.getElementById('categoryPills');
+                container.innerHTML = categories.map(cat => `
+                    <div class="category-pill" data-id="${cat.id}"
+                         style="background:${cat.color}20; color:${cat.color};"
+                         onclick="selectCategory(${cat.id}, this)">
+                        ${cat.name}
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Failed to load categories:', error);
+            }
+        }
+
+        function selectCategory(id, el) {
+            document.querySelectorAll('.category-pill').forEach(p => p.classList.remove('selected'));
+            if (selectedCategory === id) {
+                selectedCategory = null;
+            } else {
+                selectedCategory = id;
+                el.classList.add('selected');
+            }
+            updateAddButton();
+        }
+
+        function updateAddButton() {
+            const btn = document.getElementById('addBtn');
+            const qty = parseFloat(document.getElementById('quantity').value) || 0;
+            btn.disabled = !selectedStockData || qty <= 0;
+        }
+
+        document.getElementById('quantity').addEventListener('input', updateAddButton);
+
+        async function addStock() {
+            if (!selectedStockData) return;
+
+            const quantity = parseFloat(document.getElementById('quantity').value) || 0;
+            const purchasePrice = parseFloat(document.getElementById('purchasePrice').value) || null;
+
+            if (quantity <= 0) {
+                alert('Please enter a valid quantity');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/portfolio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        symbol: selectedStockData.symbol,
+                        name: selectedStockData.name,
+                        exchange: selectedStockData.exchange,
+                        quantity,
+                        purchase_price: purchasePrice,
+                        category_id: selectedCategory
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    selectedStockData = null;
+                    document.getElementById('selectedStock').style.display = 'none';
+                    document.getElementById('quantity').value = '';
+                    document.getElementById('purchasePrice').value = '';
+                    updateAddButton();
+                    loadPortfolio();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to add stock: ' + error.message);
+            }
+        }
+
+        async function loadPortfolio() {
+            try {
+                const response = await fetch('/api/portfolio');
+                const data = await response.json();
+
+                document.getElementById('totalValue').textContent = '$' + data.summary.total_value.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+                document.getElementById('totalCost').textContent = '$' + data.summary.total_cost.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+
+                const gainEl = document.getElementById('totalGain');
+                gainEl.textContent = (data.summary.total_gain >= 0 ? '+$' : '-$') + Math.abs(data.summary.total_gain).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+                gainEl.className = 'value ' + (data.summary.total_gain >= 0 ? 'positive' : 'negative');
+
+                const returnEl = document.getElementById('totalReturn');
+                returnEl.textContent = (data.summary.total_gain_pct >= 0 ? '+' : '') + data.summary.total_gain_pct.toFixed(1) + '%';
+                returnEl.className = 'value ' + (data.summary.total_gain_pct >= 0 ? 'positive' : 'negative');
+
+                document.getElementById('holdingsCount').textContent = data.summary.holdings_count;
+                document.getElementById('annualDividends').textContent = '$' + (data.summary.total_annual_dividends || 0).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+
+                // Populate dividend breakdown tooltip
+                updateDividendBreakdown(data.holdings);
+
+                // Update tax summary
+                if (data.tax_summary) {
+                    document.getElementById('estimatedTax').textContent = '$' + (data.tax_summary.estimated_tax || 0).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+                    document.getElementById('taxableGain').textContent = '$' + (data.tax_summary.taxable_gain || 0).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+                    document.getElementById('taxExemptGain').textContent = '$' + (data.tax_summary.tax_exempt_gain || 0).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+                    document.getElementById('gainAfterTax').textContent = '$' + (data.tax_summary.gain_after_tax || 0).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+                }
+
+                renderHoldings(data.holdings, data.by_category);
+                updateCategoryChart(data.by_category);
+
+            } catch (error) {
+                document.getElementById('portfolioContent').innerHTML = `<div class="empty-state">Error loading portfolio: ${error.message}</div>`;
+            }
+        }
+
+        function updateDividendBreakdown(holdings) {
+            const container = document.getElementById('dividendBreakdown');
+
+            // Filter holdings with dividends and sort by annual dividend amount
+            const dividendHoldings = holdings
+                .filter(h => h.annual_dividend && h.annual_dividend > 0)
+                .sort((a, b) => b.annual_dividend - a.annual_dividend)
+                .slice(0, 5); // Top 5 contributors
+
+            if (dividendHoldings.length === 0) {
+                container.innerHTML = '<div style="color: var(--text-muted); font-size: var(--text-xs);">No dividend-paying stocks</div>';
+                return;
+            }
+
+            container.innerHTML = dividendHoldings.map(h => `
+                <div class="dividend-item">
+                    <span>
+                        <span class="symbol">${h.symbol}</span>
+                        <span class="yield">(${h.dividend_yield ? h.dividend_yield.toFixed(1) + '%' : '-'})</span>
+                    </span>
+                    <span class="amount">$${h.annual_dividend.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderHoldings(holdings, byCategory) {
+            const container = document.getElementById('portfolioContent');
+
+            if (holdings.length === 0) {
+                container.innerHTML = '<div class="empty-state"><p class="text-muted">No holdings yet. Add stocks using the form.</p></div>';
+                return;
+            }
+
+            const grouped = {};
+            holdings.forEach(h => {
+                const cat = h.category_name || 'Uncategorized';
+                if (!grouped[cat]) {
+                    grouped[cat] = { color: h.category_color || '#6e7681', items: [] };
+                }
+                grouped[cat].items.push(h);
+            });
+
+            let html = '';
+            for (const [catName, catData] of Object.entries(grouped)) {
+                const catTotal = byCategory[catName];
+                html += `
+                    <div class="portfolio-section">
+                        <div class="section-header" style="border-color:${catData.color}">
+                            <h3><span style="color:${catData.color}">${catName}</span></h3>
+                            <div class="section-total" style="color:${catData.color}">
+                                $${catTotal ? catTotal.value.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) : '0'}
+                            </div>
+                        </div>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Symbol</th>
+                                    <th>Qty</th>
+                                    <th>Price</th>
+                                    <th>Value</th>
+                                    <th>Gain</th>
+                                    <th>Tax</th>
+                                    <th>Div</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${catData.items.map(h => `
+                                    <tr>
+                                        <td class="symbol-cell">${h.symbol}${h.tax_exempt ? '<span class="tax-badge" title="Tax Exempt">TE</span>' : ''}</td>
+                                        <td>${h.quantity}</td>
+                                        <td>${h.current_price ? '$' + h.current_price.toFixed(2) : '-'}</td>
+                                        <td>$${h.market_value?.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) || '0'}</td>
+                                        <td class="${(h.gain_loss || 0) >= 0 ? 'text-up' : 'text-down'}">
+                                            ${h.gain_loss !== null ? ((h.gain_loss >= 0 ? '+' : '') + h.gain_loss_pct?.toFixed(1) + '%') : '-'}
+                                        </td>
+                                        <td class="${h.tax_exempt ? 'text-muted' : (h.estimated_tax > 0 ? 'text-down' : 'text-muted')}">
+                                            ${h.tax_exempt ? 'Exempt' : (h.estimated_tax > 0 ? '-$' + h.estimated_tax.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) : '-')}
+                                        </td>
+                                        <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
+                                        <td class="actions-cell">
+                                            <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
+                                            <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = html;
+        }
+
+        function updateCategoryChart(byCategory) {
+            const labels = Object.keys(byCategory);
+            const values = labels.map(l => byCategory[l].value);
+            const colors = labels.map(l => byCategory[l].color);
+
+            if (categoryChart) categoryChart.destroy();
+
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            categoryChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: colors,
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: 'rgba(255,255,255,0.7)', padding: 10, font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function openEditModal(id, symbol, quantity, purchasePrice, categoryId, customDividendYield, taxExempt) {
+            document.getElementById('editId').value = id;
+            document.getElementById('editSymbol').textContent = symbol;
+            document.getElementById('editQuantity').value = quantity;
+            document.getElementById('editPurchasePrice').value = purchasePrice || '';
+            document.getElementById('editDividendYield').value = customDividendYield || '';
+            document.getElementById('editTaxExempt').checked = !!taxExempt;
+
+            const select = document.getElementById('editCategory');
+            select.innerHTML = '<option value="">Uncategorized</option>' +
+                categories.map(cat =>
+                    `<option value="${cat.id}" ${cat.id === categoryId ? 'selected' : ''}>${cat.name}</option>`
+                ).join('');
+
+            document.getElementById('editModal').classList.add('show');
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').classList.remove('show');
+        }
+
+        async function saveEdit() {
+            const id = document.getElementById('editId').value;
+            const quantity = parseFloat(document.getElementById('editQuantity').value);
+            const purchasePrice = parseFloat(document.getElementById('editPurchasePrice').value) || null;
+            const categoryId = document.getElementById('editCategory').value || null;
+            const customDividendYield = parseFloat(document.getElementById('editDividendYield').value) || null;
+            const taxExempt = document.getElementById('editTaxExempt').checked;
+
+            try {
+                const response = await fetch(`/api/portfolio/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        quantity,
+                        purchase_price: purchasePrice,
+                        category_id: categoryId,
+                        custom_dividend_yield: customDividendYield,
+                        tax_exempt: taxExempt
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    closeEditModal();
+                    loadPortfolio();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        async function deleteHolding(id) {
+            if (!confirm('Remove this holding?')) return;
+
+            try {
+                const response = await fetch(`/api/portfolio/${id}`, { method: 'DELETE' });
+                const result = await response.json();
+                if (result.success) {
+                    loadPortfolio();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to delete: ' + error.message);
+            }
+        }
+
+        setInterval(loadPortfolio, 60000);
+
+        async function loadPortfolioSummary() {
+            try {
+                const response = await fetch('/api/portfolio/summary');
+                const data = await response.json();
+
+                const formatChange = (change) => {
+                    if (!change) return '-';
+                    const sign = change.change >= 0 ? '+' : '';
+                    return `${sign}${change.pct.toFixed(1)}%`;
+                };
+
+                const change1d = document.getElementById('change1d');
+                const change1w = document.getElementById('change1w');
+                const change1m = document.getElementById('change1m');
+
+                if (data.history.day) {
+                    change1d.textContent = formatChange(data.history.day);
+                    change1d.className = data.history.day.change >= 0 ? 'positive' : 'negative';
+                }
+                if (data.history.week) {
+                    change1w.textContent = formatChange(data.history.week);
+                    change1w.className = data.history.week.change >= 0 ? 'positive' : 'negative';
+                }
+                if (data.history.month) {
+                    change1m.textContent = formatChange(data.history.month);
+                    change1m.className = data.history.month.change >= 0 ? 'positive' : 'negative';
+                }
+            } catch (error) {
+                console.error('Failed to load summary:', error);
+            }
+        }
+
+        function setHistoryRange(days) {
+            historyDays = days;
+            document.querySelectorAll('.time-range-btns .time-btn').forEach(btn => {
+                btn.classList.toggle('active', parseInt(btn.dataset.days) === days);
+            });
+            loadHistoryChart();
+        }
+
+        async function loadHistoryChart() {
+            try {
+                const response = await fetch(`/api/portfolio/history/chart?days=${historyDays}`);
+                const data = await response.json();
+
+                if (data.labels.length === 0) return;
+
+                const labels = data.labels.map(ts => {
+                    const date = new Date(ts + 'Z');
+                    if (historyDays === 1) return date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    return date.toLocaleDateString([], {month: 'short', day: 'numeric'});
+                });
+
+                if (historyChart) historyChart.destroy();
+
+                const ctx = document.getElementById('historyChart').getContext('2d');
+                historyChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Value',
+                            data: data.values,
+                            borderColor: 'rgba(124, 92, 255, 0.8)',
+                            backgroundColor: 'rgba(124, 92, 255, 0.1)',
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(17, 18, 20, 0.95)',
+                                borderColor: 'rgba(255, 255, 255, 0.1)',
+                                borderWidth: 1,
+                                callbacks: {
+                                    label: (ctx) => '$' + ctx.parsed.y.toLocaleString()
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { display: false },
+                            y: { display: false }
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error('Failed to load chart:', error);
+            }
+        }
+    </script>
+</body>
+</html>

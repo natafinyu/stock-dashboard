@@ -1,0 +1,21 @@
+# AWS App Runner configuration
+# Deploy with: aws apprunner create-service --cli-input-json file://apprunner-service.json
+
+version: 1.0
+runtime: python311
+build:
+  commands:
+    build:
+      - pip install -r requirements.txt
+run:
+  command: uvicorn main:app --host 0.0.0.0 --port 8000
+  network:
+    port: 8000
+    env: PORT
+  env:
+    - name: DATABASE_URL
+      value: "${DATABASE_URL}"
+    - name: ANTHROPIC_API_KEY
+      value: "${ANTHROPIC_API_KEY}"
+    - name: FINNHUB_API_KEY
+      value: "${FINNHUB_API_KEY}"

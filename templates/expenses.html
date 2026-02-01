@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expenses - wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        /* Expense-specific styles */
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: var(--space-4);
+            margin-bottom: var(--space-6);
+        }
+        .summary-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+        }
+        .summary-card .label {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            margin-bottom: var(--space-2);
+        }
+        .summary-card .value {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+        }
+        .summary-card .value.negative { color: var(--semantic-down); }
+        .summary-card .value.fixed { color: var(--semantic-warning); }
+        .summary-card .value.variable { color: var(--semantic-info); }
+
+        .panel {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-5);
+            margin-bottom: var(--space-5);
+        }
+        .panel h2 {
+            color: var(--text-primary);
+            font-size: var(--text-lg);
+            margin-bottom: var(--space-4);
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+        }
+        .panel h2 .badge {
+            font-size: var(--text-xs);
+            padding: var(--space-1) var(--space-2);
+            border-radius: var(--radius-full);
+            font-weight: var(--font-medium);
+        }
+        .panel h2 .badge.fixed {
+            background: var(--semantic-warning-subtle);
+            color: var(--semantic-warning);
+        }
+        .panel h2 .badge.variable {
+            background: var(--semantic-info-subtle);
+            color: var(--semantic-info);
+        }
+
+        /* Wizard Styles */
+        .wizard-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .wizard-overlay.active { display: flex; }
+        .wizard-container {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-xl);
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .wizard-header {
+            padding: var(--space-5) var(--space-6);
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .wizard-header h2 { margin: 0; color: var(--accent-primary); font-size: var(--text-lg); }
+        .wizard-close {
+            background: none;
+            border: none;
+            color: var(--text-tertiary);
+            font-size: var(--text-2xl);
+            cursor: pointer;
+            transition: color var(--transition-fast);
+        }
+        .wizard-close:hover { color: var(--text-primary); }
+        .wizard-body { padding: var(--space-6); }
+        .wizard-footer {
+            padding: var(--space-5) var(--space-6);
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* Progress Steps */
+        .wizard-steps {
+            display: flex;
+            justify-content: center;
+            margin-bottom: var(--space-6);
+        }
+        .wizard-step {
+            display: flex;
+            align-items: center;
+        }
+        .step-number {
+            width: 32px;
+            height: 32px;
+            border-radius: var(--radius-full);
+            background: var(--bg-hover);
+            color: var(--text-tertiary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: var(--font-semibold);
+            font-size: var(--text-sm);
+            transition: all var(--transition-fast);
+        }
+        .step-number.active {
+            background: var(--accent-primary);
+            color: white;
+        }
+        .step-number.completed {
+            background: var(--semantic-up);
+            color: white;
+        }
+        .step-line {
+            width: 60px;
+            height: 2px;
+            background: var(--border-default);
+            margin: 0 var(--space-2);
+            transition: background var(--transition-fast);
+        }
+        .step-line.completed { background: var(--semantic-up); }
+
+        /* Type Selection Grid */
+        .type-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: var(--space-3);
+            margin-bottom: var(--space-4);
+        }
+        .type-card {
+            background: var(--bg-base);
+            border: 2px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4) var(--space-3);
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+        .type-card:hover {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+        }
+        .type-card.selected {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+        }
+        .type-card .icon { font-size: 28px; margin-bottom: var(--space-2); }
+        .type-card .name { font-size: var(--text-sm); font-weight: var(--font-medium); color: var(--text-primary); }
+        .type-card .desc { font-size: var(--text-xs); color: var(--text-tertiary); margin-top: var(--space-1); }
+
+        /* Category Grid */
+        .category-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: var(--space-2);
+        }
+        .category-card {
+            background: var(--bg-base);
+            border: 2px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-3);
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+        .category-card:hover {
+            border-color: var(--accent-primary);
+        }
+        .category-card.selected {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+        }
+        .category-card .icon { font-size: 24px; }
+        .category-card .name { font-size: var(--text-xs); color: var(--text-secondary); margin-top: var(--space-1); }
+
+        /* Frequency Pills */
+        .frequency-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+        }
+        .freq-pill {
+            padding: var(--space-2) var(--space-4);
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-full);
+            cursor: pointer;
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+            transition: all var(--transition-fast);
+        }
+        .freq-pill:hover {
+            border-color: var(--accent-primary);
+        }
+        .freq-pill.selected {
+            background: var(--accent-primary);
+            border-color: var(--accent-primary);
+            color: white;
+        }
+
+        /* Expense Cards */
+        .expense-list {
+            display: grid;
+            gap: var(--space-3);
+        }
+        .expense-card {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all var(--transition-fast);
+        }
+        .expense-card:hover {
+            border-color: var(--border-strong);
+        }
+        .expense-card.inactive {
+            opacity: 0.5;
+        }
+        .expense-info {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+        }
+        .expense-icon {
+            font-size: 28px;
+        }
+        .expense-details h3 {
+            color: var(--text-primary);
+            font-size: var(--text-base);
+            font-weight: var(--font-medium);
+            margin-bottom: var(--space-1);
+        }
+        .expense-details .category {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+        }
+        .expense-amounts {
+            text-align: right;
+        }
+        .expense-amounts .amount {
+            font-size: var(--text-lg);
+            font-weight: var(--font-semibold);
+            color: var(--semantic-down);
+        }
+        .expense-amounts .frequency {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+        }
+        .expense-amounts .monthly {
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+            margin-top: var(--space-1);
+        }
+        .expense-actions {
+            display: flex;
+            gap: var(--space-2);
+            margin-left: var(--space-4);
+        }
+        .action-btn {
+            padding: var(--space-2) var(--space-3);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-sm);
+            color: var(--text-tertiary);
+            cursor: pointer;
+            font-size: var(--text-xs);
+            transition: all var(--transition-fast);
+        }
+        .action-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+
+        .empty-state .icon { font-size: 48px; margin-bottom: var(--space-4); opacity: 0.5; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="app-sidebar">
+            <div class="sidebar-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <a href="/" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        Home
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Wealth</div>
+                    <a href="/portfolio" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                                <polyline points="16 7 22 7 22 13"></polyline>
+                            </svg>
+                        </span>
+                        Portfolio
+                    </a>
+                    <a href="/real-estate" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </span>
+                        Real Estate
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Money Flow</div>
+                    <a href="/income" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                        </span>
+                        Income
+                    </a>
+                    <a href="/expenses" class="nav-item active">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </span>
+                        Expenses
+                    </a>
+                    <a href="/liabilities" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                                <line x1="1" y1="10" x2="23" y2="10"></line>
+                            </svg>
+                        </span>
+                        Liabilities
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reflect</div>
+                    <a href="/journal" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        Journal
+                    </a>
+                </div>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/admin" class="nav-item">
+                    <span class="nav-item-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </span>
+                    Settings
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="app-main">
+            <header class="page-header">
+                <h1 class="page-greeting">Monthly Expenses</h1>
+                <p class="page-subtitle">Track your fixed and variable expenses.</p>
+            </header>
+
+            <div class="summary-cards">
+                <div class="summary-card">
+                    <div class="label">Total Monthly</div>
+                    <div class="value negative" id="totalMonthly">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Fixed Expenses</div>
+                    <div class="value fixed" id="fixedMonthly">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Variable Expenses</div>
+                    <div class="value variable" id="variableMonthly">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Actions</div>
+                    <button class="btn btn-primary" onclick="openWizard()" style="margin-top: var(--space-2); width: 100%;">+ Add Expense</button>
+                </div>
+            </div>
+
+            <!-- Fixed Expenses Panel -->
+            <div class="panel">
+                <h2>
+                    <span>Fixed Expenses</span>
+                    <span class="badge fixed" id="fixedCount">0</span>
+                </h2>
+                <div class="expense-list" id="fixedExpensesList">
+                    <div class="empty-state">
+                        <div class="icon">📌</div>
+                        <p>No fixed expenses added yet</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Variable Expenses Panel -->
+            <div class="panel">
+                <h2>
+                    <span>Variable Expenses</span>
+                    <span class="badge variable" id="variableCount">0</span>
+                </h2>
+                <div class="expense-list" id="variableExpensesList">
+                    <div class="empty-state">
+                        <div class="icon">📊</div>
+                        <p>No variable expenses added yet</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Wizard Overlay -->
+    <div class="wizard-overlay" id="wizardOverlay">
+        <div class="wizard-container">
+            <div class="wizard-header">
+                <h2>Add Expense</h2>
+                <button class="wizard-close" onclick="closeWizard()">&times;</button>
+            </div>
+            <div class="wizard-body">
+                <!-- Progress Steps -->
+                <div class="wizard-steps">
+                    <div class="wizard-step">
+                        <div class="step-number active" id="step1Num">1</div>
+                    </div>
+                    <div class="step-line" id="line1"></div>
+                    <div class="wizard-step">
+                        <div class="step-number" id="step2Num">2</div>
+                    </div>
+                    <div class="step-line" id="line2"></div>
+                    <div class="wizard-step">
+                        <div class="step-number" id="step3Num">3</div>
+                    </div>
+                </div>
+
+                <!-- Step 1: Select Type (Fixed/Variable) -->
+                <div class="wizard-step-content" id="wizardStep1">
+                    <h3 style="margin-bottom: var(--space-5); color: var(--text-secondary); font-size: var(--text-base);">Is this expense fixed or variable?</h3>
+                    <div class="type-grid" id="typeGrid"></div>
+                    <h3 style="margin: var(--space-5) 0; color: var(--text-secondary); font-size: var(--text-base);">Select Category</h3>
+                    <div class="category-grid" id="categoryGrid"></div>
+                </div>
+
+                <!-- Step 2: Basic Info -->
+                <div class="wizard-step-content" id="wizardStep2" style="display: none;">
+                    <h3 style="margin-bottom: var(--space-5); color: var(--text-secondary); font-size: var(--text-base);">Expense Details</h3>
+                    <div class="form-group">
+                        <label class="form-label">Expense Name</label>
+                        <input type="text" id="expenseName" class="form-input" placeholder="e.g., Netflix, Gym Membership, Weekly Groceries">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Amount</label>
+                        <input type="number" id="expenseAmount" class="form-input" placeholder="0.00" step="0.01" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Payment Frequency</label>
+                        <div class="frequency-pills" id="frequencyPills"></div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Additional Details -->
+                <div class="wizard-step-content" id="wizardStep3" style="display: none;">
+                    <h3 style="margin-bottom: var(--space-5); color: var(--text-secondary); font-size: var(--text-base);">Additional Details (Optional)</h3>
+                    <div class="form-group">
+                        <label class="form-label">Start Date</label>
+                        <input type="date" id="startDate" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Notes</label>
+                        <textarea id="expenseNotes" class="form-input" rows="3" placeholder="Any additional notes..." style="resize: vertical;"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="wizard-footer">
+                <button class="btn btn-secondary" id="prevBtn" onclick="prevStep()" style="display: none;">Back</button>
+                <div></div>
+                <button class="btn btn-primary" id="nextBtn" onclick="nextStep()">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let expenseTypes = [];
+        let expenseCategories = [];
+        let frequencies = [];
+        let currentStep = 1;
+        let selectedType = null;
+        let selectedCategory = null;
+        let selectedFrequency = 'monthly';
+        let editingId = null;
+
+        // Load data on page load
+        loadExpenses();
+
+        async function loadExpenses() {
+            try {
+                const response = await fetch('/api/expenses');
+                const data = await response.json();
+
+                expenseTypes = data.expense_types;
+                expenseCategories = data.expense_categories;
+                frequencies = data.frequencies;
+
+                // Update summary
+                document.getElementById('totalMonthly').textContent = formatCurrency(data.summary.total_monthly);
+                document.getElementById('fixedMonthly').textContent = formatCurrency(data.summary.fixed_monthly);
+                document.getElementById('variableMonthly').textContent = formatCurrency(data.summary.variable_monthly);
+
+                // Separate expenses by type
+                const fixedExpenses = data.expenses.filter(e => e.expense_type === 'fixed');
+                const variableExpenses = data.expenses.filter(e => e.expense_type === 'variable');
+
+                document.getElementById('fixedCount').textContent = fixedExpenses.length;
+                document.getElementById('variableCount').textContent = variableExpenses.length;
+
+                // Render expense lists
+                renderExpenseList('fixedExpensesList', fixedExpenses, 'fixed');
+                renderExpenseList('variableExpensesList', variableExpenses, 'variable');
+
+                // Initialize wizard grids
+                renderTypeGrid();
+                renderCategoryGrid();
+                renderFrequencyPills();
+
+            } catch (error) {
+                console.error('Failed to load expenses:', error);
+            }
+        }
+
+        function formatCurrency(value) {
+            return '$' + (value || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        }
+
+        function renderExpenseList(containerId, expenses, type) {
+            const container = document.getElementById(containerId);
+
+            if (expenses.length === 0) {
+                const icon = type === 'fixed' ? '📌' : '📊';
+                const label = type === 'fixed' ? 'fixed' : 'variable';
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">${icon}</div>
+                        <p>No ${label} expenses added yet</p>
+                        <button class="btn btn-secondary" onclick="openWizardWithType('${type}')" style="margin-top: var(--space-3);">Add ${label} expense</button>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = expenses.map(exp => `
+                <div class="expense-card ${exp.is_active ? '' : 'inactive'}">
+                    <div class="expense-info">
+                        <div class="expense-icon">${exp.category_icon || '📋'}</div>
+                        <div class="expense-details">
+                            <h3>${exp.name}</h3>
+                            <div class="category">${exp.category_name || exp.category}</div>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center;">
+                        <div class="expense-amounts">
+                            <div class="amount">${formatCurrency(exp.amount)}</div>
+                            <div class="frequency">${exp.frequency.replace('_', ' ')}</div>
+                            <div class="monthly">${formatCurrency(exp.monthly_amount)}/mo</div>
+                        </div>
+                        <div class="expense-actions">
+                            <button class="action-btn" onclick="editExpense(${exp.id})">Edit</button>
+                            <button class="action-btn" onclick="toggleActive(${exp.id}, ${exp.is_active})">${exp.is_active ? 'Pause' : 'Resume'}</button>
+                            <button class="action-btn" onclick="deleteExpense(${exp.id})">Delete</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderTypeGrid() {
+            const grid = document.getElementById('typeGrid');
+            grid.innerHTML = expenseTypes.map(type => `
+                <div class="type-card" onclick="selectType('${type.id}')" id="type-${type.id}">
+                    <div class="icon">${type.icon}</div>
+                    <div class="name">${type.name}</div>
+                    <div class="desc">${type.description}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderCategoryGrid() {
+            const grid = document.getElementById('categoryGrid');
+            // Filter by selected type if available
+            const filteredCategories = selectedType
+                ? expenseCategories.filter(c => c.type === selectedType)
+                : expenseCategories;
+
+            grid.innerHTML = filteredCategories.map(cat => `
+                <div class="category-card ${selectedCategory === cat.id ? 'selected' : ''}"
+                     onclick="selectCategory('${cat.id}')" id="cat-${cat.id}">
+                    <div class="icon">${cat.icon}</div>
+                    <div class="name">${cat.name}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderFrequencyPills() {
+            const container = document.getElementById('frequencyPills');
+            container.innerHTML = frequencies.map(freq => `
+                <div class="freq-pill ${freq.id === selectedFrequency ? 'selected' : ''}"
+                     onclick="selectFrequency('${freq.id}')" id="freq-${freq.id}">
+                    ${freq.name}
+                </div>
+            `).join('');
+        }
+
+        function selectType(typeId) {
+            selectedType = typeId;
+            selectedCategory = null; // Reset category when type changes
+            document.querySelectorAll('.type-card').forEach(card => card.classList.remove('selected'));
+            document.getElementById('type-' + typeId).classList.add('selected');
+            renderCategoryGrid(); // Re-render categories for the selected type
+        }
+
+        function selectCategory(catId) {
+            selectedCategory = catId;
+            document.querySelectorAll('.category-card').forEach(card => card.classList.remove('selected'));
+            document.getElementById('cat-' + catId).classList.add('selected');
+        }
+
+        function selectFrequency(freqId) {
+            selectedFrequency = freqId;
+            document.querySelectorAll('.freq-pill').forEach(pill => pill.classList.remove('selected'));
+            document.getElementById('freq-' + freqId).classList.add('selected');
+        }
+
+        function openWizard() {
+            editingId = null;
+            currentStep = 1;
+            selectedType = null;
+            selectedCategory = null;
+            selectedFrequency = 'monthly';
+
+            // Reset form
+            document.getElementById('expenseName').value = '';
+            document.getElementById('expenseAmount').value = '';
+            document.getElementById('startDate').value = '';
+            document.getElementById('expenseNotes').value = '';
+
+            document.querySelectorAll('.type-card').forEach(card => card.classList.remove('selected'));
+            document.querySelectorAll('.category-card').forEach(card => card.classList.remove('selected'));
+            renderCategoryGrid();
+            renderFrequencyPills();
+
+            updateWizardUI();
+            document.getElementById('wizardOverlay').classList.add('active');
+        }
+
+        function openWizardWithType(type) {
+            openWizard();
+            selectType(type);
+        }
+
+        function closeWizard() {
+            document.getElementById('wizardOverlay').classList.remove('active');
+        }
+
+        function updateWizardUI() {
+            // Update step indicators
+            for (let i = 1; i <= 3; i++) {
+                const stepNum = document.getElementById('step' + i + 'Num');
+                stepNum.classList.remove('active', 'completed');
+                if (i < currentStep) stepNum.classList.add('completed');
+                if (i === currentStep) stepNum.classList.add('active');
+            }
+
+            document.getElementById('line1').classList.toggle('completed', currentStep > 1);
+            document.getElementById('line2').classList.toggle('completed', currentStep > 2);
+
+            // Show/hide steps
+            document.getElementById('wizardStep1').style.display = currentStep === 1 ? 'block' : 'none';
+            document.getElementById('wizardStep2').style.display = currentStep === 2 ? 'block' : 'none';
+            document.getElementById('wizardStep3').style.display = currentStep === 3 ? 'block' : 'none';
+
+            // Update buttons
+            document.getElementById('prevBtn').style.display = currentStep > 1 ? 'block' : 'none';
+            document.getElementById('nextBtn').textContent = currentStep === 3 ? 'Save Expense' : 'Next';
+        }
+
+        function nextStep() {
+            if (currentStep === 1) {
+                if (!selectedType) {
+                    alert('Please select Fixed or Variable');
+                    return;
+                }
+                if (!selectedCategory) {
+                    alert('Please select a category');
+                    return;
+                }
+                currentStep = 2;
+            } else if (currentStep === 2) {
+                if (!document.getElementById('expenseName').value.trim()) {
+                    alert('Please enter an expense name');
+                    return;
+                }
+                if (!document.getElementById('expenseAmount').value) {
+                    alert('Please enter an amount');
+                    return;
+                }
+                currentStep = 3;
+            } else if (currentStep === 3) {
+                saveExpense();
+                return;
+            }
+            updateWizardUI();
+        }
+
+        function prevStep() {
+            if (currentStep > 1) {
+                currentStep--;
+                updateWizardUI();
+            }
+        }
+
+        async function saveExpense() {
+            const data = {
+                name: document.getElementById('expenseName').value.trim(),
+                expense_type: selectedType,
+                category: selectedCategory,
+                amount: parseFloat(document.getElementById('expenseAmount').value),
+                frequency: selectedFrequency,
+                start_date: document.getElementById('startDate').value || null,
+                notes: document.getElementById('expenseNotes').value.trim(),
+                is_active: true
+            };
+
+            try {
+                const url = editingId ? `/api/expenses/${editingId}` : '/api/expenses';
+                const method = editingId ? 'PUT' : 'POST';
+
+                const response = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    closeWizard();
+                    loadExpenses();
+                } else {
+                    alert(result.error || 'Failed to save expense');
+                }
+            } catch (error) {
+                alert('Failed to save expense: ' + error.message);
+            }
+        }
+
+        async function editExpense(id) {
+            try {
+                const response = await fetch('/api/expenses');
+                const data = await response.json();
+                const expense = data.expenses.find(e => e.id === id);
+
+                if (!expense) return;
+
+                editingId = id;
+                selectedType = expense.expense_type;
+                selectedCategory = expense.category;
+                selectedFrequency = expense.frequency;
+
+                document.getElementById('expenseName').value = expense.name;
+                document.getElementById('expenseAmount').value = expense.amount;
+                document.getElementById('startDate').value = expense.start_date || '';
+                document.getElementById('expenseNotes').value = expense.notes || '';
+
+                currentStep = 2; // Start at step 2 for editing
+                renderTypeGrid();
+                document.getElementById('type-' + selectedType).classList.add('selected');
+                renderCategoryGrid();
+                if (document.getElementById('cat-' + selectedCategory)) {
+                    document.getElementById('cat-' + selectedCategory).classList.add('selected');
+                }
+                renderFrequencyPills();
+                updateWizardUI();
+
+                document.getElementById('wizardOverlay').classList.add('active');
+            } catch (error) {
+                alert('Failed to load expense for editing');
+            }
+        }
+
+        async function toggleActive(id, currentState) {
+            try {
+                const response = await fetch('/api/expenses');
+                const data = await response.json();
+                const expense = data.expenses.find(e => e.id === id);
+
+                if (!expense) return;
+
+                await fetch(`/api/expenses/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...expense, is_active: !currentState })
+                });
+
+                loadExpenses();
+            } catch (error) {
+                alert('Failed to update expense status');
+            }
+        }
+
+        async function deleteExpense(id) {
+            if (!confirm('Are you sure you want to delete this expense?')) return;
+
+            try {
+                const response = await fetch(`/api/expenses/${id}`, { method: 'DELETE' });
+                const result = await response.json();
+                if (result.success) {
+                    loadExpenses();
+                } else {
+                    alert(result.error || 'Failed to delete expense');
+                }
+            } catch (error) {
+                alert('Failed to delete expense: ' + error.message);
+            }
+        }
+    </script>
+</body>
+</html>

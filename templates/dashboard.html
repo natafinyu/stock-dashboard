@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="app-sidebar">
+            <div class="sidebar-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <a href="/" class="nav-item active">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        Home
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Wealth</div>
+                    <a href="/portfolio" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                                <polyline points="16 7 22 7 22 13"></polyline>
+                            </svg>
+                        </span>
+                        Portfolio
+                    </a>
+                    <a href="/real-estate" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </span>
+                        Real Estate
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Money Flow</div>
+                    <a href="/income" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                        </span>
+                        Income
+                    </a>
+                    <a href="/expenses" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </span>
+                        Expenses
+                    </a>
+                    <a href="/liabilities" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                                <line x1="1" y1="10" x2="23" y2="10"></line>
+                            </svg>
+                        </span>
+                        Liabilities
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reflect</div>
+                    <a href="/journal" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        Journal
+                    </a>
+                </div>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/admin" class="nav-item">
+                    <span class="nav-item-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </span>
+                    Settings
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="app-main">
+            <!-- Page Header -->
+            <header class="page-header">
+                <h1 class="page-greeting" id="greeting">Good morning.</h1>
+                <p class="page-subtitle">Here's what matters today.</p>
+            </header>
+
+            <!-- AI Insight Card -->
+            <div class="insight-card" id="insightCard">
+                <div class="insight-icon">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                </div>
+                <div class="insight-title" id="insightTitle">Loading your daily insight...</div>
+                <div class="insight-detail" id="insightDetail"></div>
+                <div class="insight-driver" id="insightDriver"></div>
+            </div>
+
+            <!-- Metric Cards -->
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-label">Net Worth</div>
+                    <div class="metric-value" id="netWorth">$0</div>
+                    <div class="metric-context" id="netWorthContext"></div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Total Gains (After Tax)</div>
+                    <div class="metric-value" id="totalGains">$0</div>
+                    <div class="metric-context" id="totalGainsContext">
+                        <span id="grossGain"></span>
+                        <span id="taxDeduction" style="color: var(--semantic-down);"></span>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Monthly Cash Flow</div>
+                    <div class="metric-value" id="cashFlow">$0</div>
+                    <div class="metric-context" id="cashFlowContext"></div>
+                </div>
+            </div>
+
+            <!-- Composition Section -->
+            <section class="composition-section card">
+                <div class="composition-header">
+                    <h2 class="composition-title">Portfolio Composition</h2>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6); align-items: center;">
+                    <div class="chart-container" style="height: 220px; position: relative;">
+                        <canvas id="compositionChart"></canvas>
+                    </div>
+                    <div class="composition-legend" id="compositionLegend"></div>
+                </div>
+            </section>
+
+            <!-- Two Column: Assets & Activity -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-top: var(--space-6);">
+                <!-- Asset Breakdown -->
+                <section class="card">
+                    <div class="card-header">
+                        <span class="card-title">Assets</span>
+                    </div>
+                    <table class="data-table" id="assetsTable">
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th style="text-align: right;">Value</th>
+                                <th style="text-align: right;">%</th>
+                            </tr>
+                        </thead>
+                        <tbody id="assetsTableBody"></tbody>
+                    </table>
+                </section>
+
+                <!-- Top Holdings -->
+                <section class="activity-section card">
+                    <div class="activity-header">
+                        <h3 class="activity-title">Top Holdings</h3>
+                        <a href="/portfolio" style="font-size: var(--text-xs); color: var(--text-tertiary);">View all</a>
+                    </div>
+                    <div class="activity-list" id="topHoldingsList">
+                        <div class="empty-state">
+                            <p>Loading holdings...</p>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Liabilities Summary -->
+            <section class="card" style="margin-top: var(--space-6);">
+                <div class="card-header">
+                    <span class="card-title">Liabilities</span>
+                    <a href="/liabilities" class="btn btn-ghost" style="font-size: var(--text-xs);">Manage</a>
+                </div>
+                <div id="liabilitiesList">
+                    <div class="empty-state">
+                        <p class="text-muted">No liabilities tracked</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- AI Portfolio Insights -->
+            <section class="ai-insights-panel" style="margin-top: var(--space-6);">
+                <div class="ai-insights-header">
+                    <div style="display: flex; align-items: center; gap: var(--space-3);">
+                        <div style="width: 32px; height: 32px; background: linear-gradient(135deg, var(--accent-primary), #A78BFA); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin: 0;">AI Portfolio Insights</h2>
+                            <span style="font-size: var(--text-xs); color: var(--accent-primary);">Powered by Claude</span>
+                        </div>
+                    </div>
+                    <button class="btn btn-secondary" onclick="loadInsights()" id="refreshInsightsBtn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: var(--space-1);">
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                        </svg>
+                        Generate Insights
+                    </button>
+                </div>
+                <div id="insightsContent">
+                    <div class="empty-state" style="padding: var(--space-8);">
+                        <p style="color: var(--text-tertiary);">Click "Generate Insights" to get AI-powered analysis of your portfolio including risk assessment, allocation recommendations, and actionable advice.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Ask AI Section -->
+            <section class="ask-ai-section" style="margin-top: var(--space-6);">
+                <div class="ask-ai-container" style="
+                    background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
+                    border: 1px solid var(--border-subtle);
+                    border-radius: var(--radius-xl);
+                    padding: var(--space-5);
+                ">
+                    <div class="ask-ai-header" style="display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4);">
+                        <div style="
+                            width: 28px;
+                            height: 28px;
+                            background: linear-gradient(135deg, var(--accent-primary), #A78BFA);
+                            border-radius: var(--radius-md);
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                        ">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                            </svg>
+                        </div>
+                        <span style="font-size: var(--text-sm); color: var(--text-secondary);">Ask about your finances</span>
+                    </div>
+                    <div class="ask-ai-input-wrapper" style="display: flex; gap: var(--space-3);">
+                        <input
+                            type="text"
+                            id="askAiInput"
+                            class="form-input"
+                            placeholder="e.g., What's my best performing stock? How diversified am I?"
+                            style="
+                                flex: 1;
+                                background: var(--bg-base);
+                                border: 1px solid var(--border-default);
+                                font-size: var(--text-sm);
+                            "
+                            onkeydown="if(event.key === 'Enter') askAI()"
+                        >
+                        <button class="btn btn-primary" onclick="askAI()" id="askAiBtn" style="padding: var(--space-3) var(--space-5);">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="22" y1="2" x2="11" y2="13"></line>
+                                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                            </svg>
+                        </button>
+                    </div>
+                    <div id="askAiResponse" style="display: none; margin-top: var(--space-4);"></div>
+                    <div class="ask-ai-suggestions" style="display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3);">
+                        <button class="suggestion-chip" onclick="askSuggestion('What is my total net worth breakdown?')">Net worth breakdown</button>
+                        <button class="suggestion-chip" onclick="askSuggestion('Which stock should I consider selling?')">What to sell?</button>
+                        <button class="suggestion-chip" onclick="askSuggestion('How can I better diversify my portfolio?')">Diversification tips</button>
+                        <button class="suggestion-chip" onclick="askSuggestion('What are my top 3 performing investments?')">Top performers</button>
+                    </div>
+                    <div id="askAiHistory" style="display: none; margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle);"></div>
+                </div>
+            </section>
+
+            <!-- Quick Actions -->
+            <section style="margin-top: var(--space-6);">
+                <div style="display: flex; gap: var(--space-3);">
+                    <a href="/portfolio" class="btn btn-secondary" style="flex: 1; justify-content: center; padding: var(--space-4);">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        Add Investment
+                    </a>
+                    <a href="/journal" class="btn btn-secondary" style="flex: 1; justify-content: center; padding: var(--space-4);">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                        </svg>
+                        Journal Entry
+                    </a>
+                    <a href="/real-estate" class="btn btn-secondary" style="flex: 1; justify-content: center; padding: var(--space-4);">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                        </svg>
+                        Add Property
+                    </a>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        let compositionChart = null;
+
+        // Set greeting based on time
+        function setGreeting() {
+            const hour = new Date().getHours();
+            const el = document.getElementById('greeting');
+            if (hour < 12) {
+                el.textContent = 'Good morning.';
+            } else if (hour < 18) {
+                el.textContent = 'Good afternoon.';
+            } else {
+                el.textContent = 'Good evening.';
+            }
+        }
+
+        // Format currency
+        function formatCurrency(value, showSign = false) {
+            const formatted = '$' + Math.abs(value || 0).toLocaleString(undefined, {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0
+            });
+            if (showSign && value !== 0) {
+                return value >= 0 ? '+' + formatted : '-' + formatted;
+            }
+            return value < 0 ? '-' + formatted : formatted;
+        }
+
+        // Format percentage
+        function formatPercent(value, showSign = false) {
+            const formatted = Math.abs(value || 0).toFixed(1) + '%';
+            if (showSign && value !== 0) {
+                return value >= 0 ? '+' + formatted : '-' + formatted;
+            }
+            return value < 0 ? '-' + formatted : formatted;
+        }
+
+        // Generate daily insight
+        function generateInsight(dashboard, holdings) {
+            const titleEl = document.getElementById('insightTitle');
+            const detailEl = document.getElementById('insightDetail');
+            const driverEl = document.getElementById('insightDriver');
+
+            // Calculate daily change (mock for now - would use portfolio history)
+            const totalAssets = dashboard.total_assets;
+            const netWorth = dashboard.net_worth;
+            const cashflow = dashboard.cashflow?.net_monthly_savings || 0;
+
+            // Find top holding by market value
+            const topHolding = holdings && holdings.length > 0
+                ? [...holdings].filter(h => h.market_value > 0).sort((a, b) => b.market_value - a.market_value)[0]
+                : null;
+
+            if (cashflow > 0) {
+                titleEl.textContent = `You're saving ${formatCurrency(cashflow)}/month`;
+                detailEl.textContent = `That's ${formatCurrency(cashflow * 12)} per year going toward your wealth.`;
+                if (topHolding) {
+                    const holdingPct = totalAssets > 0 ? (topHolding.market_value / totalAssets * 100).toFixed(1) : 0;
+                    driverEl.innerHTML = `Largest holding: <strong>${topHolding.symbol}</strong> (${holdingPct}% of portfolio)`;
+                }
+            } else if (totalAssets > 0) {
+                titleEl.textContent = `Your portfolio is worth ${formatCurrency(totalAssets)}`;
+                detailEl.textContent = `Across stocks, crypto, and real estate holdings.`;
+                if (topHolding) {
+                    const holdingPct = (topHolding.market_value / totalAssets * 100).toFixed(1);
+                    driverEl.innerHTML = `Top holding: <strong>${topHolding.symbol}</strong> at ${formatCurrency(topHolding.market_value)} (${holdingPct}%)`;
+                }
+            } else {
+                titleEl.textContent = 'Start tracking your wealth';
+                detailEl.textContent = 'Add your first investment to see insights here.';
+                driverEl.innerHTML = '';
+            }
+        }
+
+        // Render composition pie chart
+        function renderCompositionChart(categories) {
+            const ctx = document.getElementById('compositionChart').getContext('2d');
+            const legend = document.getElementById('compositionLegend');
+
+            const total = Object.values(categories).reduce((sum, cat) => sum + cat.value, 0);
+            if (total === 0) {
+                legend.innerHTML = '<span class="text-muted">No assets tracked</span>';
+                return;
+            }
+
+            // Prepare chart data
+            const sortedCategories = Object.entries(categories)
+                .sort((a, b) => b[1].value - a[1].value);
+
+            const labels = sortedCategories.map(([name]) => name);
+            const values = sortedCategories.map(([, data]) => data.value);
+            const colors = sortedCategories.map(([, data]) => data.color);
+
+            // Destroy existing chart
+            if (compositionChart) {
+                compositionChart.destroy();
+            }
+
+            // Create doughnut chart
+            compositionChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: colors,
+                        borderColor: 'var(--bg-surface)',
+                        borderWidth: 3,
+                        hoverBorderColor: 'var(--bg-elevated)',
+                        hoverBorderWidth: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '65%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(17, 18, 20, 0.95)',
+                            borderColor: 'rgba(255, 255, 255, 0.1)',
+                            borderWidth: 1,
+                            titleColor: 'rgba(255, 255, 255, 0.9)',
+                            bodyColor: '#fff',
+                            padding: 12,
+                            displayColors: true,
+                            boxWidth: 12,
+                            boxHeight: 12,
+                            boxPadding: 4,
+                            callbacks: {
+                                label: (ctx) => {
+                                    const pct = ((ctx.raw / total) * 100).toFixed(1);
+                                    return ` ${formatCurrency(ctx.raw)} (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Render legend
+            let legendHtml = '';
+            sortedCategories.forEach(([name, data]) => {
+                const pct = (data.value / total * 100).toFixed(1);
+                legendHtml += `
+                    <div class="legend-item" style="display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0;">
+                        <span class="legend-dot" style="background: ${data.color}; width: 10px; height: 10px; border-radius: 50%;"></span>
+                        <span style="flex: 1;">${name}</span>
+                        <span style="font-weight: 500;">${formatCurrency(data.value)}</span>
+                        <span class="text-muted" style="min-width: 45px; text-align: right;">${pct}%</span>
+                    </div>
+                `;
+            });
+            legend.innerHTML = legendHtml;
+        }
+
+        // Render assets table
+        function renderAssetsTable(categories) {
+            const tbody = document.getElementById('assetsTableBody');
+
+            if (Object.keys(categories).length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="text-muted" style="text-align: center; padding: var(--space-6);">No assets tracked yet</td></tr>';
+                return;
+            }
+
+            const total = Object.values(categories).reduce((sum, cat) => sum + cat.value, 0);
+
+            tbody.innerHTML = Object.entries(categories)
+                .sort((a, b) => b[1].value - a[1].value)
+                .map(([name, data]) => {
+                    // Special handling for Real Estate to show net value breakdown
+                    let nameDisplay = name;
+                    let valueDisplay = formatCurrency(data.value);
+                    let subDetail = '';
+
+                    if (data.type === 'real_estate' && data.linked_debt > 0) {
+                        nameDisplay = `${name} <span style="color: var(--text-tertiary); font-size: 12px;">(Net)</span>`;
+                        subDetail = `
+                            <div style="font-size: 11px; color: var(--text-tertiary); margin-top: 2px;">
+                                ${formatCurrency(data.gross_value)} market − ${formatCurrency(data.linked_debt)} mortgage
+                            </div>
+                        `;
+                    }
+
+                    return `
+                        <tr>
+                            <td style="display: flex; align-items: center; gap: var(--space-2);">
+                                <span class="legend-dot" style="background: ${data.color};"></span>
+                                <div>
+                                    ${nameDisplay}
+                                    ${subDetail}
+                                </div>
+                            </td>
+                            <td style="text-align: right; font-weight: 500;">${valueDisplay}</td>
+                            <td style="text-align: right; color: var(--text-tertiary);">${data.pct}%</td>
+                        </tr>
+                    `;
+                }).join('');
+        }
+
+        // Render top holdings by market value
+        function renderTopHoldings(holdings) {
+            const container = document.getElementById('topHoldingsList');
+
+            if (!holdings || holdings.length === 0) {
+                container.innerHTML = '<div class="empty-state"><p class="text-muted">No holdings yet. <a href="/portfolio">Add stocks</a></p></div>';
+                return;
+            }
+
+            // Sort by market value (descending) and take top 5
+            const topHoldings = [...holdings]
+                .filter(h => h.market_value > 0)
+                .sort((a, b) => b.market_value - a.market_value)
+                .slice(0, 5);
+
+            if (topHoldings.length === 0) {
+                container.innerHTML = '<div class="empty-state"><p class="text-muted">No holdings with prices yet</p></div>';
+                return;
+            }
+
+            container.innerHTML = topHoldings.map(item => {
+                const isUp = (item.gain_loss || 0) >= 0;
+                const gainPct = item.gain_loss_pct || 0;
+
+                // Analyst rating badge
+                let ratingBadge = '';
+                if (item.analyst_rating) {
+                    ratingBadge = `
+                        <span class="analyst-badge" style="
+                            display: inline-block;
+                            padding: 2px 6px;
+                            border-radius: 4px;
+                            font-size: 9px;
+                            font-weight: 600;
+                            background: ${item.analyst_rating_color}20;
+                            color: ${item.analyst_rating_color};
+                            margin-left: 6px;
+                        ">${item.analyst_rating}</span>
+                    `;
+                }
+
+                return `
+                    <div class="activity-item">
+                        <div class="activity-icon" style="background: var(--accent-subtle); color: var(--accent-primary); font-size: 10px; font-weight: 600;">
+                            ${item.symbol.replace('.TA', '').substring(0, 3)}
+                        </div>
+                        <div class="activity-content">
+                            <div class="activity-name">${item.symbol}${ratingBadge}</div>
+                            <div class="activity-detail">${item.quantity} shares${item.analyst_count ? ` · ${item.analyst_count} analysts` : ''}</div>
+                        </div>
+                        <div class="activity-value">
+                            <div class="activity-amount">${formatCurrency(item.market_value)}</div>
+                            <div class="activity-percent ${isUp ? 'positive' : 'negative'}">${formatPercent(gainPct, true)}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Render liabilities
+        function renderLiabilities(liabilities) {
+            const container = document.getElementById('liabilitiesList');
+
+            if (!liabilities || liabilities.length === 0) {
+                container.innerHTML = '<div class="empty-state"><p class="text-muted">No liabilities tracked</p></div>';
+                return;
+            }
+
+            container.innerHTML = liabilities.slice(0, 4).map(l => `
+                <div class="activity-item">
+                    <div class="activity-icon" style="background: var(--semantic-down-subtle);">
+                        ${l.liability_type === 'mortgage' ? '🏠' : l.liability_type === 'car_loan' ? '🚗' : '💳'}
+                    </div>
+                    <div class="activity-content">
+                        <div class="activity-name">${l.name}</div>
+                        <div class="activity-detail">${l.liability_type || 'Other'}</div>
+                    </div>
+                    <div class="activity-value">
+                        <div class="activity-amount negative">${formatCurrency(l.current_balance)}</div>
+                        ${l.monthly_payment ? `<div class="activity-percent">${formatCurrency(l.monthly_payment)}/mo</div>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Load dashboard data
+        async function loadDashboard() {
+            try {
+                const [dashResponse, liabResponse, portfolioResponse] = await Promise.all([
+                    fetch('/api/dashboard'),
+                    fetch('/api/liabilities'),
+                    fetch('/api/portfolio')
+                ]);
+
+                const dashboard = await dashResponse.json();
+                const liabilities = await liabResponse.json();
+                const portfolio = await portfolioResponse.json();
+
+                // Get holdings from portfolio
+                const holdings = portfolio.holdings || [];
+
+                // Update metric cards
+                document.getElementById('netWorth').textContent = formatCurrency(dashboard.net_worth);
+
+                // Net worth context
+                const netWorthContext = document.getElementById('netWorthContext');
+                if (dashboard.total_assets > 0) {
+                    netWorthContext.innerHTML = `<span class="${dashboard.total_liabilities > 0 ? '' : 'highlight'}">${formatCurrency(dashboard.total_assets)}</span> assets`;
+                    if (dashboard.total_liabilities > 0) {
+                        netWorthContext.innerHTML += ` - <span class="highlight negative">${formatCurrency(dashboard.total_liabilities)}</span> debt`;
+                    }
+                }
+
+                // Total Gains (After Tax)
+                const totalGainsEl = document.getElementById('totalGains');
+                const grossGainEl = document.getElementById('grossGain');
+                const taxDeductionEl = document.getElementById('taxDeduction');
+
+                const tax = dashboard.tax || {};
+                const totalGain = tax.total?.total_gain || 0;
+                const estimatedTax = tax.total?.estimated_tax || 0;
+                const gainAfterTax = tax.total?.gain_after_tax || 0;
+
+                if (totalGain !== 0) {
+                    totalGainsEl.textContent = formatCurrency(gainAfterTax, true);
+                    totalGainsEl.className = 'metric-value ' + (gainAfterTax >= 0 ? 'positive' : 'negative');
+                    grossGainEl.textContent = formatCurrency(totalGain) + ' gross';
+                    if (estimatedTax > 0) {
+                        taxDeductionEl.textContent = ' − ' + formatCurrency(estimatedTax) + ' tax';
+                    }
+                } else {
+                    totalGainsEl.textContent = '$0';
+                    grossGainEl.textContent = '';
+                    taxDeductionEl.textContent = '';
+                }
+
+                // Cash flow
+                const cashFlowEl = document.getElementById('cashFlow');
+                const cashFlowContextEl = document.getElementById('cashFlowContext');
+                const netSavings = dashboard.cashflow?.net_monthly_savings || 0;
+                cashFlowEl.textContent = formatCurrency(netSavings, true);
+                cashFlowEl.className = 'metric-value ' + (netSavings >= 0 ? 'positive' : 'negative');
+                if (netSavings > 0) {
+                    cashFlowContextEl.innerHTML = `${dashboard.cashflow?.savings_rate || 0}% savings rate`;
+                } else if (netSavings < 0) {
+                    cashFlowContextEl.innerHTML = `Expenses exceed income`;
+                } else {
+                    cashFlowContextEl.innerHTML = `Add income to track`;
+                }
+
+                // Generate insight
+                generateInsight(dashboard, holdings);
+
+                // Render composition pie chart
+                renderCompositionChart(dashboard.categories);
+
+                // Render assets table
+                renderAssetsTable(dashboard.categories);
+
+                // Render top holdings
+                renderTopHoldings(holdings);
+
+                // Render liabilities
+                renderLiabilities(liabilities.liabilities);
+
+            } catch (error) {
+                console.error('Failed to load dashboard:', error);
+            }
+        }
+
+        // Load AI Insights
+        async function loadInsights() {
+            const container = document.getElementById('insightsContent');
+            const btn = document.getElementById('refreshInsightsBtn');
+
+            // Show loading state
+            btn.disabled = true;
+            btn.innerHTML = `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: var(--space-1); animation: spin 1s linear infinite;">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                Analyzing...
+            `;
+            container.innerHTML = `
+                <div class="ai-insights-loading">
+                    <div class="spinner"></div>
+                    <div>Claude is analyzing your portfolio...</div>
+                    <div style="font-size: var(--text-xs); margin-top: var(--space-2); color: var(--text-muted);">This may take 10-20 seconds</div>
+                </div>
+            `;
+
+            try {
+                const response = await fetch('/api/insights');
+                const data = await response.json();
+
+                if (data.error) {
+                    container.innerHTML = `
+                        <div class="ai-insights-error">
+                            <strong>Error:</strong> ${data.error}
+                            ${data.error.includes('API key') ? '<br><br>Set ANTHROPIC_API_KEY environment variable to enable AI insights.' : ''}
+                        </div>
+                    `;
+                } else if (data.insights) {
+                    // Save insights to history
+                    saveAnalysis('insights', 'Portfolio Insights', data.insights, {
+                        generated_at: data.generated_at,
+                        portfolio_summary: data.portfolio_summary
+                    });
+
+                    // Convert markdown to HTML
+                    let html = data.insights
+                        .replace(/## (.*)/g, '<h2>$1</h2>')
+                        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                        .replace(/`(.*?)`/g, '<code>$1</code>')
+                        .replace(/^- (.*)/gm, '<li>$1</li>')
+                        .replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>')
+                        .replace(/\n\n/g, '</p><p>')
+                        .replace(/\n/g, '<br>');
+
+                    container.innerHTML = `
+                        <div class="ai-insights-content">
+                            <p>${html}</p>
+                        </div>
+                        <div class="ai-insights-timestamp">
+                            Generated at ${new Date(data.generated_at).toLocaleString()}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                container.innerHTML = `
+                    <div class="ai-insights-error">
+                        <strong>Error:</strong> Failed to load insights. Please try again.
+                    </div>
+                `;
+            }
+
+            btn.disabled = false;
+            btn.innerHTML = `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: var(--space-1);">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                Refresh Insights
+            `;
+        }
+
+        // Ask AI a question about finances
+        async function askAI() {
+            const input = document.getElementById('askAiInput');
+            const btn = document.getElementById('askAiBtn');
+            const responseDiv = document.getElementById('askAiResponse');
+            const question = input.value.trim();
+
+            if (!question) {
+                input.focus();
+                return;
+            }
+
+            // Show loading state
+            btn.disabled = true;
+            btn.innerHTML = `<div class="spinner" style="width: 16px; height: 16px; border-width: 2px;"></div>`;
+            responseDiv.style.display = 'block';
+            responseDiv.innerHTML = `
+                <div style="display: flex; align-items: center; gap: var(--space-3); color: var(--text-tertiary);">
+                    <div class="spinner" style="width: 20px; height: 20px;"></div>
+                    <span>Thinking...</span>
+                </div>
+            `;
+
+            try {
+                const response = await fetch('/api/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    responseDiv.innerHTML = `
+                        <div class="ai-insights-error">
+                            <strong>Error:</strong> ${data.error}
+                        </div>
+                    `;
+                } else if (data.answer) {
+                    // Save Q&A to history
+                    saveAnalysis('ask_ai', question.substring(0, 50), data.answer, {
+                        question: question
+                    });
+
+                    // Refresh Q&A history display
+                    setTimeout(loadSavedAnalyses, 500);
+
+                    // Convert markdown to HTML
+                    let html = data.answer
+                        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                        .replace(/\n\n/g, '</p><p>')
+                        .replace(/\n- /g, '</p><ul><li>')
+                        .replace(/\n\d\. /g, '</p><ol><li>')
+                        .replace(/<\/li>\n/g, '</li><li>')
+                        .replace(/<li>$/g, '')
+                        .replace(/\n/g, '<br>');
+
+                    if (!html.startsWith('<p>')) html = '<p>' + html;
+                    if (!html.endsWith('</p>')) html = html + '</p>';
+
+                    responseDiv.innerHTML = `
+                        <div class="ask-ai-response-content">
+                            ${html}
+                        </div>
+                        <div style="margin-top: var(--space-2); text-align: right;">
+                            <button class="btn btn-ghost" onclick="clearAskAI()" style="font-size: var(--text-xs);">Clear</button>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                responseDiv.innerHTML = `
+                    <div class="ai-insights-error">
+                        <strong>Error:</strong> Failed to get response. Please try again.
+                    </div>
+                `;
+            }
+
+            // Reset button
+            btn.disabled = false;
+            btn.innerHTML = `
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                </svg>
+            `;
+            input.value = '';
+        }
+
+        function askSuggestion(question) {
+            document.getElementById('askAiInput').value = question;
+            askAI();
+        }
+
+        function clearAskAI() {
+            document.getElementById('askAiResponse').style.display = 'none';
+            document.getElementById('askAiResponse').innerHTML = '';
+        }
+
+        // ========== ANALYSIS HISTORY ==========
+
+        // Save analysis to backend
+        async function saveAnalysis(analysisType, title, content, metadata = null) {
+            try {
+                await fetch('/api/analysis/dashboard', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        analysis_type: analysisType,
+                        title: title,
+                        content: content,
+                        metadata: metadata
+                    })
+                });
+            } catch (error) {
+                console.error('Failed to save analysis:', error);
+            }
+        }
+
+        // Load saved analyses on page load
+        async function loadSavedAnalyses() {
+            try {
+                // Load latest insights
+                const insightsResponse = await fetch('/api/analysis/dashboard/latest?analysis_type=insights');
+                const insightsData = await insightsResponse.json();
+
+                if (insightsData.analysis) {
+                    displaySavedInsights(insightsData.analysis);
+                }
+
+                // Load Q&A history
+                const qaResponse = await fetch('/api/analysis/dashboard?analysis_type=ask_ai&limit=5');
+                const qaData = await qaResponse.json();
+
+                if (qaData.analyses && qaData.analyses.length > 0) {
+                    displayQAHistory(qaData.analyses);
+                }
+
+            } catch (error) {
+                console.error('Failed to load saved analyses:', error);
+            }
+        }
+
+        // Display saved insights
+        function displaySavedInsights(analysis) {
+            const container = document.getElementById('insightsContent');
+            const btn = document.getElementById('refreshInsightsBtn');
+
+            let html = analysis.content
+                .replace(/## (.*)/g, '<h2>$1</h2>')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/`(.*?)`/g, '<code>$1</code>')
+                .replace(/^- (.*)/gm, '<li>$1</li>')
+                .replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>')
+                .replace(/\n\n/g, '</p><p>')
+                .replace(/\n/g, '<br>');
+
+            container.innerHTML = `
+                <div class="ai-insights-content">
+                    <p>${html}</p>
+                </div>
+                <div class="ai-insights-timestamp">
+                    Generated ${formatRelativeTime(analysis.created_at)}
+                </div>
+            `;
+
+            btn.innerHTML = `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: var(--space-1);">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                Refresh Insights
+            `;
+        }
+
+        // Display Q&A history
+        function displayQAHistory(analyses) {
+            const historyContainer = document.getElementById('askAiHistory');
+            if (!historyContainer) return;
+
+            if (analyses.length === 0) {
+                historyContainer.style.display = 'none';
+                return;
+            }
+
+            historyContainer.style.display = 'block';
+            historyContainer.innerHTML = `
+                <div style="font-size: var(--text-xs); color: var(--text-tertiary); margin-bottom: var(--space-2);">Recent questions</div>
+                ${analyses.map(a => {
+                    const metadata = a.metadata || {};
+                    return `
+                        <div class="qa-history-item" onclick="showHistoricalAnswer('${encodeURIComponent(a.content)}', '${encodeURIComponent(metadata.question || '')}')">
+                            <div style="font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                ${metadata.question || 'Question'}
+                            </div>
+                            <div style="font-size: var(--text-xs); color: var(--text-muted);">
+                                ${formatRelativeTime(a.created_at)}
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            `;
+        }
+
+        // Show a historical answer
+        function showHistoricalAnswer(encodedContent, encodedQuestion) {
+            const responseDiv = document.getElementById('askAiResponse');
+            const content = decodeURIComponent(encodedContent);
+            const question = decodeURIComponent(encodedQuestion);
+
+            let html = content
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/\n\n/g, '</p><p>')
+                .replace(/\n/g, '<br>');
+
+            if (!html.startsWith('<p>')) html = '<p>' + html;
+            if (!html.endsWith('</p>')) html = html + '</p>';
+
+            responseDiv.style.display = 'block';
+            responseDiv.innerHTML = `
+                <div style="font-size: var(--text-xs); color: var(--text-tertiary); margin-bottom: var(--space-2);">
+                    Q: ${question}
+                </div>
+                <div class="ask-ai-response-content">
+                    ${html}
+                </div>
+                <div style="margin-top: var(--space-2); text-align: right;">
+                    <button class="btn btn-ghost" onclick="clearAskAI()" style="font-size: var(--text-xs);">Clear</button>
+                </div>
+            `;
+        }
+
+        // Format relative time
+        function formatRelativeTime(dateString) {
+            const date = new Date(dateString);
+            const now = new Date();
+            const diffMs = now - date;
+            const diffMins = Math.floor(diffMs / 60000);
+            const diffHours = Math.floor(diffMs / 3600000);
+            const diffDays = Math.floor(diffMs / 86400000);
+
+            if (diffMins < 1) return 'just now';
+            if (diffMins < 60) return `${diffMins}m ago`;
+            if (diffHours < 24) return `${diffHours}h ago`;
+            if (diffDays < 7) return `${diffDays}d ago`;
+            return date.toLocaleDateString();
+        }
+
+        // Initialize
+        setGreeting();
+        loadDashboard();
+        loadSavedAnalyses();
+
+        // Refresh every 60 seconds
+        setInterval(loadDashboard, 60000);
+    </script>
+</body>
+</html>

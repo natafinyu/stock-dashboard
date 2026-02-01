@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Income - wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        /* Income-specific styles */
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: var(--space-4);
+            margin-bottom: var(--space-6);
+        }
+        .summary-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+        }
+        .summary-card .label {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            margin-bottom: var(--space-2);
+        }
+        .summary-card .value {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+        }
+        .summary-card .value.positive { color: var(--semantic-up); }
+        .summary-card .value.negative { color: var(--semantic-down); }
+
+        .panel {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-5);
+            margin-bottom: var(--space-5);
+        }
+        .panel h2 {
+            color: var(--text-primary);
+            font-size: var(--text-lg);
+            margin-bottom: var(--space-4);
+        }
+
+        /* Wizard Styles */
+        .wizard-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .wizard-overlay.active { display: flex; }
+        .wizard-container {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-xl);
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .wizard-header {
+            padding: var(--space-5) var(--space-6);
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .wizard-header h2 { margin: 0; color: var(--accent-primary); font-size: var(--text-lg); }
+        .wizard-close {
+            background: none;
+            border: none;
+            color: var(--text-tertiary);
+            font-size: var(--text-2xl);
+            cursor: pointer;
+            transition: color var(--transition-fast);
+        }
+        .wizard-close:hover { color: var(--text-primary); }
+        .wizard-body { padding: var(--space-6); }
+        .wizard-footer {
+            padding: var(--space-5) var(--space-6);
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* Progress Steps */
+        .wizard-steps {
+            display: flex;
+            justify-content: center;
+            margin-bottom: var(--space-6);
+        }
+        .wizard-step {
+            display: flex;
+            align-items: center;
+        }
+        .step-number {
+            width: 32px;
+            height: 32px;
+            border-radius: var(--radius-full);
+            background: var(--bg-hover);
+            color: var(--text-tertiary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: var(--font-semibold);
+            font-size: var(--text-sm);
+            transition: all var(--transition-fast);
+        }
+        .step-number.active {
+            background: var(--accent-primary);
+            color: white;
+        }
+        .step-number.completed {
+            background: var(--semantic-up);
+            color: white;
+        }
+        .step-line {
+            width: 60px;
+            height: 2px;
+            background: var(--border-default);
+            margin: 0 var(--space-2);
+            transition: background var(--transition-fast);
+        }
+        .step-line.completed { background: var(--semantic-up); }
+
+        /* Type Selection Grid */
+        .type-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: var(--space-3);
+        }
+        .type-card {
+            background: var(--bg-base);
+            border: 2px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4) var(--space-3);
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+        .type-card:hover {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+        }
+        .type-card.selected {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+        }
+        .type-card .icon { font-size: 28px; margin-bottom: var(--space-2); }
+        .type-card .name { font-size: var(--text-sm); font-weight: var(--font-medium); color: var(--text-primary); }
+        .type-card .desc { font-size: var(--text-xs); color: var(--text-tertiary); margin-top: var(--space-1); }
+
+        /* Frequency Pills */
+        .frequency-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+        }
+        .freq-pill {
+            padding: var(--space-2) var(--space-4);
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-full);
+            cursor: pointer;
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+            transition: all var(--transition-fast);
+        }
+        .freq-pill:hover {
+            border-color: var(--accent-primary);
+        }
+        .freq-pill.selected {
+            background: var(--accent-primary);
+            border-color: var(--accent-primary);
+            color: white;
+        }
+
+        /* Buttons */
+        .btn-danger {
+            background: var(--semantic-down);
+            color: white;
+            border: none;
+        }
+        .btn-danger:hover {
+            background: var(--semantic-down);
+            opacity: 0.9;
+        }
+
+        /* Income Cards */
+        .income-list {
+            display: grid;
+            gap: var(--space-4);
+        }
+        .income-card {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all var(--transition-fast);
+        }
+        .income-card:hover {
+            border-color: var(--border-strong);
+        }
+        .income-card.inactive {
+            opacity: 0.5;
+        }
+        .income-info {
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        .income-icon {
+            font-size: 32px;
+        }
+        .income-details h3 {
+            color: var(--text-primary);
+            font-size: var(--text-base);
+            font-weight: var(--font-medium);
+            margin-bottom: var(--space-1);
+        }
+        .income-details .type {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+        }
+        .income-amounts {
+            text-align: right;
+        }
+        .income-amounts .amount {
+            font-size: var(--text-xl);
+            font-weight: var(--font-semibold);
+            color: var(--semantic-up);
+        }
+        .income-amounts .frequency {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+        }
+        .income-amounts .monthly {
+            font-size: var(--text-sm);
+            color: var(--accent-primary);
+            margin-top: var(--space-1);
+        }
+        .income-actions {
+            display: flex;
+            gap: var(--space-2);
+            margin-left: var(--space-4);
+        }
+        .action-btn {
+            padding: var(--space-2) var(--space-3);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-sm);
+            color: var(--text-tertiary);
+            cursor: pointer;
+            font-size: var(--text-xs);
+            transition: all var(--transition-fast);
+        }
+        .action-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+
+        .empty-state .icon { font-size: 48px; margin-bottom: var(--space-4); opacity: 0.5; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="app-sidebar">
+            <div class="sidebar-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <a href="/" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        Home
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Wealth</div>
+                    <a href="/portfolio" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                                <polyline points="16 7 22 7 22 13"></polyline>
+                            </svg>
+                        </span>
+                        Portfolio
+                    </a>
+                    <a href="/real-estate" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </span>
+                        Real Estate
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Money Flow</div>
+                    <a href="/income" class="nav-item active">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                        </span>
+                        Income
+                    </a>
+                    <a href="/expenses" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </span>
+                        Expenses
+                    </a>
+                    <a href="/liabilities" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                                <line x1="1" y1="10" x2="23" y2="10"></line>
+                            </svg>
+                        </span>
+                        Liabilities
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reflect</div>
+                    <a href="/journal" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        Journal
+                    </a>
+                </div>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/admin" class="nav-item">
+                    <span class="nav-item-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </span>
+                    Settings
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="app-main">
+            <header class="page-header">
+                <h1 class="page-greeting">Income Sources</h1>
+                <p class="page-subtitle">Track and manage all your income streams.</p>
+            </header>
+
+            <div class="summary-cards">
+                <div class="summary-card">
+                    <div class="label">Monthly Income</div>
+                    <div class="value positive" id="monthlyIncome">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Annual Income</div>
+                    <div class="value positive" id="annualIncome">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Active Sources</div>
+                    <div class="value" id="activeSources" style="color: var(--accent-primary);">0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Actions</div>
+                    <button class="btn btn-primary" onclick="openWizard()" style="margin-top: var(--space-2); width: 100%;">+ Add Income</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Income Sources</h2>
+                <div class="income-list" id="incomeList">
+                    <div class="empty-state">
+                        <div class="icon">💰</div>
+                        <p>No income sources added yet</p>
+                        <button class="btn btn-primary" onclick="openWizard()" style="margin-top: var(--space-4);">Add Your First Income Source</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Wizard Overlay -->
+    <div class="wizard-overlay" id="wizardOverlay">
+        <div class="wizard-container">
+            <div class="wizard-header">
+                <h2>Add Income Source</h2>
+                <button class="wizard-close" onclick="closeWizard()">&times;</button>
+            </div>
+            <div class="wizard-body">
+                <!-- Progress Steps -->
+                <div class="wizard-steps">
+                    <div class="wizard-step">
+                        <div class="step-number active" id="step1Num">1</div>
+                    </div>
+                    <div class="step-line" id="line1"></div>
+                    <div class="wizard-step">
+                        <div class="step-number" id="step2Num">2</div>
+                    </div>
+                    <div class="step-line" id="line2"></div>
+                    <div class="wizard-step">
+                        <div class="step-number" id="step3Num">3</div>
+                    </div>
+                </div>
+
+                <!-- Step 1: Select Type -->
+                <div class="wizard-step-content" id="wizardStep1">
+                    <h3 style="margin-bottom: var(--space-5); color: var(--text-secondary); font-size: var(--text-base);">Select Income Type</h3>
+                    <div class="type-grid" id="typeGrid"></div>
+                </div>
+
+                <!-- Step 2: Basic Info -->
+                <div class="wizard-step-content" id="wizardStep2" style="display: none;">
+                    <h3 style="margin-bottom: var(--space-5); color: var(--text-secondary); font-size: var(--text-base);">Income Details</h3>
+                    <div class="form-group">
+                        <label class="form-label">Income Name</label>
+                        <input type="text" id="incomeName" class="form-input" placeholder="e.g., Main Job Salary, Rental Property #1">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Amount</label>
+                        <input type="number" id="incomeAmount" class="form-input" placeholder="0.00" step="0.01" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Payment Frequency</label>
+                        <div class="frequency-pills" id="frequencyPills"></div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Additional Details -->
+                <div class="wizard-step-content" id="wizardStep3" style="display: none;">
+                    <h3 style="margin-bottom: var(--space-5); color: var(--text-secondary); font-size: var(--text-base);">Additional Details (Optional)</h3>
+                    <div class="form-group">
+                        <label class="form-label">Source Details</label>
+                        <input type="text" id="sourceDetails" class="form-input" placeholder="e.g., Company name, Property address">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Start Date</label>
+                        <input type="date" id="startDate" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Notes</label>
+                        <textarea id="incomeNotes" class="form-input" rows="3" placeholder="Any additional notes..." style="resize: vertical;"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="wizard-footer">
+                <button class="btn btn-secondary" id="prevBtn" onclick="prevStep()" style="display: none;">Back</button>
+                <div></div>
+                <button class="btn btn-primary" id="nextBtn" onclick="nextStep()">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let incomeTypes = [];
+        let frequencies = [];
+        let currentStep = 1;
+        let selectedType = null;
+        let selectedFrequency = 'monthly';
+        let editingId = null;
+
+        // Load data on page load
+        loadIncome();
+
+        async function loadIncome() {
+            try {
+                const response = await fetch('/api/income');
+                const data = await response.json();
+
+                incomeTypes = data.income_types;
+                frequencies = data.frequencies;
+
+                // Update summary
+                document.getElementById('monthlyIncome').textContent = formatCurrency(data.summary.total_monthly);
+                document.getElementById('annualIncome').textContent = formatCurrency(data.summary.total_annual);
+                document.getElementById('activeSources').textContent = data.summary.active_sources;
+
+                // Render income list
+                renderIncomeList(data.income_sources);
+
+                // Initialize wizard type grid
+                renderTypeGrid();
+                renderFrequencyPills();
+
+            } catch (error) {
+                console.error('Failed to load income:', error);
+            }
+        }
+
+        function formatCurrency(value) {
+            return '$' + (value || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        }
+
+        function renderIncomeList(sources) {
+            const container = document.getElementById('incomeList');
+
+            if (sources.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">💰</div>
+                        <p>No income sources added yet</p>
+                        <button class="btn btn-primary" onclick="openWizard()" style="margin-top: var(--space-4);">Add Your First Income Source</button>
+                    </div>
+                `;
+                return;
+            }
+
+            const typeIcons = {};
+            incomeTypes.forEach(t => typeIcons[t.id] = t.icon);
+
+            container.innerHTML = sources.map(inc => `
+                <div class="income-card ${inc.is_active ? '' : 'inactive'}">
+                    <div class="income-info">
+                        <div class="income-icon">${typeIcons[inc.income_type] || '💰'}</div>
+                        <div class="income-details">
+                            <h3>${inc.name}</h3>
+                            <div class="type">${inc.income_type.replace('_', ' ').toUpperCase()}${inc.source_details ? ' • ' + inc.source_details : ''}</div>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center;">
+                        <div class="income-amounts">
+                            <div class="amount">${formatCurrency(inc.amount)}</div>
+                            <div class="frequency">${inc.frequency.replace('_', ' ')}</div>
+                            <div class="monthly">${formatCurrency(inc.monthly_amount)}/mo</div>
+                        </div>
+                        <div class="income-actions">
+                            <button class="action-btn" onclick="editIncome(${inc.id})">Edit</button>
+                            <button class="action-btn" onclick="toggleActive(${inc.id}, ${inc.is_active})">${inc.is_active ? 'Pause' : 'Resume'}</button>
+                            <button class="action-btn" onclick="deleteIncome(${inc.id})">Delete</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderTypeGrid() {
+            const grid = document.getElementById('typeGrid');
+            grid.innerHTML = incomeTypes.map(type => `
+                <div class="type-card" onclick="selectType('${type.id}')" id="type-${type.id}">
+                    <div class="icon">${type.icon}</div>
+                    <div class="name">${type.name}</div>
+                    <div class="desc">${type.description}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderFrequencyPills() {
+            const container = document.getElementById('frequencyPills');
+            container.innerHTML = frequencies.map(freq => `
+                <div class="freq-pill ${freq.id === selectedFrequency ? 'selected' : ''}"
+                     onclick="selectFrequency('${freq.id}')" id="freq-${freq.id}">
+                    ${freq.name}
+                </div>
+            `).join('');
+        }
+
+        function selectType(typeId) {
+            selectedType = typeId;
+            document.querySelectorAll('.type-card').forEach(card => card.classList.remove('selected'));
+            document.getElementById('type-' + typeId).classList.add('selected');
+        }
+
+        function selectFrequency(freqId) {
+            selectedFrequency = freqId;
+            document.querySelectorAll('.freq-pill').forEach(pill => pill.classList.remove('selected'));
+            document.getElementById('freq-' + freqId).classList.add('selected');
+        }
+
+        function openWizard() {
+            editingId = null;
+            currentStep = 1;
+            selectedType = null;
+            selectedFrequency = 'monthly';
+
+            // Reset form
+            document.getElementById('incomeName').value = '';
+            document.getElementById('incomeAmount').value = '';
+            document.getElementById('sourceDetails').value = '';
+            document.getElementById('startDate').value = '';
+            document.getElementById('incomeNotes').value = '';
+
+            document.querySelectorAll('.type-card').forEach(card => card.classList.remove('selected'));
+            renderFrequencyPills();
+
+            updateWizardUI();
+            document.getElementById('wizardOverlay').classList.add('active');
+        }
+
+        function closeWizard() {
+            document.getElementById('wizardOverlay').classList.remove('active');
+        }
+
+        function updateWizardUI() {
+            // Update step indicators
+            for (let i = 1; i <= 3; i++) {
+                const stepNum = document.getElementById('step' + i + 'Num');
+                stepNum.classList.remove('active', 'completed');
+                if (i < currentStep) stepNum.classList.add('completed');
+                if (i === currentStep) stepNum.classList.add('active');
+            }
+
+            document.getElementById('line1').classList.toggle('completed', currentStep > 1);
+            document.getElementById('line2').classList.toggle('completed', currentStep > 2);
+
+            // Show/hide steps
+            document.getElementById('wizardStep1').style.display = currentStep === 1 ? 'block' : 'none';
+            document.getElementById('wizardStep2').style.display = currentStep === 2 ? 'block' : 'none';
+            document.getElementById('wizardStep3').style.display = currentStep === 3 ? 'block' : 'none';
+
+            // Update buttons
+            document.getElementById('prevBtn').style.display = currentStep > 1 ? 'block' : 'none';
+            document.getElementById('nextBtn').textContent = currentStep === 3 ? 'Save Income' : 'Next';
+        }
+
+        function nextStep() {
+            if (currentStep === 1) {
+                if (!selectedType) {
+                    alert('Please select an income type');
+                    return;
+                }
+                currentStep = 2;
+            } else if (currentStep === 2) {
+                if (!document.getElementById('incomeName').value.trim()) {
+                    alert('Please enter an income name');
+                    return;
+                }
+                if (!document.getElementById('incomeAmount').value) {
+                    alert('Please enter an amount');
+                    return;
+                }
+                currentStep = 3;
+            } else if (currentStep === 3) {
+                saveIncome();
+                return;
+            }
+            updateWizardUI();
+        }
+
+        function prevStep() {
+            if (currentStep > 1) {
+                currentStep--;
+                updateWizardUI();
+            }
+        }
+
+        async function saveIncome() {
+            const data = {
+                name: document.getElementById('incomeName').value.trim(),
+                income_type: selectedType,
+                amount: parseFloat(document.getElementById('incomeAmount').value),
+                frequency: selectedFrequency,
+                source_details: document.getElementById('sourceDetails').value.trim(),
+                start_date: document.getElementById('startDate').value || null,
+                notes: document.getElementById('incomeNotes').value.trim(),
+                is_active: true
+            };
+
+            try {
+                const url = editingId ? `/api/income/${editingId}` : '/api/income';
+                const method = editingId ? 'PUT' : 'POST';
+
+                const response = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    closeWizard();
+                    loadIncome();
+                } else {
+                    alert(result.error || 'Failed to save income');
+                }
+            } catch (error) {
+                alert('Failed to save income: ' + error.message);
+            }
+        }
+
+        async function editIncome(id) {
+            try {
+                const response = await fetch('/api/income');
+                const data = await response.json();
+                const income = data.income_sources.find(i => i.id === id);
+
+                if (!income) return;
+
+                editingId = id;
+                selectedType = income.income_type;
+                selectedFrequency = income.frequency;
+
+                document.getElementById('incomeName').value = income.name;
+                document.getElementById('incomeAmount').value = income.amount;
+                document.getElementById('sourceDetails').value = income.source_details || '';
+                document.getElementById('startDate').value = income.start_date || '';
+                document.getElementById('incomeNotes').value = income.notes || '';
+
+                currentStep = 2; // Start at step 2 for editing
+                renderTypeGrid();
+                document.getElementById('type-' + selectedType).classList.add('selected');
+                renderFrequencyPills();
+                updateWizardUI();
+
+                document.getElementById('wizardOverlay').classList.add('active');
+            } catch (error) {
+                alert('Failed to load income for editing');
+            }
+        }
+
+        async function toggleActive(id, currentState) {
+            try {
+                const response = await fetch('/api/income');
+                const data = await response.json();
+                const income = data.income_sources.find(i => i.id === id);
+
+                if (!income) return;
+
+                await fetch(`/api/income/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...income, is_active: !currentState })
+                });
+
+                loadIncome();
+            } catch (error) {
+                alert('Failed to update income status');
+            }
+        }
+
+        async function deleteIncome(id) {
+            if (!confirm('Are you sure you want to delete this income source?')) return;
+
+            try {
+                const response = await fetch(`/api/income/${id}`, { method: 'DELETE' });
+                const result = await response.json();
+                if (result.success) {
+                    loadIncome();
+                } else {
+                    alert(result.error || 'Failed to delete income');
+                }
+            } catch (error) {
+                alert('Failed to delete income: ' + error.message);
+            }
+        }
+    </script>
+</body>
+</html>

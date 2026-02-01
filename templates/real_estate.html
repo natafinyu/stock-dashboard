@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real Estate - wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        /* Real Estate specific styles */
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: var(--space-4);
+            margin-bottom: var(--space-6);
+        }
+        .summary-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+            text-align: center;
+        }
+        .summary-card .label {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            margin-bottom: var(--space-2);
+        }
+        .summary-card .value {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+        }
+        .summary-card .value.positive { color: var(--semantic-up); }
+        .summary-card .value.negative { color: var(--semantic-down); }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 400px 1fr;
+            gap: var(--space-6);
+        }
+        @media (max-width: 1000px) {
+            .main-grid { grid-template-columns: 1fr; }
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--space-3);
+        }
+
+        .form-textarea {
+            min-height: 80px;
+            resize: vertical;
+        }
+
+        .property-card {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-5);
+            margin-bottom: var(--space-4);
+            transition: border-color var(--transition-fast);
+        }
+        .property-card:hover {
+            border-color: var(--accent-primary);
+        }
+        .property-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: var(--space-3);
+        }
+        .property-name {
+            font-size: var(--text-lg);
+            font-weight: var(--font-semibold);
+            color: var(--accent-primary);
+        }
+        .property-type {
+            background: var(--bg-hover);
+            color: var(--text-tertiary);
+            padding: var(--space-1) var(--space-3);
+            border-radius: var(--radius-full);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+        }
+        .property-address {
+            color: var(--text-tertiary);
+            font-size: var(--text-sm);
+            margin-bottom: var(--space-4);
+        }
+        .property-values {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: var(--space-4);
+            margin-bottom: var(--space-4);
+        }
+        .property-value-item .label {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+        }
+        .property-value-item .amount {
+            font-size: var(--text-base);
+            font-weight: var(--font-semibold);
+            color: var(--text-primary);
+        }
+        .property-value-item .amount.positive { color: var(--semantic-up); }
+        .property-value-item .amount.negative { color: var(--semantic-down); }
+        .property-notes {
+            color: var(--text-tertiary);
+            font-size: var(--text-sm);
+            margin-bottom: var(--space-3);
+        }
+        .property-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: var(--space-3);
+            border-top: 1px solid var(--border-subtle);
+        }
+        .property-updated {
+            color: var(--text-muted);
+            font-size: var(--text-xs);
+        }
+        .property-actions {
+            display: flex;
+            gap: var(--space-2);
+        }
+        .btn-icon {
+            background: none;
+            border: none;
+            color: var(--text-tertiary);
+            cursor: pointer;
+            padding: var(--space-1);
+            font-size: var(--text-lg);
+            transition: color var(--transition-fast);
+        }
+        .btn-icon:hover { color: var(--text-primary); }
+        .btn-icon.delete:hover { color: var(--semantic-down); }
+
+        /* Tax badge */
+        .tax-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-1);
+            padding: var(--space-1) var(--space-2);
+            border-radius: var(--radius-full);
+            font-size: var(--text-xs);
+            font-weight: var(--font-medium);
+        }
+        .tax-badge.taxable {
+            background: rgba(251, 113, 133, 0.15);
+            color: var(--semantic-down);
+        }
+        .tax-badge.exempt {
+            background: rgba(74, 222, 128, 0.15);
+            color: var(--semantic-up);
+        }
+        .tax-info {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            margin-top: var(--space-2);
+            padding-top: var(--space-2);
+            border-top: 1px solid var(--border-subtle);
+        }
+        .tax-amount {
+            font-size: var(--text-sm);
+            color: var(--semantic-down);
+        }
+        .summary-card .tax-context {
+            font-size: var(--text-xs);
+            color: var(--text-muted);
+            margin-top: var(--space-1);
+        }
+
+        /* Collapsible panel */
+        .collapsible-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        .collapsible-header h2 {
+            font-size: var(--text-lg);
+            color: var(--text-primary);
+            margin: 0;
+        }
+        .collapse-icon {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-tertiary);
+            transition: transform var(--transition-fast);
+        }
+        .collapsible-header.collapsed .collapse-icon {
+            transform: rotate(-90deg);
+        }
+        .collapsible-content {
+            margin-top: var(--space-4);
+            overflow: hidden;
+            transition: max-height 0.3s ease, opacity 0.2s ease;
+            max-height: 1000px;
+            opacity: 1;
+        }
+        .collapsible-content.collapsed {
+            max-height: 0;
+            opacity: 0;
+            margin-top: 0;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            display: none;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-xl);
+            padding: var(--space-6);
+            width: 500px;
+            max-width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .modal h3 {
+            margin-bottom: var(--space-5);
+            color: var(--accent-primary);
+            font-size: var(--text-xl);
+        }
+        .modal-actions {
+            display: flex;
+            gap: var(--space-3);
+            margin-top: var(--space-5);
+        }
+        .modal-actions .btn { flex: 1; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="app-sidebar">
+            <div class="sidebar-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <a href="/" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        Home
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Wealth</div>
+                    <a href="/portfolio" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                                <polyline points="16 7 22 7 22 13"></polyline>
+                            </svg>
+                        </span>
+                        Portfolio
+                    </a>
+                    <a href="/real-estate" class="nav-item active">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </span>
+                        Real Estate
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Money Flow</div>
+                    <a href="/income" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                        </span>
+                        Income
+                    </a>
+                    <a href="/expenses" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </span>
+                        Expenses
+                    </a>
+                    <a href="/liabilities" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                                <line x1="1" y1="10" x2="23" y2="10"></line>
+                            </svg>
+                        </span>
+                        Liabilities
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reflect</div>
+                    <a href="/journal" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        Journal
+                    </a>
+                </div>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/admin" class="nav-item">
+                    <span class="nav-item-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </span>
+                    Settings
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="app-main">
+            <header class="page-header">
+                <h1 class="page-greeting">Real Estate</h1>
+                <p class="page-subtitle">Track your property investments and their values.</p>
+            </header>
+
+            <!-- Summary Cards -->
+            <div class="summary-cards">
+                <div class="summary-card">
+                    <div class="label">Market Value</div>
+                    <div class="value" id="totalValue">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Mortgage Debt</div>
+                    <div class="value negative" id="totalDebt">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Net Equity</div>
+                    <div class="value positive" id="totalNetEquity">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Appreciation</div>
+                    <div class="value" id="totalGain">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Est. Tax (25%)</div>
+                    <div class="value negative" id="estimatedTax">$0</div>
+                    <div class="tax-context" id="taxContext">on taxable gains</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Properties</div>
+                    <div class="value" id="propertyCount">0</div>
+                </div>
+            </div>
+
+            <div class="main-grid">
+                <!-- Add Property Panel -->
+                <div class="card">
+                    <div class="collapsible-header collapsed" onclick="toggleAddProperty()">
+                        <h2>Add Property</h2>
+                        <span class="collapse-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="collapsible-content collapsed" id="addPropertyContent">
+
+                    <div class="form-group">
+                        <label class="form-label">Property Name *</label>
+                        <input type="text" id="propName" class="form-input" placeholder="e.g., Main Residence, Beach House">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Address</label>
+                        <input type="text" id="propAddress" class="form-input" placeholder="123 Main St, City, State">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Property Type</label>
+                        <select id="propType" class="form-input">
+                            <option value="">Select type...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Purchase Price</label>
+                            <input type="number" id="propPurchasePrice" class="form-input" placeholder="0.00" min="0" step="1000">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Purchase Date</label>
+                            <input type="date" id="propPurchaseDate" class="form-input">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Current Market Value *</label>
+                        <input type="number" id="propCurrentValue" class="form-input" placeholder="0.00" min="0" step="1000">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Notes</label>
+                        <textarea id="propNotes" class="form-input form-textarea" placeholder="Any additional details..."></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" style="display: flex; align-items: center; gap: var(--space-2); cursor: pointer;">
+                            <input type="checkbox" id="propTaxExempt" style="width: 18px; height: 18px; cursor: pointer;">
+                            <span>Tax Exempt</span>
+                        </label>
+                        <p style="color: var(--text-muted); font-size: var(--text-xs); margin-top: var(--space-1);">Check if gains from this property are tax exempt (e.g., primary residence exemption)</p>
+                    </div>
+
+                    <button class="btn btn-primary" onclick="addProperty()" style="width: 100%; margin-top: var(--space-2);">Add Property</button>
+                    </div><!-- end collapsible-content -->
+                </div>
+
+                <!-- Properties List -->
+                <div class="card">
+                    <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin-bottom: var(--space-4);">My Properties</h2>
+                    <div id="propertiesList">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">🏠</div>
+                            <p class="text-muted">No properties yet. Add your first property using the form.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Edit Modal -->
+    <div class="modal-overlay" id="editModal">
+        <div class="modal">
+            <h3>Edit Property</h3>
+            <input type="hidden" id="editId">
+
+            <div class="form-group">
+                <label class="form-label">Property Name</label>
+                <input type="text" id="editName" class="form-input">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Address</label>
+                <input type="text" id="editAddress" class="form-input">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Property Type</label>
+                <select id="editType" class="form-input"></select>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Purchase Price</label>
+                    <input type="number" id="editPurchasePrice" class="form-input" min="0" step="1000">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Purchase Date</label>
+                    <input type="date" id="editPurchaseDate" class="form-input">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Current Market Value</label>
+                <input type="number" id="editCurrentValue" class="form-input" min="0" step="1000">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Notes</label>
+                <textarea id="editNotes" class="form-input form-textarea"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" style="display: flex; align-items: center; gap: var(--space-2); cursor: pointer;">
+                    <input type="checkbox" id="editTaxExempt" style="width: 18px; height: 18px; cursor: pointer;">
+                    <span>Tax Exempt</span>
+                </label>
+                <p style="color: var(--text-muted); font-size: var(--text-xs); margin-top: var(--space-1);">Check if gains from this property are tax exempt</p>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveEdit()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let propertyTypes = [];
+
+        function toggleAddProperty() {
+            const header = document.querySelector('.collapsible-header');
+            const content = document.getElementById('addPropertyContent');
+            header.classList.toggle('collapsed');
+            content.classList.toggle('collapsed');
+        }
+
+        loadProperties();
+
+        async function loadProperties() {
+            try {
+                const response = await fetch('/api/real-estate');
+                const data = await response.json();
+
+                // Update summary
+                document.getElementById('totalValue').textContent = '$' + data.summary.total_value.toLocaleString();
+
+                // Mortgage debt
+                const debtEl = document.getElementById('totalDebt');
+                if (data.summary.total_linked_debt > 0) {
+                    debtEl.textContent = '-$' + data.summary.total_linked_debt.toLocaleString();
+                    debtEl.className = 'value negative';
+                } else {
+                    debtEl.textContent = '$0';
+                    debtEl.className = 'value';
+                }
+
+                // Net equity
+                const netEquityEl = document.getElementById('totalNetEquity');
+                netEquityEl.textContent = '$' + data.summary.total_net_equity.toLocaleString();
+                netEquityEl.className = 'value ' + (data.summary.total_net_equity >= 0 ? 'positive' : 'negative');
+
+                // Appreciation (gain)
+                const gainEl = document.getElementById('totalGain');
+                gainEl.textContent = (data.summary.total_gain >= 0 ? '+$' : '-$') + Math.abs(data.summary.total_gain).toLocaleString();
+                gainEl.className = 'value ' + (data.summary.total_gain >= 0 ? 'positive' : 'negative');
+
+                // Tax summary
+                const taxSummary = data.tax_summary || { estimated_tax: 0, taxable_gain: 0, tax_exempt_gain: 0 };
+                document.getElementById('estimatedTax').textContent = '-$' + Math.round(taxSummary.estimated_tax).toLocaleString();
+                const taxContext = document.getElementById('taxContext');
+                if (taxSummary.tax_exempt_gain > 0) {
+                    taxContext.textContent = `$${Math.round(taxSummary.taxable_gain).toLocaleString()} taxable, $${Math.round(taxSummary.tax_exempt_gain).toLocaleString()} exempt`;
+                } else {
+                    taxContext.textContent = 'on taxable gains';
+                }
+
+                document.getElementById('propertyCount').textContent = data.summary.property_count;
+
+                // Populate property type dropdowns
+                propertyTypes = data.property_types;
+                const typeSelect = document.getElementById('propType');
+                typeSelect.innerHTML = '<option value="">Select type...</option>' +
+                    propertyTypes.map(t => `<option value="${t}">${t}</option>`).join('');
+
+                // Render properties
+                renderProperties(data.properties);
+
+            } catch (error) {
+                console.error('Failed to load properties:', error);
+            }
+        }
+
+        function renderProperties(properties) {
+            const container = document.getElementById('propertiesList');
+
+            if (properties.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">🏠</div>
+                        <p class="text-muted">No properties yet. Add your first property using the form.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = properties.map(prop => {
+                // Tax badge
+                const taxBadgeHtml = prop.tax_exempt
+                    ? '<span class="tax-badge exempt">Tax Exempt</span>'
+                    : '<span class="tax-badge taxable">Taxable</span>';
+
+                // Estimated tax (only for properties with gains)
+                const estimatedTax = (!prop.tax_exempt && prop.gain_loss > 0) ? prop.gain_loss * 0.25 : 0;
+
+                // Check for linked liabilities (mortgages)
+                const hasDebt = prop.total_debt > 0;
+                const linkedLiabilitiesHtml = hasDebt ? `
+                    <div class="property-mortgage" style="
+                        margin-top: var(--space-4);
+                        padding: var(--space-4);
+                        background: var(--bg-elevated);
+                        border-radius: var(--radius-md);
+                        border-left: 3px solid var(--semantic-down);
+                    ">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2);">
+                            <span style="font-size: var(--text-xs); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: var(--tracking-wide);">Linked Mortgage</span>
+                            <span style="color: var(--semantic-down); font-weight: var(--font-semibold);">-$${prop.total_debt.toLocaleString()}</span>
+                        </div>
+                        ${prop.linked_liabilities.map(l => `
+                            <div style="font-size: var(--text-sm); color: var(--text-secondary);">${l.name}</div>
+                        `).join('')}
+                        <div style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between;">
+                            <span style="font-size: var(--text-sm); color: var(--text-tertiary);">Net Equity</span>
+                            <span style="font-weight: var(--font-bold); color: ${prop.net_equity >= 0 ? 'var(--semantic-up)' : 'var(--semantic-down)'};">$${prop.net_equity.toLocaleString()}</span>
+                        </div>
+                    </div>
+                ` : '';
+
+                return `
+                    <div class="property-card">
+                        <div class="property-header">
+                            <div style="display: flex; align-items: center; gap: var(--space-2);">
+                                <div class="property-name">${prop.name}</div>
+                                ${taxBadgeHtml}
+                            </div>
+                            ${prop.property_type ? `<span class="property-type">${prop.property_type}</span>` : ''}
+                        </div>
+                        ${prop.address ? `<div class="property-address">📍 ${prop.address}</div>` : ''}
+                        <div class="property-values">
+                            <div class="property-value-item">
+                                <div class="label">Purchase Price</div>
+                                <div class="amount">${prop.purchase_price ? '$' + prop.purchase_price.toLocaleString() : '-'}</div>
+                            </div>
+                            <div class="property-value-item">
+                                <div class="label">Market Value</div>
+                                <div class="amount">${prop.current_value ? '$' + prop.current_value.toLocaleString() : '-'}</div>
+                            </div>
+                            <div class="property-value-item">
+                                <div class="label">${hasDebt ? 'Net Equity' : 'Gain/Loss'}</div>
+                                <div class="amount ${hasDebt ? (prop.net_equity >= 0 ? 'positive' : 'negative') : (prop.gain_loss >= 0 ? 'positive' : 'negative')}">
+                                    ${hasDebt
+                                        ? '$' + prop.net_equity.toLocaleString()
+                                        : (prop.gain_loss !== null ? ((prop.gain_loss >= 0 ? '+$' : '-$') + Math.abs(prop.gain_loss).toLocaleString() + ' (' + (prop.gain_loss_pct >= 0 ? '+' : '') + prop.gain_loss_pct.toFixed(1) + '%)') : '-')
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        ${linkedLiabilitiesHtml}
+                        ${estimatedTax > 0 ? `
+                            <div class="tax-info">
+                                <span style="color: var(--text-tertiary); font-size: var(--text-sm);">Est. Tax (25%):</span>
+                                <span class="tax-amount">-$${Math.round(estimatedTax).toLocaleString()}</span>
+                                <span style="color: var(--text-muted); font-size: var(--text-xs);">on $${Math.round(prop.gain_loss).toLocaleString()} gain</span>
+                            </div>
+                        ` : ''}
+                        ${prop.notes ? `<div class="property-notes">${prop.notes}</div>` : ''}
+                        <div class="property-footer">
+                            <span class="property-updated">
+                                ${prop.value_updated_at ? 'Value updated: ' + new Date(prop.value_updated_at + 'Z').toLocaleDateString() : ''}
+                            </span>
+                            <div class="property-actions">
+                                <button class="btn-icon" onclick="openEditModal(${prop.id})">✏️</button>
+                                <button class="btn-icon delete" onclick="deleteProperty(${prop.id})">🗑️</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function addProperty() {
+            const name = document.getElementById('propName').value.trim();
+            const address = document.getElementById('propAddress').value.trim();
+            const property_type = document.getElementById('propType').value;
+            const purchase_price = parseFloat(document.getElementById('propPurchasePrice').value) || null;
+            const purchase_date = document.getElementById('propPurchaseDate').value;
+            const current_value = parseFloat(document.getElementById('propCurrentValue').value) || null;
+            const notes = document.getElementById('propNotes').value.trim();
+            const tax_exempt = document.getElementById('propTaxExempt').checked;
+
+            if (!name) {
+                alert('Please enter a property name');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/real-estate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name, address, property_type, purchase_price, purchase_date, current_value, notes, tax_exempt
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    // Clear form
+                    document.getElementById('propName').value = '';
+                    document.getElementById('propAddress').value = '';
+                    document.getElementById('propType').value = '';
+                    document.getElementById('propPurchasePrice').value = '';
+                    document.getElementById('propPurchaseDate').value = '';
+                    document.getElementById('propCurrentValue').value = '';
+                    document.getElementById('propNotes').value = '';
+                    document.getElementById('propTaxExempt').checked = false;
+                    loadProperties();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to add property: ' + error.message);
+            }
+        }
+
+        let currentEditProperty = null;
+
+        async function openEditModal(id) {
+            // Fetch current data
+            const response = await fetch('/api/real-estate');
+            const data = await response.json();
+            const prop = data.properties.find(p => p.id === id);
+
+            if (!prop) return;
+
+            currentEditProperty = prop;
+            document.getElementById('editId').value = id;
+            document.getElementById('editName').value = prop.name || '';
+            document.getElementById('editAddress').value = prop.address || '';
+            document.getElementById('editPurchasePrice').value = prop.purchase_price || '';
+            document.getElementById('editPurchaseDate').value = prop.purchase_date || '';
+            document.getElementById('editCurrentValue').value = prop.current_value || '';
+            document.getElementById('editNotes').value = prop.notes || '';
+            document.getElementById('editTaxExempt').checked = prop.tax_exempt || false;
+
+            // Populate type dropdown
+            const typeSelect = document.getElementById('editType');
+            typeSelect.innerHTML = '<option value="">Select type...</option>' +
+                propertyTypes.map(t => `<option value="${t}" ${t === prop.property_type ? 'selected' : ''}>${t}</option>`).join('');
+
+            document.getElementById('editModal').classList.add('show');
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').classList.remove('show');
+            currentEditProperty = null;
+        }
+
+        async function saveEdit() {
+            const id = document.getElementById('editId').value;
+
+            const updates = {
+                name: document.getElementById('editName').value.trim(),
+                address: document.getElementById('editAddress').value.trim(),
+                property_type: document.getElementById('editType').value,
+                purchase_price: parseFloat(document.getElementById('editPurchasePrice').value) || null,
+                purchase_date: document.getElementById('editPurchaseDate').value,
+                current_value: parseFloat(document.getElementById('editCurrentValue').value) || null,
+                notes: document.getElementById('editNotes').value.trim(),
+                tax_exempt: document.getElementById('editTaxExempt').checked
+            };
+
+            try {
+                const response = await fetch(`/api/real-estate/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(updates)
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    closeEditModal();
+                    loadProperties();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        async function deleteProperty(id) {
+            if (!confirm('Delete this property?')) return;
+
+            try {
+                const response = await fetch(`/api/real-estate/${id}`, { method: 'DELETE' });
+                const result = await response.json();
+                if (result.success) {
+                    loadProperties();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to delete: ' + error.message);
+            }
+        }
+    </script>
+</body>
+</html>

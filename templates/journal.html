@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Journal - wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="app-sidebar">
+            <div class="sidebar-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <a href="/" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        Home
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Wealth</div>
+                    <a href="/portfolio" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                                <polyline points="16 7 22 7 22 13"></polyline>
+                            </svg>
+                        </span>
+                        Portfolio
+                    </a>
+                    <a href="/real-estate" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </span>
+                        Real Estate
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Money Flow</div>
+                    <a href="/income" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                        </span>
+                        Income
+                    </a>
+                    <a href="/expenses" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </span>
+                        Expenses
+                    </a>
+                    <a href="/liabilities" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                                <line x1="1" y1="10" x2="23" y2="10"></line>
+                            </svg>
+                        </span>
+                        Liabilities
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reflect</div>
+                    <a href="/journal" class="nav-item active">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        Journal
+                    </a>
+                </div>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/admin" class="nav-item">
+                    <span class="nav-item-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </span>
+                    Settings
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="app-main">
+            <!-- Page Header -->
+            <header class="page-header">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h1 class="page-greeting">Investment Journal</h1>
+                        <p class="page-subtitle">Document your decisions and track their outcomes.</p>
+                    </div>
+                    <button class="btn btn-primary" onclick="showNewEntryForm()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        New Entry
+                    </button>
+                </div>
+            </header>
+
+            <!-- New Entry Form (Progressive Disclosure) -->
+            <div id="newEntryForm" class="progressive-form" style="display: none; margin-bottom: var(--space-6);">
+                <!-- Step 1: Entry Type -->
+                <div class="form-step active" id="step1">
+                    <div class="form-question">What type of entry?</div>
+                    <div class="form-options" id="entryTypeOptions"></div>
+                </div>
+
+                <!-- Step 2: Title -->
+                <div class="form-step" id="step2">
+                    <div class="form-question">What's the title?</div>
+                    <input type="text" class="form-input" id="entryTitle" placeholder="e.g., Bought NVDA on earnings dip" autofocus>
+                    <div style="margin-top: var(--space-4); display: flex; gap: var(--space-2);">
+                        <button class="btn btn-ghost" onclick="prevStep()">Back</button>
+                        <button class="btn btn-primary" onclick="nextStep()">Continue</button>
+                    </div>
+                </div>
+
+                <!-- Step 3: Symbol (optional) -->
+                <div class="form-step" id="step3">
+                    <div class="form-question">Related symbol? <span style="color: var(--text-muted);">(optional)</span></div>
+                    <input type="text" class="form-input" id="entrySymbol" placeholder="e.g., NVDA, BTC-USD" style="text-transform: uppercase;">
+                    <div style="margin-top: var(--space-4); display: flex; gap: var(--space-2);">
+                        <button class="btn btn-ghost" onclick="prevStep()">Back</button>
+                        <button class="btn btn-primary" onclick="nextStep()">Continue</button>
+                        <button class="btn btn-ghost" onclick="skipStep()">Skip</button>
+                    </div>
+                </div>
+
+                <!-- Step 4: Reasoning -->
+                <div class="form-step" id="step4">
+                    <div class="form-question">Why did you make this decision?</div>
+                    <textarea class="form-textarea" id="entryReasoning" rows="3" placeholder="What's your thesis? What factors influenced this decision?"></textarea>
+                    <div style="margin-top: var(--space-4); display: flex; gap: var(--space-2);">
+                        <button class="btn btn-ghost" onclick="prevStep()">Back</button>
+                        <button class="btn btn-primary" onclick="nextStep()">Continue</button>
+                        <button class="btn btn-ghost" onclick="skipStep()">Skip</button>
+                    </div>
+                </div>
+
+                <!-- Step 5: Expected Outcome -->
+                <div class="form-step" id="step5">
+                    <div class="form-question">What outcome do you expect?</div>
+                    <textarea class="form-textarea" id="entryExpected" rows="3" placeholder="What would success look like? When will you revisit this?"></textarea>
+                    <div style="margin-top: var(--space-4); display: flex; gap: var(--space-2);">
+                        <button class="btn btn-ghost" onclick="prevStep()">Back</button>
+                        <button class="btn btn-primary" onclick="nextStep()">Continue</button>
+                        <button class="btn btn-ghost" onclick="skipStep()">Skip</button>
+                    </div>
+                </div>
+
+                <!-- Step 6: Additional Notes -->
+                <div class="form-step" id="step6">
+                    <div class="form-question">Any additional notes?</div>
+                    <textarea class="form-textarea" id="entryContent" rows="3" placeholder="Market context, feelings, or other thoughts..."></textarea>
+                    <div style="margin-top: var(--space-4); display: flex; gap: var(--space-2);">
+                        <button class="btn btn-ghost" onclick="prevStep()">Back</button>
+                        <button class="btn btn-primary" onclick="saveEntry()">Save Entry</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Journal Timeline -->
+            <div class="journal-timeline" id="journalTimeline">
+                <div class="empty-state" id="emptyState">
+                    <div class="empty-state-icon">📔</div>
+                    <div class="empty-state-title">No journal entries yet</div>
+                    <div class="empty-state-description">Start documenting your investment decisions to track your progress over time.</div>
+                </div>
+            </div>
+
+            <!-- Edit Entry Modal -->
+            <div id="editModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1000; padding: var(--space-8);">
+                <div class="card" style="max-width: 600px; margin: 0 auto; max-height: 90vh; overflow-y: auto;">
+                    <div class="card-header">
+                        <span class="card-title">Update Entry</span>
+                        <button class="btn btn-ghost" onclick="closeEditModal()" style="padding: var(--space-1);">✕</button>
+                    </div>
+                    <form id="editForm">
+                        <input type="hidden" id="editEntryId">
+                        <div class="form-group">
+                            <label class="form-label">Title</label>
+                            <input type="text" class="form-input" id="editTitle">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Content</label>
+                            <textarea class="form-textarea" id="editContent" rows="3"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Actual Outcome</label>
+                            <textarea class="form-textarea" id="editOutcome" rows="3" placeholder="What actually happened? Update this when you have results."></textarea>
+                            <p style="font-size: var(--text-xs); color: var(--text-muted); margin-top: var(--space-1);">Record the real outcome to learn from your decisions.</p>
+                        </div>
+                        <div style="display: flex; gap: var(--space-2); margin-top: var(--space-4);">
+                            <button type="button" class="btn btn-ghost" onclick="closeEditModal()">Cancel</button>
+                            <button type="submit" class="btn btn-primary">Save Changes</button>
+                            <button type="button" class="btn btn-ghost" style="margin-left: auto; color: var(--semantic-down);" onclick="deleteEntry()">Delete</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let entryTypes = [];
+        let currentStep = 1;
+        let selectedType = null;
+        const totalSteps = 6;
+
+        // Initialize entry type options
+        function initEntryTypeOptions() {
+            const container = document.getElementById('entryTypeOptions');
+            container.innerHTML = entryTypes.map(type => `
+                <button type="button" class="form-option" data-type="${type.id}" onclick="selectEntryType('${type.id}')">
+                    <span>${type.icon}</span> ${type.name}
+                </button>
+            `).join('');
+        }
+
+        // Select entry type
+        function selectEntryType(type) {
+            selectedType = type;
+            document.querySelectorAll('#entryTypeOptions .form-option').forEach(btn => {
+                btn.classList.toggle('selected', btn.dataset.type === type);
+            });
+            nextStep();
+        }
+
+        // Show new entry form
+        function showNewEntryForm() {
+            document.getElementById('newEntryForm').style.display = 'block';
+            resetForm();
+        }
+
+        // Hide new entry form
+        function hideNewEntryForm() {
+            document.getElementById('newEntryForm').style.display = 'none';
+            resetForm();
+        }
+
+        // Reset form
+        function resetForm() {
+            currentStep = 1;
+            selectedType = null;
+            document.querySelectorAll('.form-step').forEach((step, i) => {
+                step.classList.toggle('active', i === 0);
+            });
+            document.querySelectorAll('.form-option').forEach(btn => btn.classList.remove('selected'));
+            document.getElementById('entryTitle').value = '';
+            document.getElementById('entrySymbol').value = '';
+            document.getElementById('entryReasoning').value = '';
+            document.getElementById('entryExpected').value = '';
+            document.getElementById('entryContent').value = '';
+        }
+
+        // Navigate steps
+        function showStep(step) {
+            document.querySelectorAll('.form-step').forEach((el, i) => {
+                el.classList.toggle('active', i + 1 === step);
+            });
+            currentStep = step;
+
+            // Focus input on current step
+            const inputs = document.querySelector(`#step${step} input, #step${step} textarea`);
+            if (inputs) setTimeout(() => inputs.focus(), 100);
+        }
+
+        function nextStep() {
+            if (currentStep < totalSteps) {
+                showStep(currentStep + 1);
+            }
+        }
+
+        function prevStep() {
+            if (currentStep > 1) {
+                showStep(currentStep - 1);
+            }
+        }
+
+        function skipStep() {
+            nextStep();
+        }
+
+        // Save entry
+        async function saveEntry() {
+            const data = {
+                entry_type: selectedType || 'note',
+                title: document.getElementById('entryTitle').value.trim(),
+                related_symbol: document.getElementById('entrySymbol').value.trim().toUpperCase() || null,
+                decision_reasoning: document.getElementById('entryReasoning').value.trim() || null,
+                expected_outcome: document.getElementById('entryExpected').value.trim() || null,
+                content: document.getElementById('entryContent').value.trim() || null
+            };
+
+            if (!data.title) {
+                alert('Please enter a title');
+                showStep(2);
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/journal', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    hideNewEntryForm();
+                    loadJournal();
+                } else {
+                    alert(result.error || 'Failed to save entry');
+                }
+            } catch (error) {
+                alert('Error saving entry');
+                console.error(error);
+            }
+        }
+
+        // Load journal entries
+        async function loadJournal() {
+            try {
+                const response = await fetch('/api/journal');
+                const data = await response.json();
+
+                entryTypes = data.entry_types;
+                initEntryTypeOptions();
+
+                const timeline = document.getElementById('journalTimeline');
+                const emptyState = document.getElementById('emptyState');
+
+                if (data.entries.length === 0) {
+                    emptyState.style.display = 'block';
+                    return;
+                }
+
+                emptyState.style.display = 'none';
+
+                // Group by month
+                const months = Object.keys(data.by_month).sort().reverse();
+
+                let html = '';
+                for (const month of months) {
+                    const entries = data.by_month[month];
+                    const date = new Date(month + '-01');
+                    const monthName = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+                    html += `<div class="journal-month">
+                        <div class="journal-month-title">${monthName}</div>`;
+
+                    for (const entry of entries) {
+                        const typeInfo = entryTypes.find(t => t.id === entry.entry_type) || entryTypes[entryTypes.length - 1];
+                        html += renderEntry(entry, typeInfo);
+                    }
+
+                    html += '</div>';
+                }
+
+                timeline.innerHTML = html;
+            } catch (error) {
+                console.error('Error loading journal:', error);
+            }
+        }
+
+        // Render single entry
+        function renderEntry(entry, typeInfo) {
+            return `
+                <div class="journal-entry type-${entry.entry_type}" onclick="openEditModal(${entry.id})">
+                    <div class="entry-header">
+                        <span class="entry-type ${entry.entry_type}">${typeInfo.icon} ${typeInfo.name}</span>
+                        <span class="entry-date">${entry.formatted_date || ''}</span>
+                    </div>
+                    <div class="entry-title">${escapeHtml(entry.title)}</div>
+                    ${entry.content ? `<div class="entry-content">${escapeHtml(entry.content)}</div>` : ''}
+                    ${entry.related_symbol ? `<div class="entry-symbol">${entry.related_symbol}</div>` : ''}
+                    ${entry.decision_reasoning ? `
+                        <div style="margin-top: var(--space-3); padding: var(--space-3); background: var(--bg-hover); border-radius: var(--radius-md);">
+                            <div style="font-size: var(--text-xs); color: var(--text-muted); margin-bottom: var(--space-1);">REASONING</div>
+                            <div style="font-size: var(--text-sm); color: var(--text-secondary);">${escapeHtml(entry.decision_reasoning)}</div>
+                        </div>
+                    ` : ''}
+                    ${entry.expected_outcome ? `
+                        <div style="margin-top: var(--space-2); padding: var(--space-3); background: var(--bg-hover); border-radius: var(--radius-md);">
+                            <div style="font-size: var(--text-xs); color: var(--text-muted); margin-bottom: var(--space-1);">EXPECTED</div>
+                            <div style="font-size: var(--text-sm); color: var(--text-secondary);">${escapeHtml(entry.expected_outcome)}</div>
+                        </div>
+                    ` : ''}
+                    ${entry.actual_outcome ? `
+                        <div class="entry-outcome">
+                            <div class="outcome-label">Actual Outcome</div>
+                            <div style="font-size: var(--text-sm); color: var(--text-primary);">${escapeHtml(entry.actual_outcome)}</div>
+                            ${entry.outcome_updated_at ? `<div style="font-size: var(--text-xs); color: var(--text-muted); margin-top: var(--space-1);">Updated ${new Date(entry.outcome_updated_at).toLocaleDateString()}</div>` : ''}
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        // Edit modal
+        let currentEditId = null;
+
+        function openEditModal(id) {
+            fetch(`/api/journal`)
+                .then(res => res.json())
+                .then(data => {
+                    const entry = data.entries.find(e => e.id === id);
+                    if (entry) {
+                        currentEditId = id;
+                        document.getElementById('editEntryId').value = id;
+                        document.getElementById('editTitle').value = entry.title || '';
+                        document.getElementById('editContent').value = entry.content || '';
+                        document.getElementById('editOutcome').value = entry.actual_outcome || '';
+                        document.getElementById('editModal').style.display = 'block';
+                    }
+                });
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').style.display = 'none';
+            currentEditId = null;
+        }
+
+        document.getElementById('editForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const data = {
+                title: document.getElementById('editTitle').value.trim(),
+                content: document.getElementById('editContent').value.trim(),
+                actual_outcome: document.getElementById('editOutcome').value.trim()
+            };
+
+            try {
+                const response = await fetch(`/api/journal/${currentEditId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    closeEditModal();
+                    loadJournal();
+                } else {
+                    alert(result.error || 'Failed to update');
+                }
+            } catch (error) {
+                alert('Error updating entry');
+            }
+        });
+
+        async function deleteEntry() {
+            if (!confirm('Delete this journal entry?')) return;
+
+            try {
+                const response = await fetch(`/api/journal/${currentEditId}`, {
+                    method: 'DELETE'
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    closeEditModal();
+                    loadJournal();
+                } else {
+                    alert(result.error || 'Failed to delete');
+                }
+            } catch (error) {
+                alert('Error deleting entry');
+            }
+        }
+
+        // Escape HTML
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Handle keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (document.getElementById('editModal').style.display === 'block') {
+                    closeEditModal();
+                } else if (document.getElementById('newEntryForm').style.display === 'block') {
+                    hideNewEntryForm();
+                }
+            }
+        });
+
+        // Initialize
+        loadJournal();
+    </script>
+</body>
+</html>

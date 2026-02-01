@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        /* Admin-specific styles using design system variables */
+        .stats-row {
+            display: flex;
+            gap: var(--space-8);
+            margin-bottom: var(--space-6);
+        }
+        .stat-item {
+            color: var(--text-tertiary);
+            font-size: var(--text-sm);
+        }
+        .stat-value {
+            color: var(--accent-primary);
+            font-weight: var(--font-bold);
+        }
+
+        /* Query Area - Keep monospace font */
+        .query-area {
+            width: 100%;
+            min-height: 150px;
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: var(--text-sm);
+            padding: var(--space-4);
+            resize: vertical;
+        }
+        .query-area:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px var(--accent-primary-subtle);
+        }
+
+        .btn-row {
+            display: flex;
+            gap: var(--space-3);
+            margin-top: var(--space-4);
+            flex-wrap: wrap;
+        }
+
+        .btn-danger {
+            background: var(--semantic-down);
+            color: white;
+            border: none;
+        }
+        .btn-danger:hover {
+            background: #f85149;
+        }
+
+        /* Schema Cards */
+        .schema-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: var(--space-4);
+        }
+        .table-card {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+        }
+        .table-name {
+            color: var(--accent-primary);
+            font-weight: var(--font-bold);
+            margin-bottom: var(--space-3);
+            cursor: pointer;
+        }
+        .table-name:hover {
+            text-decoration: underline;
+        }
+        .column-list {
+            font-size: var(--text-xs);
+        }
+        .column-item {
+            padding: var(--space-1) 0;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+        }
+        .column-item:last-child {
+            border-bottom: none;
+        }
+        .column-name {
+            color: var(--text-primary);
+        }
+        .column-type {
+            color: var(--text-tertiary);
+        }
+        .pk-badge {
+            background: var(--semantic-warning);
+            color: var(--bg-base);
+            padding: 1px 5px;
+            border-radius: var(--radius-sm);
+            font-size: 10px;
+            margin-left: var(--space-1);
+        }
+
+        /* Results Table */
+        .results-panel {
+            overflow-x: auto;
+        }
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: var(--text-sm);
+        }
+        .results-table th,
+        .results-table td {
+            padding: var(--space-3);
+            text-align: left;
+            border-bottom: 1px solid var(--border-default);
+            white-space: nowrap;
+        }
+        .results-table th {
+            background: var(--bg-elevated);
+            color: var(--text-tertiary);
+            font-weight: var(--font-semibold);
+            position: sticky;
+            top: 0;
+        }
+        .results-table tr:hover {
+            background: var(--bg-hover);
+        }
+        .results-info {
+            color: var(--text-tertiary);
+            font-size: var(--text-sm);
+            margin-bottom: var(--space-4);
+        }
+
+        /* Messages */
+        .error-msg {
+            background: var(--semantic-down-subtle);
+            border: 1px solid var(--semantic-down);
+            color: var(--semantic-down);
+            padding: var(--space-4);
+            border-radius: var(--radius-md);
+        }
+        .success-msg {
+            background: var(--semantic-up-subtle);
+            border: 1px solid var(--semantic-up);
+            color: var(--semantic-up);
+            padding: var(--space-4);
+            border-radius: var(--radius-md);
+        }
+
+        /* Example Queries */
+        .example-queries {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+            margin-top: var(--space-3);
+        }
+        .example-query {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            color: var(--text-tertiary);
+            padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-size: var(--text-xs);
+            transition: all var(--transition-fast);
+        }
+        .example-query:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+
+        .loading {
+            color: var(--text-tertiary);
+            font-style: italic;
+        }
+
+        kbd {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-sm);
+            padding: 2px 6px;
+            font-size: var(--text-xs);
+        }
+
+        /* API Status Section */
+        .api-status-panel {
+            background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-5);
+            margin-bottom: var(--space-5);
+        }
+        .api-status-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-4);
+        }
+        .api-status-title {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+        }
+        .api-status-title h2 {
+            color: var(--semantic-warning);
+            font-size: var(--text-lg);
+            margin: 0;
+        }
+        .api-badge {
+            font-size: 10px;
+            padding: 3px 8px;
+            border-radius: var(--radius-full);
+            font-weight: var(--font-semibold);
+        }
+        .api-badge.connected {
+            background: var(--semantic-up);
+            color: white;
+        }
+        .api-badge.disconnected {
+            background: var(--semantic-down);
+            color: white;
+        }
+        .rate-limit-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: var(--space-4);
+        }
+        .rate-limit-card {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+            text-align: center;
+        }
+        .rate-limit-value {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+            margin-bottom: var(--space-1);
+        }
+        .rate-limit-label {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+        }
+        .rate-limit-value.good { color: var(--semantic-up); }
+        .rate-limit-value.warning { color: var(--semantic-warning); }
+        .rate-limit-value.danger { color: var(--semantic-down); }
+        .progress-bar-container {
+            background: var(--bg-elevated);
+            border-radius: var(--radius-sm);
+            height: 8px;
+            margin-top: var(--space-4);
+            overflow: hidden;
+        }
+        .progress-bar {
+            height: 100%;
+            border-radius: var(--radius-sm);
+            transition: width var(--transition-base);
+        }
+        .progress-bar.good { background: var(--semantic-up); }
+        .progress-bar.warning { background: var(--semantic-warning); }
+        .progress-bar.danger { background: var(--semantic-down); }
+        .api-stats-row {
+            display: flex;
+            justify-content: space-between;
+            margin-top: var(--space-4);
+            padding-top: var(--space-4);
+            border-top: 1px solid var(--border-default);
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+        }
+        .api-stat span {
+            color: var(--text-primary);
+            font-weight: var(--font-medium);
+        }
+
+        /* Fetcher Control Section */
+        .fetcher-control-panel {
+            background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-5);
+            margin-bottom: var(--space-5);
+        }
+        .fetcher-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-4);
+        }
+        .fetcher-title {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+        }
+        .fetcher-title h2 {
+            color: var(--accent-primary);
+            font-size: var(--text-lg);
+            margin: 0;
+        }
+        .status-badge {
+            font-size: 10px;
+            padding: 3px 8px;
+            border-radius: var(--radius-full);
+            font-weight: var(--font-semibold);
+        }
+        .status-badge.running { background: var(--semantic-up); color: white; }
+        .status-badge.paused { background: var(--semantic-warning); color: white; }
+        .status-badge.stopped { background: var(--semantic-down); color: white; }
+        .fetcher-controls {
+            display: flex;
+            gap: var(--space-4);
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+        }
+        .control-group label {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+        }
+        .interval-input {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            padding: var(--space-2) var(--space-3);
+            width: 100px;
+            font-family: var(--font-sans);
+            font-size: var(--text-sm);
+        }
+        .interval-input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+        }
+        .preset-btns {
+            display: flex;
+            gap: var(--space-1);
+        }
+        .preset-btn {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            color: var(--text-tertiary);
+            padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-size: var(--text-xs);
+            transition: all var(--transition-fast);
+        }
+        .preset-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+        .preset-btn.active {
+            background: var(--accent-primary);
+            border-color: var(--accent-primary);
+            color: white;
+        }
+        .fetcher-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: var(--space-4);
+            margin-top: var(--space-4);
+            padding-top: var(--space-4);
+            border-top: 1px solid var(--border-default);
+        }
+        .fetcher-stat {
+            text-align: center;
+        }
+        .fetcher-stat-value {
+            font-size: var(--text-xl);
+            font-weight: var(--font-bold);
+            color: var(--accent-primary);
+        }
+        .fetcher-stat-label {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+        }
+        .countdown {
+            font-family: 'Monaco', monospace;
+            color: var(--semantic-up);
+        }
+
+        /* Panel header styling */
+        .panel-header {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            margin-bottom: var(--space-4);
+            letter-spacing: var(--tracking-wide);
+            font-weight: var(--font-semibold);
+        }
+
+        /* Query Logs */
+        .query-logs-container {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .query-log-item {
+            padding: var(--space-3);
+            border-bottom: 1px solid var(--border-subtle);
+            font-size: var(--text-xs);
+        }
+        .query-log-item:hover {
+            background: var(--bg-hover);
+        }
+        .query-log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-2);
+        }
+        .query-log-source {
+            color: var(--accent-primary);
+            font-weight: var(--font-semibold);
+        }
+        .query-log-time {
+            color: var(--text-tertiary);
+        }
+        .query-log-duration {
+            padding: 2px 6px;
+            border-radius: var(--radius-sm);
+            font-weight: var(--font-medium);
+        }
+        .query-log-duration.fast {
+            background: var(--semantic-up-subtle);
+            color: var(--semantic-up);
+        }
+        .query-log-duration.medium {
+            background: var(--semantic-warning-subtle);
+            color: var(--semantic-warning);
+        }
+        .query-log-duration.slow {
+            background: var(--semantic-down-subtle);
+            color: var(--semantic-down);
+        }
+        .query-log-sql {
+            font-family: 'Monaco', 'Menlo', monospace;
+            color: var(--text-secondary);
+            background: var(--bg-base);
+            padding: var(--space-2);
+            border-radius: var(--radius-sm);
+            white-space: pre-wrap;
+            word-break: break-all;
+            max-height: 80px;
+            overflow: hidden;
+        }
+        .query-log-sql.expanded {
+            max-height: none;
+        }
+        .query-log-params {
+            color: var(--text-tertiary);
+            font-size: 10px;
+            margin-top: var(--space-1);
+        }
+        .query-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: var(--space-3);
+            margin-bottom: var(--space-4);
+        }
+        .query-stat {
+            background: var(--bg-base);
+            padding: var(--space-3);
+            border-radius: var(--radius-md);
+            text-align: center;
+        }
+        .query-stat-value {
+            font-size: var(--text-lg);
+            font-weight: var(--font-bold);
+            color: var(--accent-primary);
+        }
+        .query-stat-label {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            margin-top: var(--space-1);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="app-sidebar">
+            <div class="sidebar-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <a href="/" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        Home
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Wealth</div>
+                    <a href="/portfolio" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                                <polyline points="16 7 22 7 22 13"></polyline>
+                            </svg>
+                        </span>
+                        Portfolio
+                    </a>
+                    <a href="/real-estate" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </span>
+                        Real Estate
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Money Flow</div>
+                    <a href="/income" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                        </span>
+                        Income
+                    </a>
+                    <a href="/expenses" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </span>
+                        Expenses
+                    </a>
+                    <a href="/liabilities" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                                <line x1="1" y1="10" x2="23" y2="10"></line>
+                            </svg>
+                        </span>
+                        Liabilities
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reflect</div>
+                    <a href="/journal" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        Journal
+                    </a>
+                </div>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/admin" class="nav-item active">
+                    <span class="nav-item-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </span>
+                    Settings
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="app-main">
+            <header class="page-header">
+                <h1 class="page-greeting">SQL Query Engine</h1>
+                <p class="page-subtitle">Execute queries and manage database schema.</p>
+            </header>
+
+            <div class="stats-row">
+                <div class="stat-item">Tables: <span class="stat-value" id="tableCount">-</span></div>
+                <div class="stat-item">Total Records: <span class="stat-value" id="totalRecords">-</span></div>
+                <div class="stat-item">Indexes: <span class="stat-value" id="indexCount">-</span></div>
+            </div>
+
+            <!-- Finnhub API Status -->
+            <div class="api-status-panel">
+                <div class="api-status-header">
+                    <div class="api-status-title">
+                        <h2>Finnhub API Status</h2>
+                        <span class="api-badge" id="apiBadge">Loading...</span>
+                    </div>
+                    <button class="btn btn-secondary" onclick="loadFinnhubStatus()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">Refresh</button>
+                </div>
+                <div class="rate-limit-container">
+                    <div class="rate-limit-card">
+                        <div class="rate-limit-value" id="callsLastMin">-</div>
+                        <div class="rate-limit-label">Calls (Last Min)</div>
+                    </div>
+                    <div class="rate-limit-card">
+                        <div class="rate-limit-value" id="remainingCalls">-</div>
+                        <div class="rate-limit-label">Remaining</div>
+                    </div>
+                    <div class="rate-limit-card">
+                        <div class="rate-limit-value" id="resetTime">-</div>
+                        <div class="rate-limit-label">Reset In (sec)</div>
+                    </div>
+                    <div class="rate-limit-card">
+                        <div class="rate-limit-value" id="successRate">-</div>
+                        <div class="rate-limit-label">Success Rate</div>
+                    </div>
+                </div>
+                <div class="progress-bar-container">
+                    <div class="progress-bar" id="usageBar" style="width: 0%"></div>
+                </div>
+                <div class="api-stats-row">
+                    <div class="api-stat">Total Calls: <span id="totalCalls">-</span></div>
+                    <div class="api-stat">Successful: <span id="successfulCalls">-</span></div>
+                    <div class="api-stat">Failed: <span id="failedCalls">-</span></div>
+                    <div class="api-stat">Limit: <span id="apiLimit">60/min</span></div>
+                </div>
+            </div>
+
+            <!-- Data Fetcher Controls -->
+            <div class="fetcher-control-panel">
+                <div class="fetcher-header">
+                    <div class="fetcher-title">
+                        <h2>Data Fetcher Controls</h2>
+                        <span class="status-badge" id="fetcherBadge">Loading...</span>
+                    </div>
+                    <div style="display: flex; gap: var(--space-3);">
+                        <button class="btn btn-primary" onclick="triggerFetch()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">
+                            Fetch Now
+                        </button>
+                        <button class="btn btn-secondary" id="pauseBtn" onclick="togglePause()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">
+                            Pause
+                        </button>
+                    </div>
+                </div>
+
+                <div class="fetcher-controls">
+                    <div class="control-group">
+                        <label>Interval (seconds):</label>
+                        <input type="number" id="intervalInput" class="interval-input" min="10" max="3600" value="180">
+                        <button class="btn btn-secondary" onclick="applyInterval()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">Apply</button>
+                    </div>
+                    <div class="control-group">
+                        <label>Presets:</label>
+                        <div class="preset-btns">
+                            <button class="preset-btn" onclick="setPresetInterval(10)">10s</button>
+                            <button class="preset-btn" onclick="setPresetInterval(30)">30s</button>
+                            <button class="preset-btn" onclick="setPresetInterval(60)">1m</button>
+                            <button class="preset-btn" onclick="setPresetInterval(180)">3m</button>
+                            <button class="preset-btn" onclick="setPresetInterval(300)">5m</button>
+                            <button class="preset-btn" onclick="setPresetInterval(600)">10m</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="fetcher-stats">
+                    <div class="fetcher-stat">
+                        <div class="fetcher-stat-value" id="currentInterval">-</div>
+                        <div class="fetcher-stat-label">Current Interval</div>
+                    </div>
+                    <div class="fetcher-stat">
+                        <div class="fetcher-stat-value countdown" id="nextFetch">-</div>
+                        <div class="fetcher-stat-label">Next Fetch In</div>
+                    </div>
+                    <div class="fetcher-stat">
+                        <div class="fetcher-stat-value" style="color: var(--semantic-warning);" id="fetchDuration">-</div>
+                        <div class="fetcher-stat-label">Last Fetch Duration</div>
+                    </div>
+                    <div class="fetcher-stat">
+                        <div class="fetcher-stat-value" id="fetchCount">-</div>
+                        <div class="fetcher-stat-label">Total Fetches</div>
+                    </div>
+                    <div class="fetcher-stat">
+                        <div class="fetcher-stat-value" id="snapshotCount">-</div>
+                        <div class="fetcher-stat-label">Snapshots Saved</div>
+                    </div>
+                </div>
+                <div style="margin-top: var(--space-3); font-size: var(--text-xs); color: var(--text-muted);">
+                    Note: Total cycle time = Fetch Duration + Sleep Interval. If fetches take 20s and interval is 15s, cycles occur every ~35s.
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom: var(--space-5);">
+                <div class="panel-header">SQL Query <kbd>Ctrl+Enter</kbd> to execute</div>
+                <textarea id="queryInput" class="query-area" placeholder="SELECT * FROM stock_history LIMIT 10;"></textarea>
+                <div class="btn-row">
+                    <button class="btn btn-primary" onclick="executeQuery()">Execute Query</button>
+                    <button class="btn btn-secondary" onclick="clearQuery()">Clear</button>
+                    <button class="btn btn-secondary" onclick="formatQuery()">Format</button>
+                </div>
+                <div class="example-queries">
+                    <span style="color: var(--text-tertiary); font-size: var(--text-xs);">Examples:</span>
+                    <span class="example-query" onclick="setQuery('SELECT * FROM stock_history ORDER BY fetched_at DESC LIMIT 20')">Recent records</span>
+                    <span class="example-query" onclick="setQuery('SELECT symbol, COUNT(*) as count, AVG(price) as avg_price, MIN(price) as min_price, MAX(price) as max_price FROM stock_history GROUP BY symbol')">Stats by symbol</span>
+                    <span class="example-query" onclick="setQuery('SELECT symbol, price, change_pct, fetched_at FROM stock_history WHERE change_pct > 1 OR change_pct < -1 ORDER BY ABS(change_pct) DESC LIMIT 20')">Big movers</span>
+                    <span class="example-query" onclick="setQuery('SELECT DATE(fetched_at) as date, symbol, AVG(price) as avg_price FROM stock_history GROUP BY DATE(fetched_at), symbol ORDER BY date DESC, symbol')">Daily averages</span>
+                    <span class="example-query" onclick="setQuery('PRAGMA table_info(stock_history)')">Table schema</span>
+                </div>
+            </div>
+
+            <div class="card results-panel" id="resultsPanel" style="display: none; margin-bottom: var(--space-5);">
+                <div class="panel-header">Results</div>
+                <div id="resultsContent"></div>
+            </div>
+
+            <div class="card">
+                <div class="panel-header">Database Schema</div>
+                <div class="schema-container" id="schemaContainer">
+                    <div class="loading">Loading schema...</div>
+                </div>
+            </div>
+
+            <!-- Query Logs Panel -->
+            <div class="card" style="margin-top: var(--space-5);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
+                    <div class="panel-header" style="margin-bottom: 0;">Slow Queries (&gt;10ms)</div>
+                    <div style="display: flex; gap: var(--space-2);">
+                        <button class="btn btn-secondary" onclick="loadQueryLogs()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">Refresh</button>
+                        <button class="btn btn-danger" onclick="clearQueryLogs()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">Clear</button>
+                    </div>
+                </div>
+
+                <!-- Query Stats -->
+                <div class="query-stats-grid" id="queryStats">
+                    <div class="query-stat">
+                        <div class="query-stat-value" id="queryTotal">0</div>
+                        <div class="query-stat-label">Total Queries</div>
+                    </div>
+                    <div class="query-stat">
+                        <div class="query-stat-value" style="color: var(--semantic-down);" id="slowQueryCount">0</div>
+                        <div class="query-stat-label">Slow (&gt;10ms)</div>
+                    </div>
+                    <div class="query-stat">
+                        <div class="query-stat-value" id="queryMaxMs">0ms</div>
+                        <div class="query-stat-label">Max Duration</div>
+                    </div>
+                    <div class="query-stat">
+                        <div class="query-stat-value" id="queryAvgMs">0ms</div>
+                        <div class="query-stat-label">Avg Duration</div>
+                    </div>
+                </div>
+
+                <!-- Query Logs List -->
+                <div class="query-logs-container" id="queryLogsContainer">
+                    <div style="color: var(--text-tertiary); text-align: center; padding: var(--space-6);">
+                        Loading query logs...
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Load schema on page load
+        loadSchema();
+        loadStats();
+        loadFinnhubStatus();
+        loadFetcherStatus();
+        loadQueryLogs();
+        // Auto-refresh status every 2 seconds
+        setInterval(loadFinnhubStatus, 5000);
+        setInterval(loadFetcherStatus, 2000);
+        setInterval(loadQueryLogs, 5000); // Refresh query logs every 5 seconds
+
+        // Keyboard shortcut: Ctrl+Enter to execute
+        document.getElementById('queryInput').addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 'Enter') {
+                e.preventDefault();
+                executeQuery();
+            }
+        });
+
+        async function loadSchema() {
+            try {
+                const response = await fetch('/api/admin/schema');
+                const schema = await response.json();
+
+                const container = document.getElementById('schemaContainer');
+                container.innerHTML = '';
+
+                document.getElementById('tableCount').textContent = Object.keys(schema.tables).length;
+                document.getElementById('indexCount').textContent = schema.indexes.length;
+
+                for (const [tableName, columns] of Object.entries(schema.tables)) {
+                    const card = document.createElement('div');
+                    card.className = 'table-card';
+                    card.innerHTML = `
+                        <div class="table-name" onclick="setQuery('SELECT * FROM ${tableName} LIMIT 100')">${tableName}</div>
+                        <div class="column-list">
+                            ${columns.map(col => `
+                                <div class="column-item">
+                                    <span class="column-name">
+                                        ${col.name}
+                                        ${col.primary_key ? '<span class="pk-badge">PK</span>' : ''}
+                                    </span>
+                                    <span class="column-type">${col.type}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                    container.appendChild(card);
+                }
+            } catch (error) {
+                document.getElementById('schemaContainer').innerHTML = `<div class="error-msg">Failed to load schema: ${error.message}</div>`;
+            }
+        }
+
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const stats = await response.json();
+                document.getElementById('totalRecords').textContent = stats.total_records.toLocaleString();
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+            }
+        }
+
+        async function loadFinnhubStatus() {
+            try {
+                const response = await fetch('/api/admin/finnhub-status');
+                const status = await response.json();
+
+                // Update badge
+                const badge = document.getElementById('apiBadge');
+                if (status.api_key_configured) {
+                    badge.textContent = 'Connected';
+                    badge.className = 'api-badge connected';
+                } else {
+                    badge.textContent = 'No API Key';
+                    badge.className = 'api-badge disconnected';
+                }
+
+                // Update rate limit cards
+                document.getElementById('callsLastMin').textContent = status.calls_last_minute;
+                document.getElementById('remainingCalls').textContent = status.remaining;
+                document.getElementById('resetTime').textContent = status.seconds_until_reset.toFixed(0);
+                document.getElementById('successRate').textContent = status.success_rate + '%';
+
+                // Update stats row
+                document.getElementById('totalCalls').textContent = status.total_calls.toLocaleString();
+                document.getElementById('successfulCalls').textContent = status.successful_calls.toLocaleString();
+                document.getElementById('failedCalls').textContent = status.failed_calls.toLocaleString();
+                document.getElementById('apiLimit').textContent = status.limit_per_minute + '/min';
+
+                // Update progress bar
+                const usageBar = document.getElementById('usageBar');
+                usageBar.style.width = status.usage_pct + '%';
+
+                // Color coding based on usage
+                const usagePct = status.usage_pct;
+                let colorClass = 'good';
+                if (usagePct > 80) colorClass = 'danger';
+                else if (usagePct > 50) colorClass = 'warning';
+
+                usageBar.className = 'progress-bar ' + colorClass;
+
+                // Color the remaining calls
+                const remainingEl = document.getElementById('remainingCalls');
+                remainingEl.className = 'rate-limit-value ' + colorClass;
+
+                // Color the calls last min
+                const callsEl = document.getElementById('callsLastMin');
+                callsEl.className = 'rate-limit-value ' + colorClass;
+
+            } catch (error) {
+                console.error('Failed to load Finnhub status:', error);
+            }
+        }
+
+        // Fetcher Control Functions
+        let currentFetcherInterval = 180;
+
+        async function loadFetcherStatus() {
+            try {
+                const response = await fetch('/api/admin/fetcher-status');
+                const status = await response.json();
+
+                // Update badge
+                const badge = document.getElementById('fetcherBadge');
+                if (status.paused) {
+                    badge.textContent = 'Paused';
+                    badge.className = 'status-badge paused';
+                } else if (status.running) {
+                    badge.textContent = 'Running';
+                    badge.className = 'status-badge running';
+                } else {
+                    badge.textContent = 'Stopped';
+                    badge.className = 'status-badge stopped';
+                }
+
+                // Update pause button
+                const pauseBtn = document.getElementById('pauseBtn');
+                pauseBtn.textContent = status.paused ? 'Resume' : 'Pause';
+
+                // Update stats
+                currentFetcherInterval = status.interval;
+                document.getElementById('currentInterval').textContent = formatInterval(status.interval);
+                document.getElementById('nextFetch').textContent = status.paused ? 'Paused' : formatInterval(status.seconds_until_next_fetch);
+                document.getElementById('fetchDuration').textContent = status.last_fetch_duration ? formatInterval(status.last_fetch_duration) : '-';
+                document.getElementById('fetchCount').textContent = status.fetch_count.toLocaleString();
+                document.getElementById('snapshotCount').textContent = status.snapshot_count.toLocaleString();
+
+                // Update interval input if not focused
+                const intervalInput = document.getElementById('intervalInput');
+                if (document.activeElement !== intervalInput) {
+                    intervalInput.value = status.interval;
+                }
+
+                // Update preset button highlights
+                updatePresetHighlights(status.interval);
+
+            } catch (error) {
+                console.error('Failed to load fetcher status:', error);
+            }
+        }
+
+        function formatInterval(seconds) {
+            if (seconds < 60) {
+                return Math.round(seconds) + 's';
+            } else if (seconds < 3600) {
+                const mins = Math.floor(seconds / 60);
+                const secs = Math.round(seconds % 60);
+                return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+            } else {
+                const hours = Math.floor(seconds / 3600);
+                const mins = Math.round((seconds % 3600) / 60);
+                return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+            }
+        }
+
+        // Query Logs Functions
+        async function loadQueryLogs() {
+            try {
+                const response = await fetch('/api/admin/query-logs?limit=100');
+                const data = await response.json();
+
+                // Filter to only show slow queries (>100ms)
+                const allLogs = data.logs || [];
+                const logs = allLogs.filter(log => log.duration_ms > 10);
+
+                // Update stats
+                const stats = data.stats || {};
+                document.getElementById('queryTotal').textContent = stats.total || 0;
+                document.getElementById('slowQueryCount').textContent = logs.length;
+                document.getElementById('queryAvgMs').textContent = (stats.avg_duration_ms || 0).toFixed(1) + 'ms';
+                document.getElementById('queryMaxMs').textContent = (stats.max_duration_ms || 0).toFixed(1) + 'ms';
+
+                // Render logs
+                const container = document.getElementById('queryLogsContainer');
+
+                if (logs.length === 0) {
+                    container.innerHTML = '<div style="color: var(--text-tertiary); text-align: center; padding: var(--space-6);">No slow queries (&gt;10ms) logged yet. Total queries: ' + allLogs.length + '</div>';
+                    return;
+                }
+
+                container.innerHTML = logs.map((log, index) => {
+                    const durationClass = log.duration_ms < 10 ? 'fast' : log.duration_ms < 100 ? 'medium' : 'slow';
+                    const timestamp = new Date(log.timestamp).toLocaleTimeString();
+
+                    return `
+                        <div class="query-log-item">
+                            <div class="query-log-header">
+                                <div>
+                                    <span class="query-log-source">${escapeHtml(log.source)}</span>
+                                    <span class="query-log-time">${timestamp}</span>
+                                </div>
+                                <span class="query-log-duration ${durationClass}">${log.duration_ms.toFixed(2)}ms</span>
+                            </div>
+                            <div class="query-log-sql" onclick="this.classList.toggle('expanded')">${escapeHtml(log.sql)}</div>
+                            ${log.params ? `<div class="query-log-params">Params: ${escapeHtml(log.params)}</div>` : ''}
+                        </div>
+                    `;
+                }).join('');
+
+            } catch (error) {
+                console.error('Failed to load query logs:', error);
+                document.getElementById('queryLogsContainer').innerHTML =
+                    '<div class="error-msg">Failed to load query logs: ' + error.message + '</div>';
+            }
+        }
+
+        async function clearQueryLogs() {
+            if (!confirm('Clear all query logs?')) return;
+
+            try {
+                const response = await fetch('/api/admin/query-logs', { method: 'DELETE' });
+                const result = await response.json();
+                if (result.success) {
+                    loadQueryLogs();
+                }
+            } catch (error) {
+                alert('Failed to clear logs: ' + error.message);
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function updatePresetHighlights(currentInterval) {
+            const presets = [10, 30, 60, 180, 300, 600];
+            document.querySelectorAll('.preset-btn').forEach((btn, index) => {
+                if (presets[index] === currentInterval) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+        }
+
+        async function applyInterval() {
+            const intervalInput = document.getElementById('intervalInput');
+            const interval = parseInt(intervalInput.value);
+
+            if (isNaN(interval) || interval < 10) {
+                alert('Interval must be at least 10 seconds');
+                return;
+            }
+
+            if (interval > 3600) {
+                alert('Interval cannot exceed 3600 seconds (1 hour)');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/admin/fetcher-interval', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ interval })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    loadFetcherStatus();
+                } else {
+                    alert(result.error || 'Failed to update interval');
+                }
+            } catch (error) {
+                alert('Failed to update interval: ' + error.message);
+            }
+        }
+
+        function setPresetInterval(seconds) {
+            document.getElementById('intervalInput').value = seconds;
+            applyInterval();
+        }
+
+        async function togglePause() {
+            const badge = document.getElementById('fetcherBadge');
+            const isPaused = badge.textContent === 'Paused';
+
+            try {
+                const response = await fetch('/api/admin/fetcher-pause', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ paused: !isPaused })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    loadFetcherStatus();
+                }
+            } catch (error) {
+                alert('Failed to toggle pause: ' + error.message);
+            }
+        }
+
+        async function triggerFetch() {
+            try {
+                const response = await fetch('/api/admin/fetcher-trigger', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    // Refresh status after a short delay
+                    setTimeout(loadFetcherStatus, 500);
+                    setTimeout(loadFinnhubStatus, 1000);
+                }
+            } catch (error) {
+                alert('Failed to trigger fetch: ' + error.message);
+            }
+        }
+
+        function setQuery(query) {
+            document.getElementById('queryInput').value = query;
+        }
+
+        function clearQuery() {
+            document.getElementById('queryInput').value = '';
+            document.getElementById('resultsPanel').style.display = 'none';
+        }
+
+        function formatQuery() {
+            const input = document.getElementById('queryInput');
+            let query = input.value;
+            // Simple formatting: uppercase keywords
+            const keywords = ['SELECT', 'FROM', 'WHERE', 'ORDER BY', 'GROUP BY', 'LIMIT', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'ON', 'AND', 'OR', 'AS', 'DESC', 'ASC', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX', 'TABLE', 'INTO', 'VALUES', 'SET', 'HAVING', 'DISTINCT', 'COUNT', 'AVG', 'SUM', 'MIN', 'MAX', 'BETWEEN', 'IN', 'LIKE', 'NOT', 'NULL', 'IS', 'PRAGMA'];
+            keywords.forEach(kw => {
+                const regex = new RegExp(`\\b${kw}\\b`, 'gi');
+                query = query.replace(regex, kw);
+            });
+            input.value = query;
+        }
+
+        async function executeQuery() {
+            const query = document.getElementById('queryInput').value.trim();
+            if (!query) return;
+
+            const resultsPanel = document.getElementById('resultsPanel');
+            const resultsContent = document.getElementById('resultsContent');
+
+            resultsPanel.style.display = 'block';
+            resultsContent.innerHTML = '<div class="loading">Executing query...</div>';
+
+            try {
+                const response = await fetch('/api/admin/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query })
+                });
+
+                const result = await response.json();
+
+                if (!result.success) {
+                    resultsContent.innerHTML = `<div class="error-msg">${result.error}</div>`;
+                    return;
+                }
+
+                if (result.message) {
+                    // Non-SELECT query
+                    resultsContent.innerHTML = `<div class="success-msg">${result.message}</div>`;
+                    loadStats(); // Refresh stats
+                    return;
+                }
+
+                // SELECT query - show table
+                if (result.rows.length === 0) {
+                    resultsContent.innerHTML = '<div class="results-info">Query returned 0 rows</div>';
+                    return;
+                }
+
+                let html = `<div class="results-info">Returned ${result.row_count.toLocaleString()} rows</div>`;
+                html += '<table class="results-table"><thead><tr>';
+                result.columns.forEach(col => {
+                    html += `<th>${col}</th>`;
+                });
+                html += '</tr></thead><tbody>';
+
+                result.rows.forEach(row => {
+                    html += '<tr>';
+                    result.columns.forEach(col => {
+                        const value = row[col];
+                        const displayValue = value === null ? '<em style="color:var(--text-muted)">NULL</em>' : value;
+                        html += `<td>${displayValue}</td>`;
+                    });
+                    html += '</tr>';
+                });
+
+                html += '</tbody></table>';
+                resultsContent.innerHTML = html;
+
+            } catch (error) {
+                resultsContent.innerHTML = `<div class="error-msg">Request failed: ${error.message}</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
