@@ -1647,6 +1647,31 @@ def fetch_and_cache_recommendations(symbols):
         print(f"[{datetime.now().strftime('%H:%M:%S')}] Cached {cached_count} analyst recommendations")
 
 
+def refresh_all_recommendations():
+    """Refresh analyst recommendations for all unique US stocks across all users.
+
+    Called every 12 hours by the background fetcher to ensure recommendations stay fresh.
+    """
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Starting full recommendation refresh...")
+
+    # Get all unique US stocks from all users' portfolios
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT DISTINCT symbol FROM portfolio
+            WHERE symbol NOT LIKE '%-USD' AND symbol NOT LIKE '%.TA'
+        """).fetchall()
+
+    symbols = [row['symbol'] if isinstance(row, dict) else row[0] for row in rows]
+
+    if not symbols:
+        print(f"[{datetime.now().strftime('%H:%M:%S')}] No US stocks to refresh")
+        return
+
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Refreshing recommendations for {len(symbols)} unique stocks")
+    fetch_and_cache_recommendations(symbols)
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Recommendation refresh complete")
+
+
 def get_latest_stocks():
     """Get the most recent stock data from database."""
     with get_db() as conn:
@@ -1921,6 +1946,8 @@ class DataFetcher:
         }
 
     def _run(self):
+        last_recommendation_refresh = 0  # Track when we last did a full recommendation refresh
+
         while self.running:
             if not self.paused:
                 # Track fetch start time
@@ -1933,9 +1960,25 @@ class DataFetcher:
                     save_stock_data(data)
                     self.fetch_count += 1
 
-                # Save portfolio snapshot (for all users - currently just default user)
-                if save_portfolio_snapshot(user_id=1):
-                    self.snapshot_count += 1
+                # Save portfolio snapshot for ALL active users
+                try:
+                    with get_db() as conn:
+                        users = conn.execute("SELECT id FROM users WHERE is_active = 1").fetchall()
+                        for user_row in users:
+                            user_id = user_row['id'] if isinstance(user_row, dict) else user_row[0]
+                            if save_portfolio_snapshot(user_id=user_id):
+                                self.snapshot_count += 1
+                except Exception as e:
+                    print(f"Error saving snapshots for users: {e}")
+
+                # Every 12 hours, refresh all analyst recommendations
+                hours_since_refresh = (time.time() - last_recommendation_refresh) / 3600
+                if hours_since_refresh >= 12:
+                    try:
+                        refresh_all_recommendations()
+                        last_recommendation_refresh = time.time()
+                    except Exception as e:
+                        print(f"Error refreshing recommendations: {e}")
 
                 # Track how long the fetch cycle took
                 self.last_fetch_duration = time.time() - self.last_cycle_start
@@ -2883,33 +2926,100 @@ def cache_analyst_recommendation(symbol, rec):
         conn.commit()
 
 
-def get_cached_recommendations(symbols):
-    """Get cached analyst recommendations for multiple symbols."""
+RECOMMENDATION_CACHE_HOURS = 12  # Refresh recommendations older than this
+
+
+def get_cached_recommendations(symbols, fetch_missing=True):
+    """Get cached analyst recommendations for multiple symbols.
+
+    If fetch_missing=True, will fetch recommendations for:
+    - Symbols not in the cache
+    - Symbols with stale data (older than RECOMMENDATION_CACHE_HOURS)
+
+    This ensures all users see analyst recommendations regardless of who added the stock first.
+    """
     if not symbols:
         return {}
 
-    recommendations = {}
-    with get_db() as conn:
-        placeholders = ','.join(['?' if not USE_POSTGRES else '%s' for _ in symbols])
-        rows = conn.execute(f"""
-            SELECT symbol, rating, rating_color, score, strong_buy, buy, hold, sell, strong_sell, total_analysts, period
-            FROM analyst_recommendations
-            WHERE symbol IN ({placeholders})
-        """, symbols if not USE_POSTGRES else tuple(symbols)).fetchall()
+    # Filter to only US stocks (recommendations only available for US)
+    us_symbols = [s for s in symbols if not s.endswith("-USD") and not s.endswith(".TA")]
 
-        for row in rows:
-            recommendations[row["symbol"]] = {
-                "rating": row["rating"],
-                "rating_color": row["rating_color"],
-                "score": row["score"],
-                "strong_buy": row["strong_buy"],
-                "buy": row["buy"],
-                "hold": row["hold"],
-                "sell": row["sell"],
-                "strong_sell": row["strong_sell"],
-                "total_analysts": row["total_analysts"],
-                "period": row["period"]
-            }
+    recommendations = {}
+    symbols_to_fetch = []
+
+    with get_db() as conn:
+        placeholders = ','.join(['?' if not USE_POSTGRES else '%s' for _ in us_symbols]) if us_symbols else "''"
+
+        if us_symbols:
+            if USE_POSTGRES:
+                rows = conn.execute(f"""
+                    SELECT symbol, rating, rating_color, score, strong_buy, buy, hold, sell,
+                           strong_sell, total_analysts, period, updated_at
+                    FROM analyst_recommendations
+                    WHERE symbol IN ({placeholders})
+                """, tuple(us_symbols)).fetchall()
+            else:
+                rows = conn.execute(f"""
+                    SELECT symbol, rating, rating_color, score, strong_buy, buy, hold, sell,
+                           strong_sell, total_analysts, period, updated_at
+                    FROM analyst_recommendations
+                    WHERE symbol IN ({placeholders})
+                """, us_symbols).fetchall()
+
+            cached_symbols = set()
+            stale_threshold = datetime.now() - timedelta(hours=RECOMMENDATION_CACHE_HOURS)
+
+            for row in rows:
+                symbol = row["symbol"]
+                cached_symbols.add(symbol)
+
+                # Check if data is stale
+                updated_at = row["updated_at"]
+                if updated_at:
+                    if isinstance(updated_at, str):
+                        try:
+                            updated_at = datetime.fromisoformat(updated_at.replace('Z', '+00:00'))
+                        except:
+                            updated_at = datetime.now()
+
+                    if updated_at < stale_threshold:
+                        symbols_to_fetch.append(symbol)
+
+                recommendations[symbol] = {
+                    "rating": row["rating"],
+                    "rating_color": row["rating_color"],
+                    "score": row["score"],
+                    "strong_buy": row["strong_buy"],
+                    "buy": row["buy"],
+                    "hold": row["hold"],
+                    "sell": row["sell"],
+                    "strong_sell": row["strong_sell"],
+                    "total_analysts": row["total_analysts"],
+                    "period": row["period"]
+                }
+
+            # Find missing symbols
+            missing_symbols = [s for s in us_symbols if s not in cached_symbols]
+            symbols_to_fetch.extend(missing_symbols)
+
+    # Fetch missing/stale recommendations in background (don't block the request)
+    if fetch_missing and symbols_to_fetch:
+        # Limit to prevent too many API calls
+        symbols_to_fetch = list(set(symbols_to_fetch))[:20]
+
+        # Fetch synchronously for now (could be async in future)
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            futures = {executor.submit(fetch_analyst_recommendation, sym): sym for sym in symbols_to_fetch}
+            for future in as_completed(futures, timeout=10):
+                symbol = futures[future]
+                try:
+                    rec = future.result()
+                    if rec:
+                        cache_analyst_recommendation(symbol, rec)
+                        recommendations[symbol] = rec
+                except Exception as e:
+                    pass  # Silently skip failures
 
     return recommendations
 
