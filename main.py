@@ -3,16 +3,23 @@ import sqlite3
 import threading
 import time
 import json
-from datetime import datetime
+import secrets
+from datetime import datetime, timedelta
 from contextlib import contextmanager
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode
+from typing import Optional
 
 import requests
+import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Request, UploadFile, File, Depends, HTTPException, Form
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+import bcrypt
+from authlib.integrations.starlette_client import OAuth
+from sendgrid import SendGridAPIClient
+from sendgrid.helpers.mail import Mail, Email, To, Content
 
 # Load environment variables from .env file
 load_dotenv()
@@ -29,8 +36,21 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 DB_PATH = os.path.join(os.path.dirname(__file__), "stocks.db")
 
+# Auth Configuration
+SECRET_KEY = os.environ.get("SECRET_KEY", secrets.token_hex(32))
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
+BASE_URL = os.environ.get("BASE_URL", "http://localhost:8000")
+
+# Session settings
+SESSION_COOKIE_NAME = "session_token"
+SESSION_EXPIRY_DAYS = 30
+
 # Determine database type
 USE_POSTGRES = bool(DATABASE_URL)
+
+# Password hashing uses bcrypt directly
 
 # MAG7 + TSMC symbols
 STOCKS = {
@@ -210,8 +230,10 @@ def get_db():
 
         # Parse DATABASE_URL
         url = urlparse(DATABASE_URL)
-        # Use SSL for cloud databases, skip for localhost
-        sslmode = 'disable' if url.hostname in ('localhost', '127.0.0.1') else 'require'
+        # Check if sslmode is in query string, otherwise use defaults
+        query_params = dict(param.split('=') for param in url.query.split('&') if '=' in param)
+        # Use SSL for cloud databases, skip for localhost/docker
+        sslmode = query_params.get('sslmode', 'disable' if url.hostname in ('localhost', '127.0.0.1', 'db') else 'require')
         conn = psycopg2.connect(
             host=url.hostname,
             port=url.port or 5432,
@@ -376,6 +398,45 @@ def migrate_db():
                 conn.execute("ALTER TABLE real_estate ADD COLUMN tax_exempt INTEGER DEFAULT 0")
                 conn.commit()
 
+        # ========== AUTH MIGRATIONS ==========
+        # Add auth columns to users table
+        if table_exists(conn, 'users'):
+            auth_columns = [
+                ('password_hash', 'TEXT'),
+                ('role', "TEXT DEFAULT 'user'"),
+                ('email_verified', 'INTEGER DEFAULT 0'),
+                ('google_id', 'TEXT'),
+                ('avatar_url', 'TEXT'),
+                ('verification_token', 'TEXT'),
+                ('verification_expires', 'TIMESTAMP'),
+                ('reset_token', 'TEXT'),
+                ('reset_expires', 'TIMESTAMP'),
+                ('last_login', 'TIMESTAMP'),
+                ('is_active', 'INTEGER DEFAULT 1'),
+            ]
+            for col_name, col_type in auth_columns:
+                if not column_exists(conn, 'users', col_name):
+                    print(f"Migrating users: adding {col_name} column...")
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}")
+                    conn.commit()
+
+            # Set existing user (id=1) as admin
+            conn.execute("UPDATE users SET role = 'admin' WHERE id = 1 AND role IS NULL")
+            conn.commit()
+
+        # Add environment_id to asset tables
+        asset_tables = [
+            'portfolio', 'portfolio_categories', 'portfolio_snapshots',
+            'real_estate', 'liabilities', 'income_sources', 'expenses',
+            'journal_entries', 'analysis_history', 'rsu_grants', 'stock_options', 'portfolio_uploads'
+        ]
+        for table in asset_tables:
+            if table_exists(conn, table):
+                if not column_exists(conn, table, 'environment_id'):
+                    print(f"Migrating {table}: adding environment_id column...")
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN environment_id INTEGER DEFAULT 1")
+                    conn.commit()
+
 
 def sql_for_db(sql):
     """Convert SQLite SQL to PostgreSQL if needed."""
@@ -425,23 +486,77 @@ def init_db():
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT NOT NULL UNIQUE,
-                email TEXT,
+                email TEXT UNIQUE,
                 display_name TEXT,
+                password_hash TEXT,
+                role TEXT DEFAULT 'user',
+                email_verified INTEGER DEFAULT 0,
+                google_id TEXT UNIQUE,
+                avatar_url TEXT,
+                verification_token TEXT,
+                verification_expires TIMESTAMP,
+                reset_token TEXT,
+                reset_expires TIMESTAMP,
+                last_login TIMESTAMP,
+                is_active INTEGER DEFAULT 1,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """))
 
-        # Create default user if not exists
+        # Create default user if not exists (as admin)
         if USE_POSTGRES:
             conn.execute("""
-                INSERT INTO users (id, username, display_name)
-                VALUES (1, 'default', 'Default User')
+                INSERT INTO users (id, username, display_name, role, email_verified, is_active)
+                VALUES (1, 'default', 'Default User', 'admin', 1, 1)
                 ON CONFLICT (id) DO NOTHING
             """)
         else:
             conn.execute("""
-                INSERT OR IGNORE INTO users (id, username, display_name)
-                VALUES (1, 'default', 'Default User')
+                INSERT OR IGNORE INTO users (id, username, display_name, role, email_verified, is_active)
+                VALUES (1, 'default', 'Default User', 'admin', 1, 1)
+            """)
+
+        # ========== SESSIONS ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token TEXT NOT NULL UNIQUE,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                expires_at TIMESTAMP NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token)
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)
+        """)
+
+        # ========== ENVIRONMENTS ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS environments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                owner_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_environments_owner ON environments(owner_id)
+        """)
+
+        # Create default environment for default user if not exists
+        if USE_POSTGRES:
+            conn.execute("""
+                INSERT INTO environments (id, name, owner_id)
+                VALUES (1, 'Default Environment', 1)
+                ON CONFLICT (id) DO NOTHING
+            """)
+        else:
+            conn.execute("""
+                INSERT OR IGNORE INTO environments (id, name, owner_id)
+                VALUES (1, 'Default Environment', 1)
             """)
 
         # ========== PORTFOLIO CATEGORIES ==========
@@ -704,7 +819,657 @@ def init_db():
             ON expenses(user_id, expense_type, is_active)
         """)
 
+        # ========== RSU GRANTS ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS rsu_grants (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER DEFAULT 1,
+                company_symbol TEXT NOT NULL,
+                company_name TEXT,
+                grant_date TEXT NOT NULL,
+                total_shares INTEGER NOT NULL,
+                vested_shares INTEGER DEFAULT 0,
+                cliff_months INTEGER DEFAULT 12,
+                vesting_months INTEGER DEFAULT 48,
+                vesting_frequency TEXT DEFAULT 'monthly',
+                grant_price REAL,
+                tax_treatment TEXT DEFAULT '102_capital',
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_rsu_grants_user
+            ON rsu_grants(user_id, company_symbol)
+        """)
+
+        # ========== STOCK OPTIONS ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS stock_options (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER DEFAULT 1,
+                company_symbol TEXT NOT NULL,
+                company_name TEXT,
+                grant_date TEXT NOT NULL,
+                total_options INTEGER NOT NULL,
+                exercised_options INTEGER DEFAULT 0,
+                strike_price REAL NOT NULL,
+                expiration_date TEXT,
+                cliff_months INTEGER DEFAULT 12,
+                vesting_months INTEGER DEFAULT 48,
+                vesting_frequency TEXT DEFAULT 'monthly',
+                tax_treatment TEXT DEFAULT '102_capital',
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_stock_options_user
+            ON stock_options(user_id, company_symbol)
+        """)
+
+        # ========== PORTFOLIO UPLOADS ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS portfolio_uploads (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER DEFAULT 1,
+                filename TEXT NOT NULL,
+                rows_imported INTEGER DEFAULT 0,
+                rows_failed INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'pending',
+                error_message TEXT,
+                uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_portfolio_uploads_user
+            ON portfolio_uploads(user_id, uploaded_at DESC)
+        """)
+
         conn.commit()
+
+
+# ========== AUTHENTICATION HELPERS ==========
+
+def hash_password(password: str) -> str:
+    """Hash a password using bcrypt."""
+    password_bytes = password.encode('utf-8')
+    salt = bcrypt.gensalt()
+    return bcrypt.hashpw(password_bytes, salt).decode('utf-8')
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Verify a password against its hash."""
+    try:
+        return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
+    except Exception:
+        return False
+
+
+def generate_token() -> str:
+    """Generate a secure random token."""
+    return secrets.token_urlsafe(32)
+
+
+def create_session(user_id: int) -> str:
+    """Create a new session for a user and return the token."""
+    token = generate_token()
+    expires_at = datetime.now() + timedelta(days=SESSION_EXPIRY_DAYS)
+
+    with get_db() as conn:
+        if USE_POSTGRES:
+            conn.execute("""
+                INSERT INTO sessions (token, user_id, expires_at)
+                VALUES (%s, %s, %s)
+            """, (token, user_id, expires_at))
+        else:
+            conn.execute("""
+                INSERT INTO sessions (token, user_id, expires_at)
+                VALUES (?, ?, ?)
+            """, (token, user_id, expires_at))
+        conn.commit()
+
+    return token
+
+
+def get_session_user(token: str) -> Optional[dict]:
+    """Get the user for a session token, or None if invalid/expired."""
+    if not token:
+        return None
+
+    with get_db() as conn:
+        if USE_POSTGRES:
+            row = conn.execute("""
+                SELECT u.id, u.username, u.email, u.display_name, u.role,
+                       u.avatar_url, u.email_verified, u.is_active,
+                       e.id as environment_id
+                FROM sessions s
+                JOIN users u ON s.user_id = u.id
+                LEFT JOIN environments e ON e.owner_id = u.id
+                WHERE s.token = %s AND s.expires_at > NOW() AND u.is_active = 1
+            """, (token,)).fetchone()
+        else:
+            row = conn.execute("""
+                SELECT u.id, u.username, u.email, u.display_name, u.role,
+                       u.avatar_url, u.email_verified, u.is_active,
+                       e.id as environment_id
+                FROM sessions s
+                JOIN users u ON s.user_id = u.id
+                LEFT JOIN environments e ON e.owner_id = u.id
+                WHERE s.token = ? AND s.expires_at > datetime('now') AND u.is_active = 1
+            """, (token,)).fetchone()
+
+        if row:
+            return dict(row)
+    return None
+
+
+def revoke_session(token: str):
+    """Delete a session by token."""
+    with get_db() as conn:
+        placeholder = "%s" if USE_POSTGRES else "?"
+        conn.execute(f"DELETE FROM sessions WHERE token = {placeholder}", (token,))
+        conn.commit()
+
+
+def cleanup_expired_sessions():
+    """Remove expired sessions from the database."""
+    with get_db() as conn:
+        if USE_POSTGRES:
+            conn.execute("DELETE FROM sessions WHERE expires_at < NOW()")
+        else:
+            conn.execute("DELETE FROM sessions WHERE expires_at < datetime('now')")
+        conn.commit()
+
+
+def get_user_by_email(email: str) -> Optional[dict]:
+    """Get a user by email address."""
+    with get_db() as conn:
+        placeholder = "%s" if USE_POSTGRES else "?"
+        row = conn.execute(
+            f"SELECT * FROM users WHERE email = {placeholder}", (email,)
+        ).fetchone()
+        if row:
+            return dict(row)
+    return None
+
+
+def get_user_by_google_id(google_id: str) -> Optional[dict]:
+    """Get a user by Google ID."""
+    with get_db() as conn:
+        placeholder = "%s" if USE_POSTGRES else "?"
+        row = conn.execute(
+            f"SELECT * FROM users WHERE google_id = {placeholder}", (google_id,)
+        ).fetchone()
+        if row:
+            return dict(row)
+    return None
+
+
+def create_user_account(username: str, email: str, display_name: str,
+                password_hash: str = None, google_id: str = None,
+                avatar_url: str = None, email_verified: bool = False) -> int:
+    """Create a new user and return their ID."""
+    with get_db() as conn:
+        if USE_POSTGRES:
+            cursor = conn.execute("""
+                INSERT INTO users (username, email, display_name, password_hash,
+                                   google_id, avatar_url, email_verified, is_active)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 1)
+                RETURNING id
+            """, (username, email, display_name, password_hash, google_id,
+                  avatar_url, 1 if email_verified else 0))
+            user_id = cursor.fetchone()['id']
+        else:
+            conn.execute("""
+                INSERT INTO users (username, email, display_name, password_hash,
+                                   google_id, avatar_url, email_verified, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+            """, (username, email, display_name, password_hash, google_id,
+                  avatar_url, 1 if email_verified else 0))
+            conn.commit()
+            user_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        # Create environment for the new user
+        if USE_POSTGRES:
+            conn.execute("""
+                INSERT INTO environments (name, owner_id)
+                VALUES (%s, %s)
+            """, (f"{display_name}'s Environment", user_id))
+        else:
+            conn.execute("""
+                INSERT INTO environments (name, owner_id)
+                VALUES (?, ?)
+            """, (f"{display_name}'s Environment", user_id))
+
+        conn.commit()
+        return user_id
+
+
+def set_verification_token(user_id: int) -> str:
+    """Set a verification token for a user and return it."""
+    token = generate_token()
+    expires = datetime.now() + timedelta(hours=24)
+
+    with get_db() as conn:
+        conn.execute("""
+            UPDATE users SET verification_token = ?, verification_expires = ?
+            WHERE id = ?
+        """, (token, expires, user_id))
+        conn.commit()
+
+    return token
+
+
+def verify_email_token(token: str) -> Optional[int]:
+    """Verify an email token and return the user ID if valid."""
+    with get_db() as conn:
+        if USE_POSTGRES:
+            row = conn.execute("""
+                SELECT id FROM users
+                WHERE verification_token = %s AND verification_expires > NOW()
+            """, (token,)).fetchone()
+        else:
+            row = conn.execute("""
+                SELECT id FROM users
+                WHERE verification_token = ? AND verification_expires > datetime('now')
+            """, (token,)).fetchone()
+
+        if row:
+            user_id = row['id'] if isinstance(row, dict) else row[0]
+            conn.execute("""
+                UPDATE users SET email_verified = 1, verification_token = NULL,
+                                 verification_expires = NULL
+                WHERE id = ?
+            """, (user_id,))
+            conn.commit()
+            return user_id
+    return None
+
+
+def set_reset_token(user_id: int) -> str:
+    """Set a password reset token for a user and return it."""
+    token = generate_token()
+    expires = datetime.now() + timedelta(hours=1)
+
+    with get_db() as conn:
+        conn.execute("""
+            UPDATE users SET reset_token = ?, reset_expires = ?
+            WHERE id = ?
+        """, (token, expires, user_id))
+        conn.commit()
+
+    return token
+
+
+def verify_reset_token(token: str) -> Optional[int]:
+    """Verify a reset token and return the user ID if valid."""
+    with get_db() as conn:
+        if USE_POSTGRES:
+            row = conn.execute("""
+                SELECT id FROM users
+                WHERE reset_token = %s AND reset_expires > NOW()
+            """, (token,)).fetchone()
+        else:
+            row = conn.execute("""
+                SELECT id FROM users
+                WHERE reset_token = ? AND reset_expires > datetime('now')
+            """, (token,)).fetchone()
+
+        if row:
+            return row['id'] if isinstance(row, dict) else row[0]
+    return None
+
+
+def reset_password(user_id: int, new_password: str):
+    """Reset a user's password and clear the reset token."""
+    password_hash = hash_password(new_password)
+
+    with get_db() as conn:
+        conn.execute("""
+            UPDATE users SET password_hash = ?, reset_token = NULL, reset_expires = NULL
+            WHERE id = ?
+        """, (password_hash, user_id))
+        conn.commit()
+
+
+def update_last_login(user_id: int):
+    """Update the last login timestamp for a user."""
+    with get_db() as conn:
+        if USE_POSTGRES:
+            conn.execute("UPDATE users SET last_login = NOW() WHERE id = %s", (user_id,))
+        else:
+            conn.execute("UPDATE users SET last_login = datetime('now') WHERE id = ?", (user_id,))
+        conn.commit()
+
+
+# ========== EMAIL SERVICE ==========
+
+def send_verification_email(email: str, token: str, display_name: str):
+    """Send a verification email using SendGrid."""
+    if not SENDGRID_API_KEY or SENDGRID_API_KEY.startswith('your-'):
+        print(f"[DEV] Verification email for {email}: {BASE_URL}/auth/verify/{token}")
+        return
+
+    verify_url = f"{BASE_URL}/auth/verify/{token}"
+
+    html_content = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <style>
+            body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 40px; }}
+            .container {{ max-width: 500px; margin: 0 auto; background: #161b22; border-radius: 12px; padding: 40px; }}
+            h1 {{ color: #7C5CFF; margin-bottom: 24px; }}
+            p {{ line-height: 1.6; margin-bottom: 16px; }}
+            .button {{ display: inline-block; background: #7C5CFF; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 500; }}
+            .footer {{ margin-top: 32px; font-size: 12px; color: #8b949e; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>Welcome to wealthOS</h1>
+            <p>Hi {display_name},</p>
+            <p>Thanks for signing up! Please verify your email address by clicking the button below:</p>
+            <p><a href="{verify_url}" class="button">Verify Email</a></p>
+            <p>Or copy and paste this link into your browser:</p>
+            <p style="word-break: break-all; font-size: 14px; color: #58a6ff;">{verify_url}</p>
+            <p>This link will expire in 24 hours.</p>
+            <div class="footer">
+                <p>If you didn't create an account, you can safely ignore this email.</p>
+                <p>wealthOS by IDK Corp</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+
+    try:
+        sg = SendGridAPIClient(SENDGRID_API_KEY)
+        message = Mail(
+            from_email=Email("noreply@wealthos.app", "wealthOS"),
+            to_emails=To(email),
+            subject="Verify your wealthOS account",
+            html_content=Content("text/html", html_content)
+        )
+        sg.send(message)
+        print(f"Verification email sent to {email}")
+    except Exception as e:
+        print(f"Error sending verification email: {e}")
+
+
+def send_reset_email(email: str, token: str, display_name: str):
+    """Send a password reset email using SendGrid."""
+    if not SENDGRID_API_KEY or SENDGRID_API_KEY.startswith('your-'):
+        print(f"[DEV] Reset email for {email}: {BASE_URL}/auth/reset-password/{token}")
+        return
+
+    reset_url = f"{BASE_URL}/auth/reset-password/{token}"
+
+    html_content = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <style>
+            body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 40px; }}
+            .container {{ max-width: 500px; margin: 0 auto; background: #161b22; border-radius: 12px; padding: 40px; }}
+            h1 {{ color: #7C5CFF; margin-bottom: 24px; }}
+            p {{ line-height: 1.6; margin-bottom: 16px; }}
+            .button {{ display: inline-block; background: #7C5CFF; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 500; }}
+            .footer {{ margin-top: 32px; font-size: 12px; color: #8b949e; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>Reset Your Password</h1>
+            <p>Hi {display_name},</p>
+            <p>We received a request to reset your password. Click the button below to set a new password:</p>
+            <p><a href="{reset_url}" class="button">Reset Password</a></p>
+            <p>Or copy and paste this link into your browser:</p>
+            <p style="word-break: break-all; font-size: 14px; color: #58a6ff;">{reset_url}</p>
+            <p>This link will expire in 1 hour.</p>
+            <div class="footer">
+                <p>If you didn't request a password reset, you can safely ignore this email.</p>
+                <p>wealthOS by IDK Corp</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+
+    try:
+        sg = SendGridAPIClient(SENDGRID_API_KEY)
+        message = Mail(
+            from_email=Email("noreply@wealthos.app", "wealthOS"),
+            to_emails=To(email),
+            subject="Reset your wealthOS password",
+            html_content=Content("text/html", html_content)
+        )
+        sg.send(message)
+        print(f"Reset email sent to {email}")
+    except Exception as e:
+        print(f"Error sending reset email: {e}")
+
+
+ADMIN_EMAIL = "matan@rapydo.io"  # Admin notification recipient
+
+
+def send_new_user_notification(new_user_email: str, display_name: str):
+    """Send notification to admin when a new user signs up."""
+    print(f"[NEW USER] {new_user_email} ({display_name}) just signed up!")
+
+    if not SENDGRID_API_KEY or SENDGRID_API_KEY.startswith('your-'):
+        print(f"[DEV] Admin notification skipped (no SendGrid configured)")
+        return
+
+    html_content = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <style>
+            body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 40px; }}
+            .container {{ max-width: 500px; margin: 0 auto; background: #161b22; border-radius: 12px; padding: 40px; }}
+            h1 {{ color: #7C5CFF; margin-bottom: 24px; }}
+            p {{ line-height: 1.6; margin-bottom: 16px; }}
+            .highlight {{ background: #21262d; padding: 16px; border-radius: 8px; margin: 16px 0; }}
+            .footer {{ margin-top: 32px; font-size: 12px; color: #8b949e; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>New User Signup</h1>
+            <p>A new user has registered on wealthOS:</p>
+            <div class="highlight">
+                <p><strong>Name:</strong> {display_name}</p>
+                <p><strong>Email:</strong> {new_user_email}</p>
+                <p><strong>Time:</strong> {datetime.now().strftime('%Y-%m-%d %H:%M:%S UTC')}</p>
+            </div>
+            <div class="footer">
+                <p>wealthOS Admin Notification</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+
+    try:
+        sg = SendGridAPIClient(SENDGRID_API_KEY)
+        message = Mail(
+            from_email=Email("noreply@wealthos.app", "wealthOS"),
+            to_emails=To(ADMIN_EMAIL),
+            subject=f"New wealthOS User: {display_name}",
+            html_content=Content("text/html", html_content)
+        )
+        sg.send(message)
+        print(f"Admin notification sent for new user: {new_user_email}")
+    except Exception as e:
+        print(f"Error sending admin notification: {e}")
+
+
+# ========== AUTH DEPENDENCIES ==========
+
+async def get_current_user(request: Request) -> Optional[dict]:
+    """Get the current user from the session cookie."""
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        return None
+    return get_session_user(token)
+
+
+async def require_auth(request: Request) -> dict:
+    """Dependency that requires authentication."""
+    user = await get_current_user(request)
+    if not user:
+        # For API routes, return 401
+        if request.url.path.startswith("/api/"):
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        # For page routes, redirect to login
+        raise HTTPException(
+            status_code=307,
+            headers={"Location": f"/login?next={request.url.path}"}
+        )
+    # Store environment_id in request state for easy access
+    request.state.user = user
+    request.state.environment_id = user.get('environment_id', 1)
+    return user
+
+
+async def require_admin(request: Request) -> dict:
+    """Dependency that requires admin role."""
+    user = await require_auth(request)
+    if user.get('role') != 'admin':
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user
+
+
+# ========== ISRAEL TAX TREATMENTS ==========
+TAX_TREATMENTS = [
+    {"id": "102_capital", "name": "Section 102 (Capital Gains)", "description": "25% capital gains tax", "rate": 0.25},
+    {"id": "102_regular", "name": "Section 102 (Regular Income)", "description": "25-50% marginal tax rate", "rate": 0.47},
+    {"id": "3i", "name": "Section 3(i)", "description": "25-50% marginal tax rate", "rate": 0.47},
+]
+
+VESTING_FREQUENCIES = [
+    {"id": "monthly", "name": "Monthly", "periods_per_year": 12},
+    {"id": "quarterly", "name": "Quarterly", "periods_per_year": 4},
+]
+
+
+def calculate_vesting(grant_date_str, total_shares, cliff_months=12, vesting_months=48, vesting_frequency='monthly'):
+    """
+    Calculate vested shares based on grant parameters.
+
+    Returns: {
+        'vested_shares': int,
+        'unvested_shares': int,
+        'vesting_percent': float,
+        'next_vest_date': str or None,
+        'next_vest_amount': int,
+        'fully_vested_date': str,
+        'cliff_passed': bool,
+        'cliff_date': str
+    }
+    """
+    from datetime import datetime
+    from dateutil.relativedelta import relativedelta
+
+    try:
+        grant_date = datetime.strptime(grant_date_str, '%Y-%m-%d')
+    except (ValueError, TypeError):
+        # Return default values if date parsing fails
+        return {
+            'vested_shares': 0,
+            'unvested_shares': total_shares,
+            'vesting_percent': 0.0,
+            'next_vest_date': None,
+            'next_vest_amount': 0,
+            'fully_vested_date': None,
+            'cliff_passed': False,
+            'cliff_date': None
+        }
+
+    today = datetime.now()
+    cliff_date = grant_date + relativedelta(months=cliff_months)
+    fully_vested_date = grant_date + relativedelta(months=vesting_months)
+
+    # Check if cliff has passed
+    if today < cliff_date:
+        return {
+            'vested_shares': 0,
+            'unvested_shares': total_shares,
+            'vesting_percent': 0.0,
+            'next_vest_date': cliff_date.strftime('%Y-%m-%d'),
+            'next_vest_amount': int(total_shares * cliff_months / vesting_months),
+            'fully_vested_date': fully_vested_date.strftime('%Y-%m-%d'),
+            'cliff_passed': False,
+            'cliff_date': cliff_date.strftime('%Y-%m-%d')
+        }
+
+    # Check if fully vested
+    if today >= fully_vested_date:
+        return {
+            'vested_shares': total_shares,
+            'unvested_shares': 0,
+            'vesting_percent': 100.0,
+            'next_vest_date': None,
+            'next_vest_amount': 0,
+            'fully_vested_date': fully_vested_date.strftime('%Y-%m-%d'),
+            'cliff_passed': True,
+            'cliff_date': cliff_date.strftime('%Y-%m-%d')
+        }
+
+    # Calculate vesting based on frequency
+    months_since_grant = (today.year - grant_date.year) * 12 + (today.month - grant_date.month)
+
+    if vesting_frequency == 'quarterly':
+        # Quarterly vesting: vest every 3 months after cliff
+        quarters_since_cliff = (months_since_grant - cliff_months) // 3
+        shares_per_quarter = total_shares / (vesting_months // 3)
+        cliff_shares = int(total_shares * cliff_months / vesting_months)
+        vested_shares = min(total_shares, cliff_shares + int(quarters_since_cliff * shares_per_quarter))
+
+        # Next vest date is the next quarter
+        quarters_vested = quarters_since_cliff + 1
+        next_vest_month = cliff_months + (quarters_vested * 3)
+        next_vest_date = grant_date + relativedelta(months=next_vest_month)
+        next_vest_amount = int(shares_per_quarter)
+    else:
+        # Monthly vesting
+        shares_per_month = total_shares / vesting_months
+        vested_shares = min(total_shares, int(months_since_grant * shares_per_month))
+
+        # Next vest date is the next month
+        next_vest_date = grant_date + relativedelta(months=months_since_grant + 1)
+        next_vest_amount = int(shares_per_month)
+
+    vesting_percent = (vested_shares / total_shares) * 100 if total_shares > 0 else 0
+
+    return {
+        'vested_shares': vested_shares,
+        'unvested_shares': total_shares - vested_shares,
+        'vesting_percent': round(vesting_percent, 1),
+        'next_vest_date': next_vest_date.strftime('%Y-%m-%d') if next_vest_date < fully_vested_date else None,
+        'next_vest_amount': next_vest_amount if next_vest_date < fully_vested_date else 0,
+        'fully_vested_date': fully_vested_date.strftime('%Y-%m-%d'),
+        'cliff_passed': True,
+        'cliff_date': cliff_date.strftime('%Y-%m-%d')
+    }
+
+
+def calculate_tax_impact(gain, tax_treatment):
+    """Calculate estimated tax based on Israel tax treatment."""
+    tax_rates = {
+        '102_capital': 0.25,
+        '102_regular': 0.47,  # Assume high marginal rate
+        '3i': 0.47,
+    }
+    rate = tax_rates.get(tax_treatment, 0.25)
+    estimated_tax = max(0, gain * rate)
+    return {
+        'tax_rate': rate,
+        'estimated_tax': round(estimated_tax, 2),
+        'net_after_tax': round(gain - estimated_tax, 2)
+    }
 
 
 def fetch_single_stock(symbol, name):
@@ -1230,17 +1995,391 @@ async def health_check():
     }
 
 
+# ========== AUTH ROUTES ==========
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request, next: str = "/"):
+    """Render the login page."""
+    user = await get_current_user(request)
+    if user:
+        return RedirectResponse(url=next, status_code=302)
+    return templates.TemplateResponse("login.html", {
+        "request": request,
+        "next": next
+    })
+
+
+@app.get("/signup", response_class=HTMLResponse)
+async def signup_page(request: Request):
+    """Redirect to login page with signup tab active."""
+    user = await get_current_user(request)
+    if user:
+        return RedirectResponse(url="/", status_code=302)
+    return RedirectResponse(url="/login#signup", status_code=302)
+
+
+@app.post("/auth/register")
+async def auth_register(request: Request):
+    """Register a new user with email/password."""
+    form = await request.form()
+    email = form.get("email", "").strip().lower()
+    password = form.get("password", "")
+    display_name = form.get("display_name", "").strip()
+
+    # Validation
+    if not email or not password or not display_name:
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "error": "All fields are required",
+            "show_signup": True
+        })
+
+    if len(password) < 8:
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "error": "Password must be at least 8 characters",
+            "show_signup": True
+        })
+
+    # Check if email already exists
+    existing = get_user_by_email(email)
+    if existing:
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "error": "An account with this email already exists",
+            "show_signup": True
+        })
+
+    # Create user
+    try:
+        # Use email as username (sanitized)
+        username = email.replace("@", "_at_").replace(".", "_")
+        password_hash = hash_password(password)
+        user_id = create_user_account(
+            username=username,
+            email=email,
+            display_name=display_name,
+            password_hash=password_hash,
+            email_verified=True  # Auto-verify for now (no email service)
+        )
+
+        # Send admin notification about new user
+        send_new_user_notification(email, display_name)
+
+        # Auto-login after registration
+        token = create_session(user_id)
+        update_last_login(user_id)
+
+        response = RedirectResponse(url="/", status_code=302)
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            httponly=True,
+            max_age=SESSION_EXPIRY_DAYS * 24 * 60 * 60,
+            samesite="lax"
+        )
+        return response
+
+    except Exception as e:
+        print(f"Registration error: {e}")
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "error": "Failed to create account. Please try again.",
+            "show_signup": True
+        })
+
+
+@app.post("/auth/login")
+async def auth_login(request: Request):
+    """Authenticate user with email/password."""
+    form = await request.form()
+    email = form.get("email", "").strip().lower()
+    password = form.get("password", "")
+    next_url = form.get("next", "/")
+
+    # Get user
+    user = get_user_by_email(email)
+
+    if not user or not user.get('password_hash'):
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "next": next_url,
+            "error": "Invalid email or password"
+        })
+
+    if not verify_password(password, user['password_hash']):
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "next": next_url,
+            "error": "Invalid email or password"
+        })
+
+    if not user.get('is_active'):
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "next": next_url,
+            "error": "Your account has been deactivated"
+        })
+
+    # Create session
+    token = create_session(user['id'])
+    update_last_login(user['id'])
+
+    response = RedirectResponse(url=next_url, status_code=302)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        max_age=SESSION_EXPIRY_DAYS * 24 * 60 * 60,
+        samesite="lax"
+    )
+    return response
+
+
+@app.post("/auth/logout")
+async def auth_logout(request: Request):
+    """Log out the current user."""
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if token:
+        revoke_session(token)
+
+    response = RedirectResponse(url="/login", status_code=302)
+    response.delete_cookie(SESSION_COOKIE_NAME)
+    return response
+
+
+@app.get("/auth/verify/{token}")
+async def auth_verify_email(request: Request, token: str):
+    """Verify email address from link."""
+    user_id = verify_email_token(token)
+
+    if user_id:
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "next": "/",
+            "message": "Email verified successfully! You can now log in.",
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+        })
+    else:
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "next": "/",
+            "error": "Invalid or expired verification link. Please request a new one.",
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+        })
+
+
+@app.get("/auth/forgot-password", response_class=HTMLResponse)
+async def forgot_password_page(request: Request):
+    """Render the forgot password page."""
+    return templates.TemplateResponse("forgot-password.html", {"request": request})
+
+
+@app.post("/auth/forgot-password")
+async def forgot_password_submit(request: Request):
+    """Handle forgot password form submission."""
+    form = await request.form()
+    email = form.get("email", "").strip().lower()
+
+    # Always show success to prevent email enumeration
+    user = get_user_by_email(email)
+    if user and user.get('email_verified'):
+        token = set_reset_token(user['id'])
+        send_reset_email(email, token, user.get('display_name', 'User'))
+
+    return templates.TemplateResponse("forgot-password.html", {
+        "request": request,
+        "message": "If an account with that email exists, we've sent password reset instructions."
+    })
+
+
+@app.get("/auth/reset-password/{token}", response_class=HTMLResponse)
+async def reset_password_page(request: Request, token: str):
+    """Render the reset password page."""
+    user_id = verify_reset_token(token)
+    if not user_id:
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "next": "/",
+            "error": "Invalid or expired reset link. Please request a new one.",
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+        })
+
+    return templates.TemplateResponse("reset-password.html", {
+        "request": request,
+        "token": token
+    })
+
+
+@app.post("/auth/reset-password/{token}")
+async def reset_password_submit(request: Request, token: str):
+    """Handle password reset form submission."""
+    user_id = verify_reset_token(token)
+    if not user_id:
+        return templates.TemplateResponse("login.html", {
+            "request": request,
+            "next": "/",
+            "error": "Invalid or expired reset link. Please request a new one.",
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+        })
+
+    form = await request.form()
+    password = form.get("password", "")
+    confirm = form.get("confirm_password", "")
+
+    if len(password) < 8:
+        return templates.TemplateResponse("reset-password.html", {
+            "request": request,
+            "token": token,
+            "error": "Password must be at least 8 characters"
+        })
+
+    if password != confirm:
+        return templates.TemplateResponse("reset-password.html", {
+            "request": request,
+            "token": token,
+            "error": "Passwords do not match"
+        })
+
+    reset_password(user_id, password)
+
+    return templates.TemplateResponse("login.html", {
+        "request": request,
+        "next": "/",
+        "message": "Password reset successfully! You can now log in.",
+        "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+    })
+
+
+@app.get("/auth/google")
+async def auth_google(request: Request, next: str = "/"):
+    """Redirect to Google OAuth."""
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+        return RedirectResponse(url="/login?error=Google+OAuth+not+configured", status_code=302)
+
+    # Store next URL in state
+    state = secrets.token_urlsafe(16)
+    request.session = {"oauth_state": state, "next": next} if hasattr(request, 'session') else {}
+
+    # Build Google OAuth URL
+    params = {
+        "client_id": GOOGLE_CLIENT_ID,
+        "redirect_uri": f"{BASE_URL}/auth/google/callback",
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "access_type": "offline",
+        "prompt": "select_account"
+    }
+    auth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
+    return RedirectResponse(url=auth_url, status_code=302)
+
+
+@app.get("/auth/google/callback")
+async def auth_google_callback(request: Request, code: str = None, error: str = None):
+    """Handle Google OAuth callback."""
+    if error:
+        return RedirectResponse(url=f"/login?error={error}", status_code=302)
+
+    if not code:
+        return RedirectResponse(url="/login?error=No+authorization+code", status_code=302)
+
+    try:
+        # Exchange code for tokens
+        async with httpx.AsyncClient() as client:
+            token_response = await client.post(
+                "https://oauth2.googleapis.com/token",
+                data={
+                    "client_id": GOOGLE_CLIENT_ID,
+                    "client_secret": GOOGLE_CLIENT_SECRET,
+                    "code": code,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": f"{BASE_URL}/auth/google/callback"
+                }
+            )
+
+            if token_response.status_code != 200:
+                print(f"Token exchange failed: {token_response.text}")
+                return RedirectResponse(url="/login?error=OAuth+failed", status_code=302)
+
+            tokens = token_response.json()
+            access_token = tokens.get("access_token")
+
+            # Get user info
+            userinfo_response = await client.get(
+                "https://www.googleapis.com/oauth2/v2/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"}
+            )
+
+            if userinfo_response.status_code != 200:
+                return RedirectResponse(url="/login?error=Failed+to+get+user+info", status_code=302)
+
+            userinfo = userinfo_response.json()
+            google_id = userinfo.get("id")
+            email = userinfo.get("email", "").lower()
+            name = userinfo.get("name", "")
+            picture = userinfo.get("picture")
+
+            # Check if user exists by Google ID
+            user = get_user_by_google_id(google_id)
+
+            if not user:
+                # Check if user exists by email
+                user = get_user_by_email(email)
+
+                if user:
+                    # Link Google ID to existing account
+                    with get_db() as conn:
+                        conn.execute("""
+                            UPDATE users SET google_id = ?, avatar_url = ?, email_verified = 1
+                            WHERE id = ?
+                        """, (google_id, picture, user['id']))
+                        conn.commit()
+                else:
+                    # Create new user
+                    username = email.replace("@", "_at_").replace(".", "_")
+                    user_id = create_user_account(
+                        username=username,
+                        email=email,
+                        display_name=name,
+                        google_id=google_id,
+                        avatar_url=picture,
+                        email_verified=True
+                    )
+                    user = {"id": user_id}
+
+            # Create session
+            token = create_session(user['id'])
+            update_last_login(user['id'])
+
+            response = RedirectResponse(url="/", status_code=302)
+            response.set_cookie(
+                key=SESSION_COOKIE_NAME,
+                value=token,
+                httponly=True,
+                max_age=SESSION_EXPIRY_DAYS * 24 * 60 * 60,
+                samesite="lax"
+            )
+            return response
+
+    except Exception as e:
+        print(f"Google OAuth error: {e}")
+        return RedirectResponse(url="/login?error=OAuth+failed", status_code=302)
+
+
+# ========== MAIN ROUTES ==========
+
 @app.get("/", response_class=HTMLResponse)
-async def home(request: Request):
+async def home(request: Request, user: dict = Depends(require_auth)):
     """Render the master dashboard (main page)."""
-    return templates.TemplateResponse("dashboard.html", {"request": request})
+    return templates.TemplateResponse("dashboard.html", {"request": request, "user": user})
 
 
 @app.get("/stocks", response_class=HTMLResponse)
-async def stocks_page(request: Request):
+async def stocks_page(request: Request, user: dict = Depends(require_auth)):
     """Render the stocks dashboard with chart."""
     stocks = get_latest_stocks() or fetch_stock_data()
-    return templates.TemplateResponse("index.html", {"request": request, "stocks": stocks})
+    return templates.TemplateResponse("index.html", {"request": request, "stocks": stocks, "user": user})
 
 
 @app.get("/api/stocks")
@@ -1280,9 +2419,9 @@ async def api_stats():
 # ============== ADMIN MODE ==============
 
 @app.get("/admin", response_class=HTMLResponse)
-async def admin_page(request: Request):
+async def admin_page(request: Request, user: dict = Depends(require_admin)):
     """Render the admin page with SQL query engine."""
-    return templates.TemplateResponse("admin.html", {"request": request})
+    return templates.TemplateResponse("admin.html", {"request": request, "user": user})
 
 
 @app.post("/api/admin/query")
@@ -1944,9 +3083,9 @@ def init_tlv_symbols():
 
 
 @app.get("/portfolio", response_class=HTMLResponse)
-async def portfolio_page(request: Request):
+async def portfolio_page(request: Request, user: dict = Depends(require_auth)):
     """Render the portfolio page."""
-    return templates.TemplateResponse("portfolio.html", {"request": request})
+    return templates.TemplateResponse("portfolio.html", {"request": request, "user": user})
 
 
 @app.get("/api/symbols/search")
@@ -2077,30 +3216,33 @@ async def delete_category(cat_id: int):
 
 
 @app.get("/api/portfolio")
-async def get_portfolio(category_id: int = None):
+async def get_portfolio(request: Request, category_id: int = None, user: dict = Depends(require_auth)):
     """Get the user's portfolio with current prices."""
+    user_id = user['id']
     TAX_RATE = 0.25  # 25% capital gains tax
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     with get_db() as conn:
         if category_id:
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT p.id, p.symbol, p.name, p.exchange, p.quantity, p.purchase_price,
                        p.category_id, p.added_at, p.custom_dividend_yield, p.tax_exempt,
                        c.name as category_name, c.color as category_color
                 FROM portfolio p
                 LEFT JOIN portfolio_categories c ON p.category_id = c.id
-                WHERE p.category_id = ?
+                WHERE p.user_id = {placeholder} AND p.category_id = {placeholder}
                 ORDER BY p.symbol
-            """, (category_id,)).fetchall()
+            """, (user_id, category_id)).fetchall()
         else:
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT p.id, p.symbol, p.name, p.exchange, p.quantity, p.purchase_price,
                        p.category_id, p.added_at, p.custom_dividend_yield, p.tax_exempt,
                        c.name as category_name, c.color as category_color
                 FROM portfolio p
                 LEFT JOIN portfolio_categories c ON p.category_id = c.id
+                WHERE p.user_id = {placeholder}
                 ORDER BY c.sort_order, c.name, p.symbol
-            """).fetchall()
+            """, (user_id,)).fetchall()
 
     portfolio = []
     total_value = 0
@@ -2383,7 +3525,20 @@ async def delete_portfolio_item(item_id: int):
 
 # ============== USERS ==============
 
-DEFAULT_USER_ID = 1  # Current user (no login system yet)
+DEFAULT_USER_ID = 1  # DEPRECATED - only used for migration, all API routes now require auth
+
+
+def get_user_id_from_request(request: Request) -> int:
+    """Get user_id from authenticated request. Must be called after require_auth."""
+    user = getattr(request.state, 'user', None)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return user['id']
+
+
+def get_environment_id_from_request(request: Request) -> int:
+    """Get environment_id from authenticated request. Must be called after require_auth."""
+    return getattr(request.state, 'environment_id', None) or 1
 
 
 @app.get("/api/users")
@@ -2546,30 +3701,32 @@ PROPERTY_TYPES = [
 
 
 @app.get("/real-estate", response_class=HTMLResponse)
-async def real_estate_page(request: Request):
+async def real_estate_page(request: Request, user: dict = Depends(require_auth)):
     """Render the real estate page."""
-    return templates.TemplateResponse("real_estate.html", {"request": request})
+    return templates.TemplateResponse("real_estate.html", {"request": request, "user": user})
 
 
 @app.get("/api/real-estate")
-async def get_real_estate(user_id: int = DEFAULT_USER_ID):
+async def get_real_estate(request: Request, user: dict = Depends(require_auth)):
     """Get all real estate holdings with linked liabilities."""
+    user_id = user['id']
     TAX_RATE = 0.25  # 25% capital gains tax
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     with get_db() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT id, name, address, property_type, purchase_price, purchase_date,
                    current_value, value_updated_at, notes, added_at, tax_exempt
             FROM real_estate
-            WHERE user_id = ?
+            WHERE user_id = {placeholder}
             ORDER BY current_value DESC
         """, (user_id,)).fetchall()
 
         # Get all liabilities linked to real estate
-        linked_liabilities = conn.execute("""
+        linked_liabilities = conn.execute(f"""
             SELECT id, name, current_balance, linked_asset_id
             FROM liabilities
-            WHERE user_id = ? AND linked_asset_type = 'real_estate' AND linked_asset_id IS NOT NULL
+            WHERE user_id = {placeholder} AND linked_asset_type = 'real_estate' AND linked_asset_id IS NOT NULL
         """, (user_id,)).fetchall()
 
     # Build lookup of liabilities by property id
@@ -2762,27 +3919,30 @@ LIABILITY_TYPES = [
 
 
 @app.get("/liabilities", response_class=HTMLResponse)
-async def liabilities_page(request: Request):
+async def liabilities_page(request: Request, user: dict = Depends(require_auth)):
     """Render the liabilities page."""
-    return templates.TemplateResponse("liabilities.html", {"request": request})
+    return templates.TemplateResponse("liabilities.html", {"request": request, "user": user})
 
 
 @app.get("/api/liabilities")
-async def get_liabilities(user_id: int = DEFAULT_USER_ID):
+async def get_liabilities(request: Request, user: dict = Depends(require_auth)):
     """Get all liabilities with linked asset information."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+
     with get_db() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT id, name, liability_type, original_amount, current_balance,
                    interest_rate, monthly_payment, start_date, end_date, lender, notes, added_at,
                    linked_asset_type, linked_asset_id
             FROM liabilities
-            WHERE user_id = ?
+            WHERE user_id = {placeholder}
             ORDER BY current_balance DESC
         """, (user_id,)).fetchall()
 
         # Get real estate for linking options
-        real_estate_rows = conn.execute("""
-            SELECT id, name, current_value FROM real_estate WHERE user_id = ?
+        real_estate_rows = conn.execute(f"""
+            SELECT id, name, current_value FROM real_estate WHERE user_id = {placeholder}
         """, (user_id,)).fetchall()
 
     # Build a lookup for linked asset names
@@ -2969,20 +4129,23 @@ EXPENSE_FREQUENCIES = [
 
 
 @app.get("/income", response_class=HTMLResponse)
-async def income_page(request: Request):
+async def income_page(request: Request, user: dict = Depends(require_auth)):
     """Render the income page."""
-    return templates.TemplateResponse("income.html", {"request": request})
+    return templates.TemplateResponse("income.html", {"request": request, "user": user})
 
 
 @app.get("/api/income")
-async def get_income(user_id: int = DEFAULT_USER_ID):
+async def get_income(request: Request, user: dict = Depends(require_auth)):
     """Get all income sources."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+
     with get_db() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT id, name, income_type, amount, frequency, is_active,
                    start_date, end_date, source_details, notes, added_at
             FROM income_sources
-            WHERE user_id = ?
+            WHERE user_id = {placeholder}
             ORDER BY is_active DESC, amount DESC
         """, (user_id,)).fetchall()
 
@@ -3098,20 +4261,23 @@ async def delete_income(income_id: int):
 # ============== EXPENSES ==============
 
 @app.get("/expenses", response_class=HTMLResponse)
-async def expenses_page(request: Request):
+async def expenses_page(request: Request, user: dict = Depends(require_auth)):
     """Render the expenses page."""
-    return templates.TemplateResponse("expenses.html", {"request": request})
+    return templates.TemplateResponse("expenses.html", {"request": request, "user": user})
 
 
 @app.get("/api/expenses")
-async def get_expenses(user_id: int = DEFAULT_USER_ID):
+async def get_expenses(request: Request, user: dict = Depends(require_auth)):
     """Get all expenses."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+
     with get_db() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT id, name, expense_type, category, amount, frequency, is_active,
                    start_date, end_date, notes, added_at
             FROM expenses
-            WHERE user_id = ?
+            WHERE user_id = {placeholder}
             ORDER BY expense_type, is_active DESC, amount DESC
         """, (user_id,)).fetchall()
 
@@ -3254,13 +4420,15 @@ async def dashboard_redirect():
 
 
 @app.get("/api/dashboard")
-async def get_dashboard_data(user_id: int = DEFAULT_USER_ID):
+async def get_dashboard_data(request: Request, user: dict = Depends(require_auth)):
     """Get complete financial dashboard data."""
+    user_id = user['id']
     TAX_RATE = 0.25  # 25% capital gains tax
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     # Get stocks/crypto by category
     with get_db() as conn:
-        portfolio_rows = conn.execute("""
+        portfolio_rows = conn.execute(f"""
             SELECT p.symbol, p.name, p.quantity, p.purchase_price, p.category_id,
                    p.custom_dividend_yield, p.tax_exempt,
                    c.name as category_name, c.color as category_color,
@@ -3268,32 +4436,32 @@ async def get_dashboard_data(user_id: int = DEFAULT_USER_ID):
             FROM portfolio p
             LEFT JOIN portfolio_categories c ON p.category_id = c.id
             LEFT JOIN stock_symbols s ON p.symbol = s.symbol
-            WHERE p.user_id = ?
+            WHERE p.user_id = {placeholder}
         """, (user_id,)).fetchall()
 
         # Get real estate
-        real_estate_rows = conn.execute("""
+        real_estate_rows = conn.execute(f"""
             SELECT id, name, property_type, purchase_price, current_value, tax_exempt
-            FROM real_estate WHERE user_id = ?
+            FROM real_estate WHERE user_id = {placeholder}
         """, (user_id,)).fetchall()
 
         # Get liabilities with linking info
-        liability_rows = conn.execute("""
+        liability_rows = conn.execute(f"""
             SELECT name, liability_type, current_balance, monthly_payment,
                    linked_asset_type, linked_asset_id
-            FROM liabilities WHERE user_id = ?
+            FROM liabilities WHERE user_id = {placeholder}
         """, (user_id,)).fetchall()
 
         # Get income sources
-        income_rows = conn.execute("""
+        income_rows = conn.execute(f"""
             SELECT name, income_type, amount, frequency, is_active
-            FROM income_sources WHERE user_id = ? AND is_active = 1
+            FROM income_sources WHERE user_id = {placeholder} AND is_active = 1
         """, (user_id,)).fetchall()
 
         # Get expenses
-        expense_rows = conn.execute("""
+        expense_rows = conn.execute(f"""
             SELECT name, expense_type, category, amount, frequency, is_active
-            FROM expenses WHERE user_id = ? AND is_active = 1
+            FROM expenses WHERE user_id = {placeholder} AND is_active = 1
         """, (user_id,)).fetchall()
 
     # Calculate income totals
@@ -4224,9 +5392,9 @@ JOURNAL_ENTRY_TYPES = [
 
 
 @app.get("/journal", response_class=HTMLResponse)
-async def journal_page(request: Request):
+async def journal_page(request: Request, user: dict = Depends(require_auth)):
     """Render the journal page."""
-    return templates.TemplateResponse("journal.html", {"request": request})
+    return templates.TemplateResponse("journal.html", {"request": request, "user": user})
 
 
 @app.get("/api/journal")
@@ -4344,3 +5512,507 @@ async def delete_journal_entry(entry_id: int):
         return {"success": True}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+# ============== EMPLOYEE EQUITY ==============
+
+@app.get("/employee-equity", response_class=HTMLResponse)
+async def employee_equity_page(request: Request, user: dict = Depends(require_auth)):
+    """Render the employee equity page."""
+    return templates.TemplateResponse("employee-equity.html", {"request": request, "user": user})
+
+
+@app.get("/api/rsu")
+async def get_rsu_grants(user_id: int = DEFAULT_USER_ID):
+    """Get all RSU grants with calculated vesting information."""
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT id, company_symbol, company_name, grant_date, total_shares, vested_shares,
+                   cliff_months, vesting_months, vesting_frequency, grant_price, tax_treatment, notes, created_at
+            FROM rsu_grants
+            WHERE user_id = ?
+            ORDER BY grant_date DESC
+        """, (user_id,)).fetchall()
+
+    # Get current prices for all unique symbols
+    symbols = list(set(row["company_symbol"] for row in rows if row["company_symbol"]))
+    quotes = get_cached_quotes(symbols) if symbols else {}
+
+    grants = []
+    total_value = 0
+    total_vested_value = 0
+    total_unvested_value = 0
+    total_tax_liability = 0
+
+    for row in rows:
+        grant = dict(row)
+
+        # Calculate vesting
+        vesting = calculate_vesting(
+            grant["grant_date"],
+            grant["total_shares"],
+            grant["cliff_months"] or 12,
+            grant["vesting_months"] or 48,
+            grant["vesting_frequency"] or 'monthly'
+        )
+        grant.update(vesting)
+
+        # Get current price
+        symbol = grant["company_symbol"]
+        quote = quotes.get(symbol, {})
+        current_price = quote.get("price")
+
+        if current_price:
+            grant["current_price"] = current_price
+            grant["current_value"] = round(grant["total_shares"] * current_price, 2)
+            grant["vested_value"] = round(vesting["vested_shares"] * current_price, 2)
+            grant["unvested_value"] = round(vesting["unvested_shares"] * current_price, 2)
+
+            # Calculate gain (current value - cost basis if available)
+            if grant["grant_price"]:
+                grant["total_gain"] = round((current_price - grant["grant_price"]) * vesting["vested_shares"], 2)
+                tax_impact = calculate_tax_impact(max(0, grant["total_gain"]), grant["tax_treatment"] or '102_capital')
+                grant["estimated_tax"] = tax_impact["estimated_tax"]
+                grant["net_after_tax"] = tax_impact["net_after_tax"]
+                total_tax_liability += tax_impact["estimated_tax"]
+            else:
+                grant["total_gain"] = None
+                grant["estimated_tax"] = 0
+                grant["net_after_tax"] = grant["vested_value"]
+
+            total_value += grant["current_value"]
+            total_vested_value += grant["vested_value"]
+            total_unvested_value += grant["unvested_value"]
+        else:
+            grant["current_price"] = None
+            grant["current_value"] = 0
+            grant["vested_value"] = 0
+            grant["unvested_value"] = 0
+            grant["total_gain"] = None
+            grant["estimated_tax"] = 0
+            grant["net_after_tax"] = 0
+
+        grants.append(grant)
+
+    return {
+        "grants": grants,
+        "summary": {
+            "total_value": round(total_value, 2),
+            "vested_value": round(total_vested_value, 2),
+            "unvested_value": round(total_unvested_value, 2),
+            "estimated_tax": round(total_tax_liability, 2),
+            "grant_count": len(grants)
+        },
+        "tax_treatments": TAX_TREATMENTS,
+        "vesting_frequencies": VESTING_FREQUENCIES
+    }
+
+
+@app.post("/api/rsu")
+async def create_rsu_grant(request: Request):
+    """Create a new RSU grant."""
+    body = await request.json()
+    user_id = body.get("user_id", DEFAULT_USER_ID)
+    company_symbol = body.get("company_symbol", "").strip().upper()
+    company_name = body.get("company_name", "").strip()
+    grant_date = body.get("grant_date", "")
+    total_shares = body.get("total_shares")
+    cliff_months = body.get("cliff_months", 12)
+    vesting_months = body.get("vesting_months", 48)
+    vesting_frequency = body.get("vesting_frequency", "monthly")
+    grant_price = body.get("grant_price")
+    tax_treatment = body.get("tax_treatment", "102_capital")
+    notes = body.get("notes", "")
+
+    if not company_symbol or not grant_date or not total_shares:
+        return {"success": False, "error": "Company symbol, grant date, and total shares are required"}
+
+    try:
+        with get_db() as conn:
+            cursor = conn.execute("""
+                INSERT INTO rsu_grants
+                (user_id, company_symbol, company_name, grant_date, total_shares, cliff_months,
+                 vesting_months, vesting_frequency, grant_price, tax_treatment, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (user_id, company_symbol, company_name, grant_date, int(total_shares),
+                  int(cliff_months), int(vesting_months), vesting_frequency,
+                  float(grant_price) if grant_price else None, tax_treatment, notes))
+            grant_id = cursor.lastrowid
+            conn.commit()
+
+        return {"success": True, "id": grant_id, "message": f"RSU grant for {company_symbol} created"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.put("/api/rsu/{grant_id}")
+async def update_rsu_grant(grant_id: int, request: Request):
+    """Update an RSU grant."""
+    body = await request.json()
+
+    updates = []
+    params = []
+
+    fields = ["company_symbol", "company_name", "grant_date", "total_shares", "vested_shares",
+              "cliff_months", "vesting_months", "vesting_frequency", "grant_price", "tax_treatment", "notes"]
+
+    for field in fields:
+        if field in body:
+            updates.append(f"{field} = ?")
+            value = body[field]
+            if field == "company_symbol" and value:
+                value = value.strip().upper()
+            elif field in ["total_shares", "vested_shares", "cliff_months", "vesting_months"]:
+                value = int(value) if value else None
+            elif field == "grant_price":
+                value = float(value) if value else None
+            params.append(value)
+
+    if not updates:
+        return {"success": False, "error": "No updates provided"}
+
+    params.append(grant_id)
+
+    try:
+        with get_db() as conn:
+            conn.execute(f"UPDATE rsu_grants SET {', '.join(updates)} WHERE id = ?", params)
+            conn.commit()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.delete("/api/rsu/{grant_id}")
+async def delete_rsu_grant(grant_id: int):
+    """Delete an RSU grant."""
+    try:
+        with get_db() as conn:
+            conn.execute("DELETE FROM rsu_grants WHERE id = ?", (grant_id,))
+            conn.commit()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# ============== STOCK OPTIONS ==============
+
+@app.get("/api/options")
+async def get_stock_options(user_id: int = DEFAULT_USER_ID):
+    """Get all stock options with calculated vesting and gain information."""
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT id, company_symbol, company_name, grant_date, total_options, exercised_options,
+                   strike_price, expiration_date, cliff_months, vesting_months, vesting_frequency,
+                   tax_treatment, notes, created_at
+            FROM stock_options
+            WHERE user_id = ?
+            ORDER BY grant_date DESC
+        """, (user_id,)).fetchall()
+
+    # Get current prices for all unique symbols
+    symbols = list(set(row["company_symbol"] for row in rows if row["company_symbol"]))
+    quotes = get_cached_quotes(symbols) if symbols else {}
+
+    options = []
+    total_intrinsic_value = 0
+    total_exercisable_value = 0
+    total_tax_liability = 0
+
+    for row in rows:
+        option = dict(row)
+
+        # Calculate vesting (for options, vested = exercisable)
+        vesting = calculate_vesting(
+            option["grant_date"],
+            option["total_options"],
+            option["cliff_months"] or 12,
+            option["vesting_months"] or 48,
+            option["vesting_frequency"] or 'monthly'
+        )
+        option["vested_options"] = vesting["vested_shares"]
+        option["unvested_options"] = vesting["unvested_shares"]
+        option["vesting_percent"] = vesting["vesting_percent"]
+        option["next_vest_date"] = vesting["next_vest_date"]
+        option["next_vest_amount"] = vesting["next_vest_amount"]
+        option["fully_vested_date"] = vesting["fully_vested_date"]
+        option["cliff_passed"] = vesting["cliff_passed"]
+
+        # Calculate exercisable (vested - already exercised)
+        exercisable = max(0, option["vested_options"] - (option["exercised_options"] or 0))
+        option["exercisable_options"] = exercisable
+
+        # Get current price and calculate intrinsic value
+        symbol = option["company_symbol"]
+        quote = quotes.get(symbol, {})
+        current_price = quote.get("price")
+
+        if current_price and option["strike_price"]:
+            option["current_price"] = current_price
+            in_the_money = current_price > option["strike_price"]
+            option["in_the_money"] = in_the_money
+
+            if in_the_money:
+                spread = current_price - option["strike_price"]
+                option["spread"] = round(spread, 2)
+                option["intrinsic_value"] = round(spread * option["total_options"], 2)
+                option["exercisable_value"] = round(spread * exercisable, 2)
+
+                # Tax calculation on exercisable gain
+                tax_impact = calculate_tax_impact(option["exercisable_value"], option["tax_treatment"] or '102_capital')
+                option["estimated_tax"] = tax_impact["estimated_tax"]
+                option["net_after_tax"] = tax_impact["net_after_tax"]
+
+                total_intrinsic_value += option["intrinsic_value"]
+                total_exercisable_value += option["exercisable_value"]
+                total_tax_liability += tax_impact["estimated_tax"]
+            else:
+                option["spread"] = round(current_price - option["strike_price"], 2)
+                option["intrinsic_value"] = 0
+                option["exercisable_value"] = 0
+                option["estimated_tax"] = 0
+                option["net_after_tax"] = 0
+        else:
+            option["current_price"] = None
+            option["in_the_money"] = None
+            option["spread"] = None
+            option["intrinsic_value"] = 0
+            option["exercisable_value"] = 0
+            option["estimated_tax"] = 0
+            option["net_after_tax"] = 0
+
+        # Check expiration
+        if option["expiration_date"]:
+            try:
+                exp_date = datetime.strptime(option["expiration_date"], '%Y-%m-%d')
+                option["expired"] = exp_date < datetime.now()
+                option["days_to_expiration"] = (exp_date - datetime.now()).days
+            except (ValueError, TypeError):
+                option["expired"] = False
+                option["days_to_expiration"] = None
+        else:
+            option["expired"] = False
+            option["days_to_expiration"] = None
+
+        options.append(option)
+
+    return {
+        "options": options,
+        "summary": {
+            "total_intrinsic_value": round(total_intrinsic_value, 2),
+            "exercisable_value": round(total_exercisable_value, 2),
+            "estimated_tax": round(total_tax_liability, 2),
+            "option_count": len(options)
+        },
+        "tax_treatments": TAX_TREATMENTS,
+        "vesting_frequencies": VESTING_FREQUENCIES
+    }
+
+
+@app.post("/api/options")
+async def create_stock_option(request: Request):
+    """Create a new stock option grant."""
+    body = await request.json()
+    user_id = body.get("user_id", DEFAULT_USER_ID)
+    company_symbol = body.get("company_symbol", "").strip().upper()
+    company_name = body.get("company_name", "").strip()
+    grant_date = body.get("grant_date", "")
+    total_options = body.get("total_options")
+    strike_price = body.get("strike_price")
+    expiration_date = body.get("expiration_date", "")
+    cliff_months = body.get("cliff_months", 12)
+    vesting_months = body.get("vesting_months", 48)
+    vesting_frequency = body.get("vesting_frequency", "monthly")
+    tax_treatment = body.get("tax_treatment", "102_capital")
+    notes = body.get("notes", "")
+
+    if not company_symbol or not grant_date or not total_options or not strike_price:
+        return {"success": False, "error": "Company symbol, grant date, total options, and strike price are required"}
+
+    try:
+        with get_db() as conn:
+            cursor = conn.execute("""
+                INSERT INTO stock_options
+                (user_id, company_symbol, company_name, grant_date, total_options, strike_price,
+                 expiration_date, cliff_months, vesting_months, vesting_frequency, tax_treatment, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (user_id, company_symbol, company_name, grant_date, int(total_options),
+                  float(strike_price), expiration_date or None, int(cliff_months), int(vesting_months),
+                  vesting_frequency, tax_treatment, notes))
+            option_id = cursor.lastrowid
+            conn.commit()
+
+        return {"success": True, "id": option_id, "message": f"Stock option for {company_symbol} created"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.put("/api/options/{option_id}")
+async def update_stock_option(option_id: int, request: Request):
+    """Update a stock option grant."""
+    body = await request.json()
+
+    updates = []
+    params = []
+
+    fields = ["company_symbol", "company_name", "grant_date", "total_options", "exercised_options",
+              "strike_price", "expiration_date", "cliff_months", "vesting_months", "vesting_frequency",
+              "tax_treatment", "notes"]
+
+    for field in fields:
+        if field in body:
+            updates.append(f"{field} = ?")
+            value = body[field]
+            if field == "company_symbol" and value:
+                value = value.strip().upper()
+            elif field in ["total_options", "exercised_options", "cliff_months", "vesting_months"]:
+                value = int(value) if value else None
+            elif field == "strike_price":
+                value = float(value) if value else None
+            params.append(value)
+
+    if not updates:
+        return {"success": False, "error": "No updates provided"}
+
+    params.append(option_id)
+
+    try:
+        with get_db() as conn:
+            conn.execute(f"UPDATE stock_options SET {', '.join(updates)} WHERE id = ?", params)
+            conn.commit()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.delete("/api/options/{option_id}")
+async def delete_stock_option(option_id: int):
+    """Delete a stock option grant."""
+    try:
+        with get_db() as conn:
+            conn.execute("DELETE FROM stock_options WHERE id = ?", (option_id,))
+            conn.commit()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# ============== EXCEL PORTFOLIO UPLOAD ==============
+
+@app.post("/api/portfolio/upload")
+async def upload_portfolio_excel(file: UploadFile = File(...), user_id: int = DEFAULT_USER_ID):
+    """Upload an Excel file to import portfolio holdings."""
+    import io
+
+    if not file.filename.endswith(('.xlsx', '.xls')):
+        return {"success": False, "error": "Please upload an Excel file (.xlsx or .xls)"}
+
+    try:
+        from openpyxl import load_workbook
+
+        # Read file content
+        content = await file.read()
+        wb = load_workbook(io.BytesIO(content), read_only=True)
+        ws = wb.active
+
+        # Get headers from first row
+        headers = [cell.value.lower().strip() if cell.value else '' for cell in next(ws.iter_rows(min_row=1, max_row=1))]
+
+        # Find column indices
+        symbol_col = None
+        shares_col = None
+        cost_col = None
+
+        for i, header in enumerate(headers):
+            if header in ['symbol', 'ticker', 'stock']:
+                symbol_col = i
+            elif header in ['shares', 'quantity', 'qty', 'units']:
+                shares_col = i
+            elif header in ['cost', 'cost basis', 'cost_basis', 'purchase price', 'price']:
+                cost_col = i
+
+        if symbol_col is None or shares_col is None:
+            return {"success": False, "error": "Excel must have 'Symbol' and 'Shares' columns"}
+
+        # Create upload record
+        with get_db() as conn:
+            cursor = conn.execute("""
+                INSERT INTO portfolio_uploads (user_id, filename, status)
+                VALUES (?, ?, 'processing')
+            """, (user_id, file.filename))
+            upload_id = cursor.lastrowid
+            conn.commit()
+
+        # Process rows
+        rows_imported = 0
+        rows_failed = 0
+        errors = []
+
+        with get_db() as conn:
+            for row in ws.iter_rows(min_row=2, values_only=True):
+                try:
+                    symbol = str(row[symbol_col]).strip().upper() if row[symbol_col] else None
+                    shares = float(row[shares_col]) if row[shares_col] else None
+                    cost = float(row[cost_col]) if cost_col is not None and row[cost_col] else None
+
+                    if not symbol or not shares:
+                        rows_failed += 1
+                        continue
+
+                    # Check if symbol already exists in portfolio
+                    existing = conn.execute("""
+                        SELECT id, quantity FROM portfolio WHERE user_id = ? AND symbol = ?
+                    """, (user_id, symbol)).fetchone()
+
+                    if existing:
+                        # Update existing holding
+                        new_qty = existing["quantity"] + shares
+                        conn.execute("""
+                            UPDATE portfolio SET quantity = ? WHERE id = ?
+                        """, (new_qty, existing["id"]))
+                    else:
+                        # Insert new holding
+                        conn.execute("""
+                            INSERT INTO portfolio (user_id, symbol, name, quantity, purchase_price)
+                            VALUES (?, ?, ?, ?, ?)
+                        """, (user_id, symbol, symbol, shares, cost))
+
+                    rows_imported += 1
+                except Exception as e:
+                    rows_failed += 1
+                    errors.append(f"Row error: {str(e)}")
+
+            # Update upload record
+            status = 'completed' if rows_imported > 0 else 'failed'
+            error_message = '; '.join(errors[:5]) if errors else None  # Keep first 5 errors
+            conn.execute("""
+                UPDATE portfolio_uploads
+                SET rows_imported = ?, rows_failed = ?, status = ?, error_message = ?
+                WHERE id = ?
+            """, (rows_imported, rows_failed, status, error_message, upload_id))
+            conn.commit()
+
+        return {
+            "success": True,
+            "upload_id": upload_id,
+            "rows_imported": rows_imported,
+            "rows_failed": rows_failed,
+            "message": f"Imported {rows_imported} holdings" + (f", {rows_failed} failed" if rows_failed else "")
+        }
+
+    except Exception as e:
+        return {"success": False, "error": f"Failed to process Excel file: {str(e)}"}
+
+
+@app.get("/api/portfolio/uploads")
+async def get_portfolio_uploads(user_id: int = DEFAULT_USER_ID, limit: int = 10):
+    """Get recent portfolio upload history."""
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT id, filename, rows_imported, rows_failed, status, error_message, uploaded_at
+            FROM portfolio_uploads
+            WHERE user_id = ?
+            ORDER BY uploaded_at DESC
+            LIMIT ?
+        """, (user_id, limit)).fetchall()
+
+    return {"uploads": [dict(row) for row in rows]}

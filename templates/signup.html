@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Up - wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        .auth-layout {
+            display: flex;
+            min-height: 100vh;
+            align-items: center;
+            justify-content: center;
+            padding: var(--space-4);
+        }
+
+        .auth-container {
+            width: 100%;
+            max-width: 400px;
+        }
+
+        .auth-logo {
+            text-align: center;
+            margin-bottom: var(--space-8);
+        }
+
+        .auth-logo h1 {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-semibold);
+            color: var(--text-primary);
+            letter-spacing: var(--tracking-tight);
+        }
+
+        .auth-logo span {
+            color: var(--accent-primary);
+        }
+
+        .auth-logo .brand-subtitle {
+            font-size: 11px;
+            color: var(--text-muted);
+            letter-spacing: var(--tracking-wide);
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+
+        .auth-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xl);
+            padding: var(--space-8);
+        }
+
+        .auth-title {
+            font-size: var(--text-xl);
+            font-weight: var(--font-semibold);
+            color: var(--text-primary);
+            text-align: center;
+            margin-bottom: var(--space-6);
+        }
+
+        .auth-form {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-4);
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-2);
+        }
+
+        .form-label {
+            font-size: var(--text-sm);
+            font-weight: var(--font-medium);
+            color: var(--text-secondary);
+        }
+
+        .form-input {
+            width: 100%;
+            padding: var(--space-3) var(--space-4);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-size: var(--text-base);
+            font-family: var(--font-sans);
+            transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px var(--accent-primary-subtle);
+        }
+
+        .form-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .form-hint {
+            font-size: var(--text-xs);
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .auth-btn {
+            width: 100%;
+            padding: var(--space-3) var(--space-4);
+            background: var(--accent-primary);
+            color: white;
+            font-size: var(--text-base);
+            font-weight: var(--font-medium);
+            font-family: var(--font-sans);
+            border: none;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            transition: background var(--transition-fast), transform var(--transition-fast);
+        }
+
+        .auth-btn:hover {
+            background: var(--accent-primary-hover);
+        }
+
+        .auth-btn:active {
+            transform: scale(0.98);
+        }
+
+        .divider {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+            margin: var(--space-4) 0;
+        }
+
+        .divider-line {
+            flex: 1;
+            height: 1px;
+            background: var(--border-subtle);
+        }
+
+        .divider-text {
+            font-size: var(--text-sm);
+            color: var(--text-muted);
+        }
+
+        .google-btn {
+            width: 100%;
+            padding: var(--space-3) var(--space-4);
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            font-size: var(--text-base);
+            font-weight: var(--font-medium);
+            font-family: var(--font-sans);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-2);
+            text-decoration: none;
+            transition: background var(--transition-fast), border-color var(--transition-fast);
+        }
+
+        .google-btn:hover {
+            background: var(--bg-hover);
+            border-color: var(--border-strong);
+        }
+
+        .google-icon {
+            width: 18px;
+            height: 18px;
+        }
+
+        .auth-footer {
+            text-align: center;
+            margin-top: var(--space-6);
+            font-size: var(--text-sm);
+            color: var(--text-tertiary);
+        }
+
+        .auth-footer a {
+            color: var(--accent-primary);
+            text-decoration: none;
+        }
+
+        .auth-footer a:hover {
+            text-decoration: underline;
+        }
+
+        .alert {
+            padding: var(--space-3) var(--space-4);
+            border-radius: var(--radius-md);
+            margin-bottom: var(--space-4);
+            font-size: var(--text-sm);
+        }
+
+        .alert-error {
+            background: var(--semantic-down-subtle);
+            border: 1px solid var(--semantic-down-border);
+            color: var(--semantic-down);
+        }
+
+        .terms {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-align: center;
+            margin-top: var(--space-4);
+        }
+
+        .terms a {
+            color: var(--text-secondary);
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-layout">
+        <div class="auth-container">
+            <div class="auth-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+
+            <div class="auth-card">
+                <h2 class="auth-title">Create your account</h2>
+
+                {% if error %}
+                <div class="alert alert-error">{{ error }}</div>
+                {% endif %}
+
+                <form class="auth-form" method="POST" action="/auth/register">
+                    <div class="form-group">
+                        <label class="form-label" for="display_name">Display Name</label>
+                        <input
+                            type="text"
+                            id="display_name"
+                            name="display_name"
+                            class="form-input"
+                            placeholder="John Doe"
+                            required
+                            autofocus
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="email">Email</label>
+                        <input
+                            type="email"
+                            id="email"
+                            name="email"
+                            class="form-input"
+                            placeholder="you@example.com"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="password">Password</label>
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            class="form-input"
+                            placeholder="Create a password"
+                            required
+                            minlength="8"
+                        >
+                        <span class="form-hint">Must be at least 8 characters</span>
+                    </div>
+
+                    <button type="submit" class="auth-btn">Create account</button>
+                </form>
+
+                {% if google_enabled %}
+                <div class="divider">
+                    <div class="divider-line"></div>
+                    <span class="divider-text">or</span>
+                    <div class="divider-line"></div>
+                </div>
+
+                <a href="/auth/google" class="google-btn">
+                    <svg class="google-icon" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                    </svg>
+                    Sign up with Google
+                </a>
+                {% endif %}
+
+                <p class="terms">
+                    By creating an account, you agree to our Terms of Service and Privacy Policy.
+                </p>
+            </div>
+
+            <div class="auth-footer">
+                Already have an account? <a href="/login">Sign in</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

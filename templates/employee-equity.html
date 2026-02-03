@@ -1,0 +1,1581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employee Equity - wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        /* Employee Equity specific styles */
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: var(--space-4);
+            margin-bottom: var(--space-6);
+        }
+        .summary-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+            text-align: center;
+        }
+        .summary-card .label {
+            color: var(--text-tertiary);
+            font-size: var(--text-xs);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            margin-bottom: var(--space-2);
+        }
+        .summary-card .value {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+        }
+        .summary-card .value.positive { color: var(--semantic-up); }
+        .summary-card .value.negative { color: var(--semantic-down); }
+
+        .panel {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-5);
+            margin-bottom: var(--space-5);
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-4);
+        }
+        .panel-header h2 {
+            color: var(--text-primary);
+            font-size: var(--text-lg);
+            margin: 0;
+        }
+
+        /* Grant Card */
+        .grant-card {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+            margin-bottom: var(--space-3);
+            transition: border-color var(--transition-fast);
+        }
+        .grant-card:hover {
+            border-color: var(--accent-primary);
+        }
+        .grant-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: var(--space-3);
+        }
+        .grant-company {
+            font-weight: var(--font-semibold);
+            color: var(--accent-primary);
+            font-size: var(--text-base);
+        }
+        .grant-date {
+            color: var(--text-tertiary);
+            font-size: var(--text-sm);
+        }
+        .grant-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: var(--space-3);
+        }
+        .grant-detail {
+            text-align: center;
+        }
+        .grant-detail .label {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            margin-bottom: var(--space-1);
+        }
+        .grant-detail .value {
+            font-weight: var(--font-medium);
+            color: var(--text-primary);
+        }
+        .grant-actions {
+            display: flex;
+            gap: var(--space-2);
+            margin-top: var(--space-3);
+            padding-top: var(--space-3);
+            border-top: 1px solid var(--border-subtle);
+        }
+
+        /* Tax Badge */
+        .tax-badge {
+            display: inline-block;
+            padding: var(--space-1) var(--space-2);
+            border-radius: var(--radius-sm);
+            font-size: var(--text-xs);
+            font-weight: var(--font-medium);
+        }
+        .tax-badge.capital { background: rgba(74, 222, 128, 0.2); color: var(--semantic-up); }
+        .tax-badge.regular { background: rgba(251, 113, 133, 0.2); color: var(--semantic-down); }
+
+        /* Vesting Progress */
+        .vesting-progress {
+            width: 100%;
+            height: 8px;
+            background: var(--bg-hover);
+            border-radius: var(--radius-full);
+            overflow: hidden;
+            margin: var(--space-2) 0;
+        }
+        .vesting-progress-bar {
+            height: 100%;
+            background: var(--accent-primary);
+            border-radius: var(--radius-full);
+            transition: width var(--transition-base);
+        }
+
+        /* Wizard Styles */
+        .wizard-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .wizard-overlay.active { display: flex; }
+        .wizard-container {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-xl);
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .wizard-header {
+            padding: var(--space-5) var(--space-6);
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .wizard-header h2 { margin: 0; color: var(--accent-primary); font-size: var(--text-lg); }
+        .wizard-close {
+            background: none;
+            border: none;
+            color: var(--text-tertiary);
+            font-size: var(--text-2xl);
+            cursor: pointer;
+            transition: color var(--transition-fast);
+        }
+        .wizard-close:hover { color: var(--text-primary); }
+        .wizard-body { padding: var(--space-6); }
+        .wizard-footer {
+            padding: var(--space-5) var(--space-6);
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* Progress Steps */
+        .wizard-steps {
+            display: flex;
+            justify-content: center;
+            margin-bottom: var(--space-6);
+        }
+        .wizard-step {
+            display: flex;
+            align-items: center;
+        }
+        .step-number {
+            width: 32px;
+            height: 32px;
+            border-radius: var(--radius-full);
+            background: var(--bg-hover);
+            color: var(--text-tertiary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: var(--font-semibold);
+            font-size: var(--text-sm);
+            transition: all var(--transition-fast);
+        }
+        .step-number.active {
+            background: var(--accent-primary);
+            color: white;
+        }
+        .step-number.completed {
+            background: var(--semantic-up);
+            color: white;
+        }
+        .step-line {
+            width: 60px;
+            height: 2px;
+            background: var(--border-default);
+            margin: 0 var(--space-2);
+            transition: background var(--transition-fast);
+        }
+        .step-line.completed { background: var(--semantic-up); }
+
+        /* Search wrapper */
+        .search-wrapper { position: relative; }
+        .search-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            max-height: 250px;
+            overflow-y: auto;
+            z-index: 100;
+            display: none;
+        }
+        .search-results.show { display: block; }
+        .search-item {
+            padding: var(--space-3);
+            cursor: pointer;
+            border-bottom: 1px solid var(--border-subtle);
+            transition: background var(--transition-fast);
+        }
+        .search-item:hover { background: var(--bg-hover); }
+        .search-item:last-child { border-bottom: none; }
+        .search-item .symbol { font-weight: var(--font-semibold); color: var(--accent-primary); }
+        .search-item .name { color: var(--text-tertiary); font-size: var(--text-sm); margin-left: var(--space-2); }
+
+        /* Selected stock display */
+        .selected-stock {
+            display: none;
+            padding: var(--space-3);
+            background: var(--bg-base);
+            border: 1px solid var(--accent-primary);
+            border-radius: var(--radius-md);
+            margin-top: var(--space-2);
+        }
+        .selected-stock.show { display: flex; align-items: center; justify-content: space-between; }
+        .selected-stock .stock-info { display: flex; align-items: center; gap: var(--space-2); }
+        .selected-stock .clear-btn {
+            background: none;
+            border: none;
+            color: var(--text-tertiary);
+            cursor: pointer;
+            font-size: var(--text-lg);
+        }
+        .selected-stock .clear-btn:hover { color: var(--semantic-down); }
+
+        /* Edit Modal */
+        .edit-modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .edit-modal-overlay.active { display: flex; }
+        .edit-modal {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-xl);
+            width: 90%;
+            max-width: 500px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .edit-modal-header {
+            padding: var(--space-4) var(--space-5);
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .edit-modal-header h3 { margin: 0; color: var(--text-primary); }
+        .edit-modal-body { padding: var(--space-5); }
+        .edit-modal-footer {
+            padding: var(--space-4) var(--space-5);
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: flex-end;
+            gap: var(--space-3);
+        }
+
+        /* Upload Zone */
+        .upload-zone {
+            border: 2px dashed var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-8);
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--accent-primary);
+            background: rgba(124, 92, 255, 0.05);
+        }
+        .upload-zone-icon {
+            font-size: 48px;
+            margin-bottom: var(--space-3);
+        }
+        .upload-zone-text {
+            color: var(--text-secondary);
+            margin-bottom: var(--space-2);
+        }
+        .upload-zone-hint {
+            color: var(--text-tertiary);
+            font-size: var(--text-sm);
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: var(--space-8);
+            color: var(--text-tertiary);
+        }
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: var(--space-3);
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="app-sidebar">
+            <div class="sidebar-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <a href="/" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        Home
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Wealth</div>
+                    <a href="/portfolio" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                                <polyline points="16 7 22 7 22 13"></polyline>
+                            </svg>
+                        </span>
+                        Portfolio
+                    </a>
+                    <a href="/employee-equity" class="nav-item active">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                            </svg>
+                        </span>
+                        Employee Equity
+                    </a>
+                    <a href="/real-estate" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </span>
+                        Real Estate
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Money Flow</div>
+                    <a href="/income" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                        </span>
+                        Income
+                    </a>
+                    <a href="/expenses" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="8" y1="12" x2="16" y2="12"></line>
+                            </svg>
+                        </span>
+                        Expenses
+                    </a>
+                    <a href="/liabilities" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                                <line x1="1" y1="10" x2="23" y2="10"></line>
+                            </svg>
+                        </span>
+                        Liabilities
+                    </a>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reflect</div>
+                    <a href="/journal" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </span>
+                        Journal
+                    </a>
+                </div>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-menu">
+                    <div class="user-profile">
+                        <div class="user-avatar">
+                            {% if user and user.avatar_url %}
+                            <img src="{{ user.avatar_url }}" alt="{{ user.display_name }}">
+                            {% else %}
+                            {{ (user.display_name or 'U')[0] | upper }}
+                            {% endif %}
+                        </div>
+                        <div class="user-info">
+                            <div class="user-name">{{ user.display_name or 'User' }}</div>
+                            <div class="user-email">{{ user.email or '' }}</div>
+                        </div>
+                    </div>
+                    {% if user and user.role == 'admin' %}
+                    <a href="/admin" class="nav-item">
+                        <span class="nav-item-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="3"></circle>
+                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                            </svg>
+                        </span>
+                        Settings
+                    </a>
+                    {% endif %}
+                    <form action="/auth/logout" method="POST" style="margin: 0;">
+                        <button type="submit" class="logout-btn">
+                            <span class="nav-item-icon">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                    <polyline points="16 17 21 12 16 7"></polyline>
+                                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                                </svg>
+                            </span>
+                            Sign out
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="app-main">
+            <header class="page-header">
+                <h1 class="page-greeting">Employee Equity</h1>
+                <p class="page-subtitle">Track your RSUs, stock options, and vesting schedules.</p>
+            </header>
+
+            <!-- Summary Cards -->
+            <div class="summary-cards">
+                <div class="summary-card">
+                    <div class="label">Total Value</div>
+                    <div class="value" id="totalValue">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Vested Value</div>
+                    <div class="value positive" id="vestedValue">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Unvested Value</div>
+                    <div class="value" id="unvestedValue">$0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Est. Tax Liability</div>
+                    <div class="value negative" id="taxLiability">$0</div>
+                </div>
+            </div>
+
+            <!-- RSU Grants Section -->
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>RSU Grants</h2>
+                    <button class="btn btn-primary" onclick="openRsuWizard()">+ Add RSU</button>
+                </div>
+                <div id="rsuList">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📊</div>
+                        <p>No RSU grants yet</p>
+                        <p style="font-size: var(--text-sm);">Click "Add RSU" to track your restricted stock units</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stock Options Section -->
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>Stock Options</h2>
+                    <button class="btn btn-primary" onclick="openOptionsWizard()">+ Add Option</button>
+                </div>
+                <div id="optionsList">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📈</div>
+                        <p>No stock options yet</p>
+                        <p style="font-size: var(--text-sm);">Click "Add Option" to track your stock options</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Excel Upload Section -->
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>Excel Portfolio Upload</h2>
+                </div>
+                <div class="upload-zone" id="uploadZone" onclick="document.getElementById('excelFile').click()">
+                    <div class="upload-zone-icon">📁</div>
+                    <div class="upload-zone-text">Drag & drop or click to upload your portfolio</div>
+                    <div class="upload-zone-hint">Supported: .xlsx, .xls with columns: Symbol, Shares, Cost Basis (optional)</div>
+                </div>
+                <input type="file" id="excelFile" accept=".xlsx,.xls" style="display: none;" onchange="handleFileUpload(event)">
+                <div id="uploadResult" style="margin-top: var(--space-4); display: none;"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- RSU Wizard Modal -->
+    <div class="wizard-overlay" id="rsuWizard">
+        <div class="wizard-container">
+            <div class="wizard-header">
+                <h2>Add RSU Grant</h2>
+                <button class="wizard-close" onclick="closeRsuWizard()">&times;</button>
+            </div>
+            <div class="wizard-body">
+                <div class="wizard-steps">
+                    <div class="wizard-step">
+                        <div class="step-number active" id="rsuStep1">1</div>
+                    </div>
+                    <div class="step-line" id="rsuLine1"></div>
+                    <div class="wizard-step">
+                        <div class="step-number" id="rsuStep2">2</div>
+                    </div>
+                    <div class="step-line" id="rsuLine2"></div>
+                    <div class="wizard-step">
+                        <div class="step-number" id="rsuStep3">3</div>
+                    </div>
+                </div>
+
+                <!-- Step 1: Company -->
+                <div class="wizard-step-content" id="rsuStepContent1">
+                    <h3 style="margin-bottom: var(--space-4); color: var(--text-primary);">Company Information</h3>
+                    <div class="form-group search-wrapper">
+                        <label class="form-label">Search Company *</label>
+                        <input type="text" class="form-input" id="rsuStockSearch" placeholder="Search by symbol or name..." autocomplete="off">
+                        <div class="search-results" id="rsuSearchResults"></div>
+                        <div class="selected-stock" id="rsuSelectedStock">
+                            <div class="stock-info">
+                                <span class="symbol" id="rsuSelectedSymbol"></span>
+                                <span class="name" id="rsuSelectedName"></span>
+                            </div>
+                            <button class="clear-btn" onclick="clearRsuSelection()">&times;</button>
+                        </div>
+                    </div>
+                    <input type="hidden" id="rsuSymbol">
+                    <input type="hidden" id="rsuCompanyName">
+                    <div class="form-group" style="margin-top: var(--space-3);">
+                        <label class="form-label">Current Stock Price</label>
+                        <input type="text" class="form-input" id="rsuCurrentPrice" readonly placeholder="Select a stock to see price" style="background: var(--bg-hover);">
+                    </div>
+                </div>
+
+                <!-- Step 2: Grant Details -->
+                <div class="wizard-step-content" id="rsuStepContent2" style="display: none;">
+                    <h3 style="margin-bottom: var(--space-4); color: var(--text-primary);">Grant Details</h3>
+                    <div class="form-group">
+                        <label class="form-label">Grant Date *</label>
+                        <input type="date" class="form-input" id="rsuGrantDate">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Total Shares *</label>
+                        <input type="number" class="form-input" id="rsuTotalShares" placeholder="e.g., 1000" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Grant Price (per share)</label>
+                        <input type="number" class="form-input" id="rsuGrantPrice" placeholder="e.g., 50.00" step="0.01" min="0">
+                    </div>
+                </div>
+
+                <!-- Step 3: Vesting & Tax -->
+                <div class="wizard-step-content" id="rsuStepContent3" style="display: none;">
+                    <h3 style="margin-bottom: var(--space-4); color: var(--text-primary);">Vesting & Tax Treatment</h3>
+                    <div class="form-group">
+                        <label class="form-label">Vesting Schedule</label>
+                        <select class="form-input" id="rsuVestingType" onchange="toggleCustomVesting('rsu')">
+                            <option value="standard">Standard 4-year (1-year cliff)</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+                    <div id="rsuCustomVesting" style="display: none;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+                            <div class="form-group">
+                                <label class="form-label">Cliff (months)</label>
+                                <input type="number" class="form-input" id="rsuCliffMonths" value="12" min="0">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Total Vesting (months)</label>
+                                <input type="number" class="form-input" id="rsuVestingMonths" value="48" min="1">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Vesting Frequency</label>
+                            <select class="form-input" id="rsuVestingFrequency">
+                                <option value="monthly">Monthly</option>
+                                <option value="quarterly">Quarterly</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Israel Tax Treatment</label>
+                        <select class="form-input" id="rsuTaxTreatment">
+                            <option value="102_capital">Section 102 (Capital Gains) - 25%</option>
+                            <option value="102_regular">Section 102 (Regular Income) - 25-50%</option>
+                            <option value="3i">Section 3(i) - 25-50%</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Notes</label>
+                        <textarea class="form-input" id="rsuNotes" rows="2" placeholder="Any additional notes..."></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="wizard-footer">
+                <button class="btn btn-secondary" id="rsuPrevBtn" onclick="prevRsuStep()" style="display: none;">Previous</button>
+                <div></div>
+                <button class="btn btn-primary" id="rsuNextBtn" onclick="nextRsuStep()">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stock Options Wizard Modal -->
+    <div class="wizard-overlay" id="optionsWizard">
+        <div class="wizard-container">
+            <div class="wizard-header">
+                <h2>Add Stock Option Grant</h2>
+                <button class="wizard-close" onclick="closeOptionsWizard()">&times;</button>
+            </div>
+            <div class="wizard-body">
+                <div class="wizard-steps">
+                    <div class="wizard-step">
+                        <div class="step-number active" id="optStep1">1</div>
+                    </div>
+                    <div class="step-line" id="optLine1"></div>
+                    <div class="wizard-step">
+                        <div class="step-number" id="optStep2">2</div>
+                    </div>
+                    <div class="step-line" id="optLine2"></div>
+                    <div class="wizard-step">
+                        <div class="step-number" id="optStep3">3</div>
+                    </div>
+                </div>
+
+                <!-- Step 1: Company -->
+                <div class="wizard-step-content" id="optStepContent1">
+                    <h3 style="margin-bottom: var(--space-4); color: var(--text-primary);">Company Information</h3>
+                    <div class="form-group">
+                        <label class="form-label">Company Symbol *</label>
+                        <input type="text" class="form-input" id="optSymbol" placeholder="e.g., AAPL, GOOGL" style="text-transform: uppercase;">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Company Name</label>
+                        <input type="text" class="form-input" id="optCompanyName" placeholder="e.g., Apple Inc.">
+                    </div>
+                </div>
+
+                <!-- Step 2: Grant Details -->
+                <div class="wizard-step-content" id="optStepContent2" style="display: none;">
+                    <h3 style="margin-bottom: var(--space-4); color: var(--text-primary);">Option Details</h3>
+                    <div class="form-group">
+                        <label class="form-label">Grant Date *</label>
+                        <input type="date" class="form-input" id="optGrantDate">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Total Options *</label>
+                        <input type="number" class="form-input" id="optTotalOptions" placeholder="e.g., 5000" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Strike Price *</label>
+                        <input type="number" class="form-input" id="optStrikePrice" placeholder="e.g., 25.00" step="0.01" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Expiration Date</label>
+                        <input type="date" class="form-input" id="optExpirationDate">
+                    </div>
+                </div>
+
+                <!-- Step 3: Vesting & Tax -->
+                <div class="wizard-step-content" id="optStepContent3" style="display: none;">
+                    <h3 style="margin-bottom: var(--space-4); color: var(--text-primary);">Vesting & Tax Treatment</h3>
+                    <div class="form-group">
+                        <label class="form-label">Vesting Schedule</label>
+                        <select class="form-input" id="optVestingType" onchange="toggleCustomVesting('opt')">
+                            <option value="standard">Standard 4-year (1-year cliff)</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+                    <div id="optCustomVesting" style="display: none;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+                            <div class="form-group">
+                                <label class="form-label">Cliff (months)</label>
+                                <input type="number" class="form-input" id="optCliffMonths" value="12" min="0">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Total Vesting (months)</label>
+                                <input type="number" class="form-input" id="optVestingMonths" value="48" min="1">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Vesting Frequency</label>
+                            <select class="form-input" id="optVestingFrequency">
+                                <option value="monthly">Monthly</option>
+                                <option value="quarterly">Quarterly</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Israel Tax Treatment</label>
+                        <select class="form-input" id="optTaxTreatment">
+                            <option value="102_capital">Section 102 (Capital Gains) - 25%</option>
+                            <option value="102_regular">Section 102 (Regular Income) - 25-50%</option>
+                            <option value="3i">Section 3(i) - 25-50%</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Notes</label>
+                        <textarea class="form-input" id="optNotes" rows="2" placeholder="Any additional notes..."></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="wizard-footer">
+                <button class="btn btn-secondary" id="optPrevBtn" onclick="prevOptionsStep()" style="display: none;">Previous</button>
+                <div></div>
+                <button class="btn btn-primary" id="optNextBtn" onclick="nextOptionsStep()">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- RSU Edit Modal -->
+    <div class="edit-modal-overlay" id="rsuEditModal">
+        <div class="edit-modal">
+            <div class="edit-modal-header">
+                <h3>Edit RSU Grant</h3>
+                <button class="wizard-close" onclick="closeRsuEditModal()">&times;</button>
+            </div>
+            <div class="edit-modal-body">
+                <input type="hidden" id="editRsuId">
+                <div class="form-group">
+                    <label class="form-label">Company Symbol</label>
+                    <input type="text" class="form-input" id="editRsuSymbol" style="text-transform: uppercase;">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Company Name</label>
+                    <input type="text" class="form-input" id="editRsuCompanyName">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Grant Date</label>
+                    <input type="date" class="form-input" id="editRsuGrantDate">
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+                    <div class="form-group">
+                        <label class="form-label">Total Shares</label>
+                        <input type="number" class="form-input" id="editRsuTotalShares" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Grant Price ($)</label>
+                        <input type="number" class="form-input" id="editRsuGrantPrice" step="0.01" min="0">
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+                    <div class="form-group">
+                        <label class="form-label">Cliff (months)</label>
+                        <input type="number" class="form-input" id="editRsuCliffMonths" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Vesting (months)</label>
+                        <input type="number" class="form-input" id="editRsuVestingMonths" min="1">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Vesting Frequency</label>
+                    <select class="form-input" id="editRsuVestingFrequency">
+                        <option value="monthly">Monthly</option>
+                        <option value="quarterly">Quarterly</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tax Treatment</label>
+                    <select class="form-input" id="editRsuTaxTreatment">
+                        <option value="102_capital">Section 102 (Capital Gains) - 25%</option>
+                        <option value="102_regular">Section 102 (Regular Income) - 25-50%</option>
+                        <option value="3i">Section 3(i) - 25-50%</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Notes</label>
+                    <textarea class="form-input" id="editRsuNotes" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="edit-modal-footer">
+                <button class="btn btn-secondary" onclick="closeRsuEditModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveRsuEdit()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Format currency
+        function formatCurrency(value) {
+            return '$' + (value || 0).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+        }
+
+        // Format date
+        function formatDate(dateStr) {
+            if (!dateStr) return '-';
+            try {
+                return new Date(dateStr).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+            } catch {
+                return dateStr;
+            }
+        }
+
+        // Get tax treatment display name
+        function getTaxTreatmentName(treatment) {
+            const names = {
+                '102_capital': 'Section 102 (Capital)',
+                '102_regular': 'Section 102 (Regular)',
+                '3i': 'Section 3(i)'
+            };
+            return names[treatment] || treatment;
+        }
+
+        // ========== DATA LOADING ==========
+
+        async function loadRsuGrants() {
+            try {
+                const response = await fetch('/api/rsu');
+                const data = await response.json();
+
+                // Update summary cards
+                const rsuValue = data.summary.total_value || 0;
+                const rsuVested = data.summary.vested_value || 0;
+                const rsuUnvested = data.summary.unvested_value || 0;
+                const rsuTax = data.summary.estimated_tax || 0;
+
+                // Render RSU list
+                renderRsuList(data.grants);
+
+                return data;
+            } catch (error) {
+                console.error('Failed to load RSU grants:', error);
+                return null;
+            }
+        }
+
+        async function loadStockOptions() {
+            try {
+                const response = await fetch('/api/options');
+                const data = await response.json();
+
+                // Render options list
+                renderOptionsList(data.options);
+
+                return data;
+            } catch (error) {
+                console.error('Failed to load stock options:', error);
+                return null;
+            }
+        }
+
+        async function loadAllData() {
+            const [rsuData, optionsData] = await Promise.all([loadRsuGrants(), loadStockOptions()]);
+
+            // Calculate totals
+            const rsuValue = rsuData?.summary?.total_value || 0;
+            const rsuVested = rsuData?.summary?.vested_value || 0;
+            const rsuUnvested = rsuData?.summary?.unvested_value || 0;
+            const rsuTax = rsuData?.summary?.estimated_tax || 0;
+
+            const optValue = optionsData?.summary?.total_intrinsic_value || 0;
+            const optExercisable = optionsData?.summary?.exercisable_value || 0;
+            const optTax = optionsData?.summary?.estimated_tax || 0;
+
+            // Update summary cards
+            document.getElementById('totalValue').textContent = formatCurrency(rsuValue + optValue);
+            document.getElementById('vestedValue').textContent = formatCurrency(rsuVested + optExercisable);
+            document.getElementById('unvestedValue').textContent = formatCurrency(rsuUnvested + (optValue - optExercisable));
+            document.getElementById('taxLiability').textContent = formatCurrency(rsuTax + optTax);
+        }
+
+        function renderRsuList(grants) {
+            const container = document.getElementById('rsuList');
+
+            // Cache RSU data for editing
+            rsuDataCache = grants || [];
+
+            if (!grants || grants.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📊</div>
+                        <p>No RSU grants yet</p>
+                        <p style="font-size: var(--text-sm);">Click "Add RSU" to track your restricted stock units</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = grants.map(grant => `
+                <div class="grant-card">
+                    <div class="grant-header">
+                        <div>
+                            <div class="grant-company">${grant.company_name || grant.company_symbol} (${grant.company_symbol})</div>
+                            <div class="grant-date">Grant Date: ${formatDate(grant.grant_date)}</div>
+                        </div>
+                        <span class="tax-badge ${grant.tax_treatment === '102_capital' ? 'capital' : 'regular'}">
+                            ${getTaxTreatmentName(grant.tax_treatment)}
+                        </span>
+                    </div>
+
+                    <div style="margin-bottom: var(--space-3);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-1);">
+                            <span style="font-size: var(--text-sm); color: var(--text-tertiary);">Vesting Progress</span>
+                            <span style="font-size: var(--text-sm); color: var(--text-secondary);">${grant.vesting_percent || 0}%</span>
+                        </div>
+                        <div class="vesting-progress">
+                            <div class="vesting-progress-bar" style="width: ${grant.vesting_percent || 0}%"></div>
+                        </div>
+                    </div>
+
+                    <div class="grant-details">
+                        <div class="grant-detail">
+                            <div class="label">Total Shares</div>
+                            <div class="value">${(grant.total_shares || 0).toLocaleString()}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Vested</div>
+                            <div class="value" style="color: var(--semantic-up);">${(grant.vested_shares || 0).toLocaleString()}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Current Price</div>
+                            <div class="value">${grant.current_price ? '$' + grant.current_price.toFixed(2) : '-'}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Vested Value</div>
+                            <div class="value" style="color: var(--semantic-up);">${formatCurrency(grant.vested_value)}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Est. Tax</div>
+                            <div class="value" style="color: var(--semantic-down);">${formatCurrency(grant.estimated_tax)}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Next Vest</div>
+                            <div class="value">${grant.next_vest_date ? formatDate(grant.next_vest_date) : 'Fully Vested'}</div>
+                        </div>
+                    </div>
+
+                    <div class="grant-actions">
+                        <button class="btn btn-ghost btn-sm" onclick="editRsu(${grant.id})">Edit</button>
+                        <button class="btn btn-ghost btn-sm" style="color: var(--semantic-down);" onclick="deleteRsu(${grant.id})">Delete</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderOptionsList(options) {
+            const container = document.getElementById('optionsList');
+
+            if (!options || options.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📈</div>
+                        <p>No stock options yet</p>
+                        <p style="font-size: var(--text-sm);">Click "Add Option" to track your stock options</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = options.map(option => `
+                <div class="grant-card">
+                    <div class="grant-header">
+                        <div>
+                            <div class="grant-company">${option.company_name || option.company_symbol} (${option.company_symbol})</div>
+                            <div class="grant-date">Grant Date: ${formatDate(option.grant_date)}</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <span class="tax-badge ${option.tax_treatment === '102_capital' ? 'capital' : 'regular'}">
+                                ${getTaxTreatmentName(option.tax_treatment)}
+                            </span>
+                            ${option.in_the_money ? '<span class="tax-badge capital" style="margin-left: 4px;">ITM</span>' : option.in_the_money === false ? '<span class="tax-badge regular" style="margin-left: 4px;">OTM</span>' : ''}
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: var(--space-3);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-1);">
+                            <span style="font-size: var(--text-sm); color: var(--text-tertiary);">Vesting Progress</span>
+                            <span style="font-size: var(--text-sm); color: var(--text-secondary);">${option.vesting_percent || 0}%</span>
+                        </div>
+                        <div class="vesting-progress">
+                            <div class="vesting-progress-bar" style="width: ${option.vesting_percent || 0}%"></div>
+                        </div>
+                    </div>
+
+                    <div class="grant-details">
+                        <div class="grant-detail">
+                            <div class="label">Total Options</div>
+                            <div class="value">${(option.total_options || 0).toLocaleString()}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Strike Price</div>
+                            <div class="value">$${(option.strike_price || 0).toFixed(2)}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Current Price</div>
+                            <div class="value">${option.current_price ? '$' + option.current_price.toFixed(2) : '-'}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Exercisable</div>
+                            <div class="value" style="color: var(--semantic-up);">${(option.exercisable_options || 0).toLocaleString()}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">Gain (if ITM)</div>
+                            <div class="value" style="color: ${option.intrinsic_value > 0 ? 'var(--semantic-up)' : 'var(--text-tertiary)'};">${formatCurrency(option.exercisable_value)}</div>
+                        </div>
+                        <div class="grant-detail">
+                            <div class="label">${option.expiration_date ? 'Expires' : 'Next Vest'}</div>
+                            <div class="value">${option.expiration_date ? formatDate(option.expiration_date) : (option.next_vest_date ? formatDate(option.next_vest_date) : '-')}</div>
+                        </div>
+                    </div>
+
+                    <div class="grant-actions">
+                        <button class="btn btn-ghost btn-sm" onclick="editOption(${option.id})">Edit</button>
+                        <button class="btn btn-ghost btn-sm" style="color: var(--semantic-down);" onclick="deleteOption(${option.id})">Delete</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ========== RSU WIZARD ==========
+
+        let rsuCurrentStep = 1;
+
+        function openRsuWizard() {
+            document.getElementById('rsuWizard').classList.add('active');
+            rsuCurrentStep = 1;
+            updateRsuWizardUI();
+        }
+
+        function closeRsuWizard() {
+            document.getElementById('rsuWizard').classList.remove('active');
+            // Reset form
+            document.getElementById('rsuSymbol').value = '';
+            document.getElementById('rsuCompanyName').value = '';
+            document.getElementById('rsuGrantDate').value = '';
+            document.getElementById('rsuTotalShares').value = '';
+            document.getElementById('rsuGrantPrice').value = '';
+            document.getElementById('rsuVestingType').value = 'standard';
+            document.getElementById('rsuCustomVesting').style.display = 'none';
+            document.getElementById('rsuCliffMonths').value = '12';
+            document.getElementById('rsuVestingMonths').value = '48';
+            document.getElementById('rsuVestingFrequency').value = 'monthly';
+            document.getElementById('rsuTaxTreatment').value = '102_capital';
+            document.getElementById('rsuNotes').value = '';
+            // Reset stock search fields
+            document.getElementById('rsuStockSearch').value = '';
+            document.getElementById('rsuStockSearch').style.display = 'block';
+            document.getElementById('rsuSelectedStock').classList.remove('show');
+            document.getElementById('rsuSearchResults').classList.remove('show');
+            document.getElementById('rsuCurrentPrice').value = '';
+            rsuCurrentStep = 1;
+            updateRsuWizardUI();
+        }
+
+        function updateRsuWizardUI() {
+            // Update step indicators
+            for (let i = 1; i <= 3; i++) {
+                const stepEl = document.getElementById(`rsuStep${i}`);
+                const lineEl = document.getElementById(`rsuLine${i-1}`);
+                const contentEl = document.getElementById(`rsuStepContent${i}`);
+
+                stepEl.className = 'step-number';
+                if (i < rsuCurrentStep) stepEl.classList.add('completed');
+                else if (i === rsuCurrentStep) stepEl.classList.add('active');
+
+                if (lineEl) {
+                    lineEl.className = 'step-line';
+                    if (i <= rsuCurrentStep) lineEl.classList.add('completed');
+                }
+
+                contentEl.style.display = i === rsuCurrentStep ? 'block' : 'none';
+            }
+
+            // Update buttons
+            document.getElementById('rsuPrevBtn').style.display = rsuCurrentStep > 1 ? 'block' : 'none';
+            document.getElementById('rsuNextBtn').textContent = rsuCurrentStep === 3 ? 'Create RSU' : 'Next';
+        }
+
+        function nextRsuStep() {
+            if (rsuCurrentStep === 3) {
+                submitRsu();
+                return;
+            }
+
+            // Validate current step
+            if (rsuCurrentStep === 1) {
+                if (!document.getElementById('rsuSymbol').value.trim()) {
+                    alert('Please enter a company symbol');
+                    return;
+                }
+            } else if (rsuCurrentStep === 2) {
+                if (!document.getElementById('rsuGrantDate').value || !document.getElementById('rsuTotalShares').value) {
+                    alert('Please enter grant date and total shares');
+                    return;
+                }
+            }
+
+            rsuCurrentStep++;
+            updateRsuWizardUI();
+        }
+
+        function prevRsuStep() {
+            if (rsuCurrentStep > 1) {
+                rsuCurrentStep--;
+                updateRsuWizardUI();
+            }
+        }
+
+        async function submitRsu() {
+            const isCustom = document.getElementById('rsuVestingType').value === 'custom';
+
+            const data = {
+                company_symbol: document.getElementById('rsuSymbol').value.trim().toUpperCase(),
+                company_name: document.getElementById('rsuCompanyName').value.trim(),
+                grant_date: document.getElementById('rsuGrantDate').value,
+                total_shares: parseInt(document.getElementById('rsuTotalShares').value),
+                grant_price: parseFloat(document.getElementById('rsuGrantPrice').value) || null,
+                cliff_months: isCustom ? parseInt(document.getElementById('rsuCliffMonths').value) : 12,
+                vesting_months: isCustom ? parseInt(document.getElementById('rsuVestingMonths').value) : 48,
+                vesting_frequency: isCustom ? document.getElementById('rsuVestingFrequency').value : 'monthly',
+                tax_treatment: document.getElementById('rsuTaxTreatment').value,
+                notes: document.getElementById('rsuNotes').value.trim()
+            };
+
+            try {
+                const response = await fetch('/api/rsu', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    closeRsuWizard();
+                    loadAllData();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to create RSU grant: ' + error.message);
+            }
+        }
+
+        async function deleteRsu(id) {
+            if (!confirm('Are you sure you want to delete this RSU grant?')) return;
+
+            try {
+                const response = await fetch(`/api/rsu/${id}`, {method: 'DELETE'});
+                const result = await response.json();
+                if (result.success) {
+                    loadAllData();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to delete: ' + error.message);
+            }
+        }
+
+        // Store RSU data for editing
+        let rsuDataCache = [];
+
+        async function editRsu(id) {
+            // Find the RSU grant in cache
+            const rsu = rsuDataCache.find(r => r.id === id);
+            if (!rsu) {
+                alert('RSU grant not found');
+                return;
+            }
+
+            // Populate edit form
+            document.getElementById('editRsuId').value = rsu.id;
+            document.getElementById('editRsuSymbol').value = rsu.company_symbol || '';
+            document.getElementById('editRsuCompanyName').value = rsu.company_name || '';
+            document.getElementById('editRsuGrantDate').value = rsu.grant_date || '';
+            document.getElementById('editRsuTotalShares').value = rsu.total_shares || '';
+            document.getElementById('editRsuGrantPrice').value = rsu.grant_price || '';
+            document.getElementById('editRsuCliffMonths').value = rsu.cliff_months || 12;
+            document.getElementById('editRsuVestingMonths').value = rsu.vesting_months || 48;
+            document.getElementById('editRsuVestingFrequency').value = rsu.vesting_frequency || 'monthly';
+            document.getElementById('editRsuTaxTreatment').value = rsu.tax_treatment || '102_capital';
+            document.getElementById('editRsuNotes').value = rsu.notes || '';
+
+            // Show modal
+            document.getElementById('rsuEditModal').classList.add('active');
+        }
+
+        function closeRsuEditModal() {
+            document.getElementById('rsuEditModal').classList.remove('active');
+        }
+
+        async function saveRsuEdit() {
+            const id = document.getElementById('editRsuId').value;
+            const data = {
+                company_symbol: document.getElementById('editRsuSymbol').value.trim().toUpperCase(),
+                company_name: document.getElementById('editRsuCompanyName').value.trim(),
+                grant_date: document.getElementById('editRsuGrantDate').value,
+                total_shares: parseInt(document.getElementById('editRsuTotalShares').value) || 0,
+                grant_price: parseFloat(document.getElementById('editRsuGrantPrice').value) || null,
+                cliff_months: parseInt(document.getElementById('editRsuCliffMonths').value) || 12,
+                vesting_months: parseInt(document.getElementById('editRsuVestingMonths').value) || 48,
+                vesting_frequency: document.getElementById('editRsuVestingFrequency').value,
+                tax_treatment: document.getElementById('editRsuTaxTreatment').value,
+                notes: document.getElementById('editRsuNotes').value.trim()
+            };
+
+            try {
+                const response = await fetch(`/api/rsu/${id}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    closeRsuEditModal();
+                    loadAllData();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to update RSU grant: ' + error.message);
+            }
+        }
+
+        // ========== RSU STOCK SEARCH ==========
+
+        let rsuSearchTimeout = null;
+
+        document.getElementById('rsuStockSearch').addEventListener('input', function(e) {
+            clearTimeout(rsuSearchTimeout);
+            const query = e.target.value.trim();
+
+            if (query.length < 2) {
+                document.getElementById('rsuSearchResults').classList.remove('show');
+                return;
+            }
+
+            rsuSearchTimeout = setTimeout(() => searchRsuStocks(query), 300);
+        });
+
+        // Hide search results when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.search-wrapper')) {
+                document.getElementById('rsuSearchResults').classList.remove('show');
+            }
+        });
+
+        async function searchRsuStocks(query) {
+            try {
+                const response = await fetch(`/api/symbols/search?q=${encodeURIComponent(query)}`);
+                const data = await response.json();
+
+                const resultsDiv = document.getElementById('rsuSearchResults');
+
+                if (data.length === 0) {
+                    resultsDiv.innerHTML = '<div class="search-item"><span class="name">No results found</span></div>';
+                } else {
+                    resultsDiv.innerHTML = data.slice(0, 10).map(stock => `
+                        <div class="search-item" onclick="selectRsuStock('${stock.symbol}', '${(stock.name || '').replace(/'/g, "\\'")}')">
+                            <span class="symbol">${stock.symbol}</span>
+                            <span class="name">${stock.name || ''}</span>
+                        </div>
+                    `).join('');
+                }
+
+                resultsDiv.classList.add('show');
+            } catch (error) {
+                console.error('Stock search failed:', error);
+            }
+        }
+
+        async function selectRsuStock(symbol, name) {
+            // Set hidden form values
+            document.getElementById('rsuSymbol').value = symbol;
+            document.getElementById('rsuCompanyName').value = name;
+
+            // Show selected stock display
+            document.getElementById('rsuSelectedSymbol').textContent = symbol;
+            document.getElementById('rsuSelectedName').textContent = name;
+            document.getElementById('rsuSelectedStock').classList.add('show');
+
+            // Hide search input and results
+            document.getElementById('rsuStockSearch').style.display = 'none';
+            document.getElementById('rsuSearchResults').classList.remove('show');
+
+            // Fetch current stock price
+            document.getElementById('rsuCurrentPrice').value = 'Loading...';
+            try {
+                const response = await fetch(`/api/portfolio`);
+                const portfolio = await response.json();
+
+                // Try to get price from portfolio or fetch it fresh
+                const holding = portfolio.holdings?.find(h => h.symbol === symbol);
+                if (holding && holding.current_price) {
+                    document.getElementById('rsuCurrentPrice').value = '$' + holding.current_price.toFixed(2);
+                } else {
+                    // Use a simple price fetch if not in portfolio
+                    // For now, show placeholder
+                    document.getElementById('rsuCurrentPrice').value = 'Price not available';
+                }
+            } catch (error) {
+                document.getElementById('rsuCurrentPrice').value = 'Price not available';
+            }
+        }
+
+        function clearRsuSelection() {
+            document.getElementById('rsuSymbol').value = '';
+            document.getElementById('rsuCompanyName').value = '';
+            document.getElementById('rsuSelectedStock').classList.remove('show');
+            document.getElementById('rsuStockSearch').style.display = 'block';
+            document.getElementById('rsuStockSearch').value = '';
+            document.getElementById('rsuCurrentPrice').value = '';
+        }
+
+        // ========== OPTIONS WIZARD ==========
+
+        let optCurrentStep = 1;
+
+        function openOptionsWizard() {
+            document.getElementById('optionsWizard').classList.add('active');
+            optCurrentStep = 1;
+            updateOptionsWizardUI();
+        }
+
+        function closeOptionsWizard() {
+            document.getElementById('optionsWizard').classList.remove('active');
+            // Reset form
+            document.getElementById('optSymbol').value = '';
+            document.getElementById('optCompanyName').value = '';
+            document.getElementById('optGrantDate').value = '';
+            document.getElementById('optTotalOptions').value = '';
+            document.getElementById('optStrikePrice').value = '';
+            document.getElementById('optExpirationDate').value = '';
+            document.getElementById('optVestingType').value = 'standard';
+            document.getElementById('optCustomVesting').style.display = 'none';
+            document.getElementById('optCliffMonths').value = '12';
+            document.getElementById('optVestingMonths').value = '48';
+            document.getElementById('optVestingFrequency').value = 'monthly';
+            document.getElementById('optTaxTreatment').value = '102_capital';
+            document.getElementById('optNotes').value = '';
+            optCurrentStep = 1;
+            updateOptionsWizardUI();
+        }
+
+        function updateOptionsWizardUI() {
+            for (let i = 1; i <= 3; i++) {
+                const stepEl = document.getElementById(`optStep${i}`);
+                const lineEl = document.getElementById(`optLine${i-1}`);
+                const contentEl = document.getElementById(`optStepContent${i}`);
+
+                stepEl.className = 'step-number';
+                if (i < optCurrentStep) stepEl.classList.add('completed');
+                else if (i === optCurrentStep) stepEl.classList.add('active');
+
+                if (lineEl) {
+                    lineEl.className = 'step-line';
+                    if (i <= optCurrentStep) lineEl.classList.add('completed');
+                }
+
+                contentEl.style.display = i === optCurrentStep ? 'block' : 'none';
+            }
+
+            document.getElementById('optPrevBtn').style.display = optCurrentStep > 1 ? 'block' : 'none';
+            document.getElementById('optNextBtn').textContent = optCurrentStep === 3 ? 'Create Option' : 'Next';
+        }
+
+        function nextOptionsStep() {
+            if (optCurrentStep === 3) {
+                submitOption();
+                return;
+            }
+
+            if (optCurrentStep === 1) {
+                if (!document.getElementById('optSymbol').value.trim()) {
+                    alert('Please enter a company symbol');
+                    return;
+                }
+            } else if (optCurrentStep === 2) {
+                if (!document.getElementById('optGrantDate').value ||
+                    !document.getElementById('optTotalOptions').value ||
+                    !document.getElementById('optStrikePrice').value) {
+                    alert('Please enter grant date, total options, and strike price');
+                    return;
+                }
+            }
+
+            optCurrentStep++;
+            updateOptionsWizardUI();
+        }
+
+        function prevOptionsStep() {
+            if (optCurrentStep > 1) {
+                optCurrentStep--;
+                updateOptionsWizardUI();
+            }
+        }
+
+        async function submitOption() {
+            const isCustom = document.getElementById('optVestingType').value === 'custom';
+
+            const data = {
+                company_symbol: document.getElementById('optSymbol').value.trim().toUpperCase(),
+                company_name: document.getElementById('optCompanyName').value.trim(),
+                grant_date: document.getElementById('optGrantDate').value,
+                total_options: parseInt(document.getElementById('optTotalOptions').value),
+                strike_price: parseFloat(document.getElementById('optStrikePrice').value),
+                expiration_date: document.getElementById('optExpirationDate').value || null,
+                cliff_months: isCustom ? parseInt(document.getElementById('optCliffMonths').value) : 12,
+                vesting_months: isCustom ? parseInt(document.getElementById('optVestingMonths').value) : 48,
+                vesting_frequency: isCustom ? document.getElementById('optVestingFrequency').value : 'monthly',
+                tax_treatment: document.getElementById('optTaxTreatment').value,
+                notes: document.getElementById('optNotes').value.trim()
+            };
+
+            try {
+                const response = await fetch('/api/options', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    closeOptionsWizard();
+                    loadAllData();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to create stock option: ' + error.message);
+            }
+        }
+
+        async function deleteOption(id) {
+            if (!confirm('Are you sure you want to delete this stock option grant?')) return;
+
+            try {
+                const response = await fetch(`/api/options/${id}`, {method: 'DELETE'});
+                const result = await response.json();
+                if (result.success) {
+                    loadAllData();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Failed to delete: ' + error.message);
+            }
+        }
+
+        function editOption(id) {
+            alert('Edit functionality coming soon');
+        }
+
+        // ========== COMMON WIZARD FUNCTIONS ==========
+
+        function toggleCustomVesting(prefix) {
+            const type = document.getElementById(`${prefix}VestingType`).value;
+            document.getElementById(`${prefix}CustomVesting`).style.display = type === 'custom' ? 'block' : 'none';
+        }
+
+        // ========== EXCEL UPLOAD ==========
+
+        const uploadZone = document.getElementById('uploadZone');
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFileUpload({target: {files: files}});
+            }
+        });
+
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const resultDiv = document.getElementById('uploadResult');
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = '<div style="color: var(--text-tertiary);">Uploading and processing...</div>';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/api/portfolio/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    resultDiv.innerHTML = `
+                        <div style="color: var(--semantic-up); font-weight: var(--font-semibold);">
+                            Successfully imported ${result.rows_imported} holdings
+                        </div>
+                        ${result.rows_failed > 0 ? `<div style="color: var(--semantic-down); font-size: var(--text-sm); margin-top: var(--space-1);">${result.rows_failed} rows failed</div>` : ''}
+                        <div style="font-size: var(--text-sm); color: var(--text-tertiary); margin-top: var(--space-2);">
+                            <a href="/portfolio" style="color: var(--accent-primary);">View Portfolio</a>
+                        </div>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `<div style="color: var(--semantic-down);">Error: ${result.error}</div>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div style="color: var(--semantic-down);">Upload failed: ${error.message}</div>`;
+            }
+
+            // Reset file input
+            document.getElementById('excelFile').value = '';
+        }
+
+        // Initialize
+        loadAllData();
+    </script>
+</body>
+</html>

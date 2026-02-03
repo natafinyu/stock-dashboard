@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        .auth-layout {
+            display: flex;
+            min-height: 100vh;
+            align-items: center;
+            justify-content: center;
+            padding: var(--space-4);
+        }
+
+        .auth-container {
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .auth-logo {
+            text-align: center;
+            margin-bottom: var(--space-8);
+        }
+
+        .auth-logo h1 {
+            font-size: var(--text-3xl);
+            font-weight: var(--font-semibold);
+            color: var(--text-primary);
+            letter-spacing: var(--tracking-tight);
+        }
+
+        .auth-logo span {
+            color: var(--accent-primary);
+        }
+
+        .auth-logo .brand-subtitle {
+            font-size: 11px;
+            color: var(--text-muted);
+            letter-spacing: var(--tracking-wide);
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+
+        .auth-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xl);
+            padding: var(--space-8);
+        }
+
+        .auth-tabs {
+            display: flex;
+            margin-bottom: var(--space-6);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .auth-tab {
+            flex: 1;
+            padding: var(--space-3) var(--space-4);
+            background: none;
+            border: none;
+            color: var(--text-tertiary);
+            font-size: var(--text-base);
+            font-weight: var(--font-medium);
+            font-family: var(--font-sans);
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            position: relative;
+        }
+
+        .auth-tab:hover {
+            color: var(--text-secondary);
+        }
+
+        .auth-tab.active {
+            color: var(--accent-primary);
+        }
+
+        .auth-tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: var(--accent-primary);
+            border-radius: 2px 2px 0 0;
+        }
+
+        .auth-form {
+            display: none;
+            flex-direction: column;
+            gap: var(--space-4);
+        }
+
+        .auth-form.active {
+            display: flex;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-2);
+        }
+
+        .form-label {
+            font-size: var(--text-sm);
+            font-weight: var(--font-medium);
+            color: var(--text-secondary);
+        }
+
+        .form-input {
+            width: 100%;
+            padding: var(--space-3) var(--space-4);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-size: var(--text-base);
+            font-family: var(--font-sans);
+            transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px var(--accent-primary-subtle);
+        }
+
+        .form-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .form-hint {
+            font-size: var(--text-xs);
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .auth-btn {
+            width: 100%;
+            padding: var(--space-3) var(--space-4);
+            background: var(--accent-primary);
+            color: white;
+            font-size: var(--text-base);
+            font-weight: var(--font-medium);
+            font-family: var(--font-sans);
+            border: none;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            transition: background var(--transition-fast), transform var(--transition-fast);
+            margin-top: var(--space-2);
+        }
+
+        .auth-btn:hover {
+            background: var(--accent-primary-hover);
+        }
+
+        .auth-btn:active {
+            transform: scale(0.98);
+        }
+
+        .auth-link {
+            text-align: center;
+            margin-top: var(--space-4);
+        }
+
+        .auth-link a {
+            font-size: var(--text-sm);
+            color: var(--accent-primary);
+            text-decoration: none;
+            transition: color var(--transition-fast);
+        }
+
+        .auth-link a:hover {
+            color: var(--accent-primary-hover);
+            text-decoration: underline;
+        }
+
+        .alert {
+            padding: var(--space-3) var(--space-4);
+            border-radius: var(--radius-md);
+            margin-bottom: var(--space-4);
+            font-size: var(--text-sm);
+        }
+
+        .alert-error {
+            background: var(--semantic-down-subtle);
+            border: 1px solid var(--semantic-down-border);
+            color: var(--semantic-down);
+        }
+
+        .alert-success {
+            background: var(--semantic-up-subtle);
+            border: 1px solid var(--semantic-up-border);
+            color: var(--semantic-up);
+        }
+
+        .terms {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-align: center;
+            margin-top: var(--space-4);
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-layout">
+        <div class="auth-container">
+            <div class="auth-logo">
+                <h1>wealth<span>OS</span></h1>
+                <div class="brand-subtitle">by IDK Corp</div>
+            </div>
+
+            <div class="auth-card">
+                {% if error %}
+                <div class="alert alert-error">{{ error }}</div>
+                {% endif %}
+
+                {% if message %}
+                <div class="alert alert-success">{{ message }}</div>
+                {% endif %}
+
+                <div class="auth-tabs">
+                    <button class="auth-tab active" onclick="showTab('signin')" id="signin-tab">Sign In</button>
+                    <button class="auth-tab" onclick="showTab('signup')" id="signup-tab">Sign Up</button>
+                </div>
+
+                <!-- Sign In Form -->
+                <form class="auth-form active" id="signin-form" method="POST" action="/auth/login">
+                    <input type="hidden" name="next" value="{{ next or '/' }}">
+
+                    <div class="form-group">
+                        <label class="form-label" for="signin-email">Email</label>
+                        <input
+                            type="email"
+                            id="signin-email"
+                            name="email"
+                            class="form-input"
+                            placeholder="you@example.com"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="signin-password">Password</label>
+                        <input
+                            type="password"
+                            id="signin-password"
+                            name="password"
+                            class="form-input"
+                            placeholder="Enter your password"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="auth-btn">Sign In</button>
+
+                    <div class="auth-link">
+                        <a href="/auth/forgot-password">Forgot your password?</a>
+                    </div>
+                </form>
+
+                <!-- Sign Up Form -->
+                <form class="auth-form" id="signup-form" method="POST" action="/auth/register">
+                    <div class="form-group">
+                        <label class="form-label" for="signup-name">Display Name</label>
+                        <input
+                            type="text"
+                            id="signup-name"
+                            name="display_name"
+                            class="form-input"
+                            placeholder="John Doe"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="signup-email">Email</label>
+                        <input
+                            type="email"
+                            id="signup-email"
+                            name="email"
+                            class="form-input"
+                            placeholder="you@example.com"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="signup-password">Password</label>
+                        <input
+                            type="password"
+                            id="signup-password"
+                            name="password"
+                            class="form-input"
+                            placeholder="Create a password"
+                            required
+                            minlength="8"
+                        >
+                        <span class="form-hint">Must be at least 8 characters</span>
+                    </div>
+
+                    <button type="submit" class="auth-btn">Create Account</button>
+
+                    <p class="terms">
+                        By creating an account, you agree to our Terms of Service and Privacy Policy.
+                    </p>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showTab(tab) {
+            // Update tabs
+            document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(tab + '-tab').classList.add('active');
+
+            // Update forms
+            document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
+            document.getElementById(tab + '-form').classList.add('active');
+
+            // Focus first input
+            const firstInput = document.querySelector('#' + tab + '-form input:not([type="hidden"])');
+            if (firstInput) firstInput.focus();
+        }
+
+        // Check URL hash or show signup if redirected from register error
+        document.addEventListener('DOMContentLoaded', function() {
+            if (window.location.hash === '#signup' {% if show_signup %} || true {% endif %}) {
+                showTab('signup');
+            }
+        });
+    </script>
+</body>
+</html>

@@ -6,9 +6,11 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql://wealthos:wealthos_password@db:5432/wealthos
+      - DATABASE_URL=postgresql://wealthos:wealthos_password@db:5432/wealthos?sslmode=disable
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - FINNHUB_API_KEY=${FINNHUB_API_KEY}
+      - SECRET_KEY=${SECRET_KEY:-change-this-in-production}
+      - BASE_URL=${BASE_URL:-http://44.213.70.59:8000}
     depends_on:
       db:
         condition: service_healthy
