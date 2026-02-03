@@ -1516,12 +1516,21 @@ def fetch_dividend_info(symbol):
         data = response.json()
         metric = data.get("metric", {})
 
+        # Use indicated annual yield, but fallback to TTM yield if indicated is 0
+        # Some stocks (like JPM) have 0 for dividendYieldIndicatedAnnual but valid currentDividendYieldTTM
         dividend_yield = metric.get("dividendYieldIndicatedAnnual", 0) or 0
-        annual_dividend = metric.get("dividendPerShareAnnual", 0) or 0
-        dividend_growth_5y = metric.get("dividendGrowthRate5Y", 0) or 0
-        payout_ratio = metric.get("payoutRatio", 0) or 0
+        if dividend_yield == 0:
+            dividend_yield = metric.get("currentDividendYieldTTM", 0) or 0
 
-        # Determine dividend frequency based on payout ratio and yield
+        # Use annual dividend, but fallback to TTM if annual is missing
+        annual_dividend = metric.get("dividendPerShareAnnual", 0) or 0
+        if annual_dividend == 0:
+            annual_dividend = metric.get("dividendPerShareTTM", 0) or 0
+
+        dividend_growth_5y = metric.get("dividendGrowthRate5Y", 0) or 0
+        payout_ratio = metric.get("payoutRatioAnnual", 0) or metric.get("payoutRatioTTM", 0) or 0
+
+        # Determine dividend frequency based on yield
         # Most US stocks pay quarterly, some monthly, some annually
         dividend_frequency = "quarterly" if dividend_yield > 0 else None
 
