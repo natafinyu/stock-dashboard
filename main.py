@@ -2599,11 +2599,11 @@ async def api_stats():
     """API endpoint for database stats."""
     with get_db() as conn:
         row = conn.execute("SELECT COUNT(*) as cnt FROM stock_history").fetchone()
-        total_records = row["cnt"] if isinstance(row, dict) else row[0]
+        total_records = row["cnt"] if USE_POSTGRES else row[0]
         row = conn.execute("SELECT MIN(fetched_at) as val FROM stock_history").fetchone()
-        oldest = row["val"] if isinstance(row, dict) else row[0]
+        oldest = row["val"] if USE_POSTGRES else row[0]
         row = conn.execute("SELECT MAX(fetched_at) as val FROM stock_history").fetchone()
-        newest = row["val"] if isinstance(row, dict) else row[0]
+        newest = row["val"] if USE_POSTGRES else row[0]
 
     return {
         "total_records": total_records,
@@ -5164,7 +5164,7 @@ async def get_portfolio_summary(user_id: int = DEFAULT_USER_ID):
         row = conn.execute(f"""
             SELECT COUNT(*) as cnt FROM portfolio_snapshots WHERE user_id = {placeholder}
         """, (user_id,)).fetchone()
-        snapshot_count = row["cnt"] if isinstance(row, dict) else row[0]
+        snapshot_count = row["cnt"] if USE_POSTGRES else row[0]
 
     def calc_change(old_val, new_val):
         if not old_val:
