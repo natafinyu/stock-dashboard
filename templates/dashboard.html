@@ -173,6 +173,11 @@
                     <div class="metric-context" id="netWorthContext"></div>
                 </div>
                 <div class="metric-card">
+                    <div class="metric-label">Today's Change</div>
+                    <div class="metric-value" id="dailyChange">$0</div>
+                    <div class="metric-context" id="dailyChangeContext"></div>
+                </div>
+                <div class="metric-card">
                     <div class="metric-label">Total Gains (After Tax)</div>
                     <div class="metric-value" id="totalGains">$0</div>
                     <div class="metric-context" id="totalGainsContext">
@@ -686,6 +691,17 @@
                         netWorthContext.innerHTML += ` - <span class="highlight negative">${formatCurrency(dashboard.total_liabilities)}</span> debt`;
                     }
                 }
+
+                // Today's Change
+                const dailyChangeEl = document.getElementById('dailyChange');
+                const dailyChangeContext = document.getElementById('dailyChangeContext');
+                const dailyChange = dashboard.daily_change || {};
+                const dailyAmount = dailyChange.amount || 0;
+                const dailyPct = dailyChange.percentage || 0;
+
+                dailyChangeEl.textContent = formatCurrency(dailyAmount, true);
+                dailyChangeEl.className = 'metric-value ' + (dailyAmount >= 0 ? 'positive' : 'negative');
+                dailyChangeContext.innerHTML = `<span class="${dailyAmount >= 0 ? 'positive' : 'negative'}">${dailyPct >= 0 ? '+' : ''}${dailyPct.toFixed(2)}%</span> from yesterday`;
 
                 // Total Gains (After Tax)
                 const totalGainsEl = document.getElementById('totalGains');

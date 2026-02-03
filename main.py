@@ -3537,6 +3537,7 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
     total_taxable_gain = 0
     total_tax_exempt_gain = 0
     total_estimated_tax = 0
+    total_daily_change = 0  # Track total daily change across all positions
 
     # Use cached quotes from database for instant loading (background fetcher keeps them updated)
     symbols = [row["symbol"] for row in rows]
@@ -3576,6 +3577,11 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
             item["current_price"] = current_price
             item["change"] = quote["change"]
             item["change_pct"] = quote["change_pct"]
+
+            # Calculate daily change for this position (change per share * quantity)
+            daily_change_per_share = quote["change"] or 0
+            item["daily_change_total"] = round(daily_change_per_share * item["quantity"], 2)
+            total_daily_change += item["daily_change_total"]
 
             # Calculate values
             item["market_value"] = round(current_price * item["quantity"], 2)
@@ -3653,6 +3659,7 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
             item["current_price"] = None
             item["change"] = 0
             item["change_pct"] = 0
+            item["daily_change_total"] = 0
             item["market_value"] = 0
             item["cost_basis"] = None
             item["gain_loss"] = None
@@ -3685,7 +3692,9 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
             "total_gain_pct": round((total_gain / total_cost) * 100, 2) if total_cost else 0,
             "holdings_count": len(portfolio),
             "total_annual_dividends": round(total_annual_dividends, 2),
-            "total_monthly_dividends": round(total_annual_dividends / 12, 2)
+            "total_monthly_dividends": round(total_annual_dividends / 12, 2),
+            "total_daily_change": round(total_daily_change, 2),
+            "total_daily_change_pct": round((total_daily_change / (total_value - total_daily_change)) * 100, 2) if (total_value - total_daily_change) > 0 else 0
         },
         "tax_summary": {
             "tax_rate": TAX_RATE,
@@ -4834,6 +4843,7 @@ async def get_dashboard_data(request: Request, user: dict = Depends(require_auth
     portfolio_taxable_gain = 0
     portfolio_tax_exempt_gain = 0
     portfolio_estimated_tax = 0
+    portfolio_daily_change = 0  # Track total daily change
 
     for row in portfolio_rows:
         quote = quotes.get(row["symbol"])
@@ -4841,6 +4851,10 @@ async def get_dashboard_data(request: Request, user: dict = Depends(require_auth
             market_value = quote["price"] * row["quantity"]
             cost_basis = (row["purchase_price"] or 0) * row["quantity"]
             gain = market_value - cost_basis
+
+            # Calculate daily change for this position
+            daily_change = (quote.get("change") or 0) * row["quantity"]
+            portfolio_daily_change += daily_change
 
             # Tax calculation for this holding
             is_tax_exempt = bool(row["tax_exempt"]) if "tax_exempt" in row.keys() else False
@@ -4992,6 +5006,9 @@ async def get_dashboard_data(request: Request, user: dict = Depends(require_auth
                 "market_value": round(market_value, 2)
             })
 
+    # Calculate portfolio value before today's change for percentage calculation
+    portfolio_value_yesterday = (stocks_total + crypto_total) - portfolio_daily_change
+
     return {
         "net_worth": round(net_worth, 2),
         "total_assets": round(total_assets, 2),
@@ -4999,6 +5016,11 @@ async def get_dashboard_data(request: Request, user: dict = Depends(require_auth
         "linked_liabilities": round(linked_liabilities_total, 2),
         "unlinked_liabilities": round(unlinked_liabilities_total, 2),
         "monthly_payments": round(monthly_payments, 2),
+        "daily_change": {
+            "amount": round(portfolio_daily_change, 2),
+            "percentage": round((portfolio_daily_change / portfolio_value_yesterday) * 100, 2) if portfolio_value_yesterday > 0 else 0,
+            "is_positive": portfolio_daily_change >= 0
+        },
         "assets": {
             "stocks": round(stocks_total, 2),
             "crypto": round(crypto_total, 2),
