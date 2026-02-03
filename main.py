@@ -3429,8 +3429,9 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
 
 
 @app.post("/api/portfolio")
-async def add_to_portfolio(request: Request):
+async def add_to_portfolio(request: Request, user: dict = Depends(require_auth)):
     """Add a stock to the portfolio."""
+    user_id = user['id']
     body = await request.json()
     symbol = body.get("symbol", "").upper()
     name = body.get("name", "")
@@ -3438,34 +3439,36 @@ async def add_to_portfolio(request: Request):
     quantity = float(body.get("quantity", 0))
     purchase_price = body.get("purchase_price")
     category_id = body.get("category_id")
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     if not symbol or quantity <= 0:
         return {"success": False, "error": "Invalid symbol or quantity"}
 
     try:
         with get_db() as conn:
-            # Check if already exists in same category
+            # Check if already exists in same category for this user
             existing = conn.execute(
-                "SELECT id, quantity FROM portfolio WHERE symbol = ? AND (category_id = ? OR (category_id IS NULL AND ? IS NULL))",
-                (symbol, category_id, category_id)
+                f"SELECT id, quantity FROM portfolio WHERE user_id = {placeholder} AND symbol = {placeholder} AND (category_id = {placeholder} OR (category_id IS NULL AND {placeholder} IS NULL))",
+                (user_id, symbol, category_id, category_id)
             ).fetchone()
 
             if existing:
                 # Update quantity
                 new_qty = existing["quantity"] + quantity
                 conn.execute(
-                    "UPDATE portfolio SET quantity = ? WHERE id = ?",
-                    (new_qty, existing["id"])
+                    f"UPDATE portfolio SET quantity = {placeholder} WHERE id = {placeholder} AND user_id = {placeholder}",
+                    (new_qty, existing["id"], user_id)
                 )
                 conn.commit()
                 return {"success": True, "message": f"Updated {symbol} quantity to {new_qty}"}
             else:
                 # Insert new (default: tax_exempt = 0, meaning taxable)
                 tax_exempt = body.get("tax_exempt", 0)
-                conn.execute("""
-                    INSERT INTO portfolio (symbol, name, exchange, quantity, purchase_price, category_id, tax_exempt)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, (symbol, name, exchange, quantity, purchase_price, category_id, tax_exempt))
+                env_id = user.get('environment_id', 1)
+                conn.execute(f"""
+                    INSERT INTO portfolio (symbol, name, exchange, quantity, purchase_price, category_id, tax_exempt, user_id, environment_id)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                """, (symbol, name, exchange, quantity, purchase_price, category_id, tax_exempt, user_id, env_id))
                 conn.commit()
                 return {"success": True, "message": f"Added {symbol} to portfolio"}
 
@@ -3813,10 +3816,11 @@ async def get_real_estate(request: Request, user: dict = Depends(require_auth)):
 
 
 @app.post("/api/real-estate")
-async def add_real_estate(request: Request):
+async def add_real_estate(request: Request, user: dict = Depends(require_auth)):
     """Add a new real estate property."""
+    user_id = user['id']
+    env_id = user.get('environment_id', 1)
     body = await request.json()
-    user_id = body.get("user_id", DEFAULT_USER_ID)
     name = body.get("name", "").strip()
     address = body.get("address", "").strip()
     property_type = body.get("property_type", "")
@@ -3825,17 +3829,19 @@ async def add_real_estate(request: Request):
     current_value = body.get("current_value")
     notes = body.get("notes", "")
     tax_exempt = 1 if body.get("tax_exempt") else 0
+    placeholder = "%s" if USE_POSTGRES else "?"
+    timestamp_func = "NOW()" if USE_POSTGRES else "CURRENT_TIMESTAMP"
 
     if not name:
         return {"success": False, "error": "Property name is required"}
 
     try:
         with get_db() as conn:
-            conn.execute("""
+            conn.execute(f"""
                 INSERT INTO real_estate
-                (user_id, name, address, property_type, purchase_price, purchase_date, current_value, value_updated_at, notes, tax_exempt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)
-            """, (user_id, name, address, property_type, purchase_price, purchase_date, current_value, notes, tax_exempt))
+                (user_id, name, address, property_type, purchase_price, purchase_date, current_value, value_updated_at, notes, tax_exempt, environment_id)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {timestamp_func}, {placeholder}, {placeholder}, {placeholder})
+            """, (user_id, name, address, property_type, purchase_price, purchase_date, current_value, notes, tax_exempt, env_id))
             conn.commit()
         return {"success": True, "message": f"Added {name}"}
     except Exception as e:
@@ -3980,10 +3986,11 @@ async def get_liabilities(request: Request, user: dict = Depends(require_auth)):
 
 
 @app.post("/api/liabilities")
-async def add_liability(request: Request):
+async def add_liability(request: Request, user: dict = Depends(require_auth)):
     """Add a new liability."""
+    user_id = user['id']
+    env_id = user.get('environment_id', 1)
     body = await request.json()
-    user_id = body.get("user_id", DEFAULT_USER_ID)
     name = body.get("name", "").strip()
     liability_type = body.get("liability_type", "")
     original_amount = body.get("original_amount")
@@ -3996,19 +4003,20 @@ async def add_liability(request: Request):
     notes = body.get("notes", "")
     linked_asset_type = body.get("linked_asset_type")
     linked_asset_id = body.get("linked_asset_id")
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     if not name or current_balance is None:
         return {"success": False, "error": "Name and current balance are required"}
 
     try:
         with get_db() as conn:
-            conn.execute("""
+            conn.execute(f"""
                 INSERT INTO liabilities
                 (user_id, name, liability_type, original_amount, current_balance, interest_rate,
-                 monthly_payment, start_date, end_date, lender, notes, linked_asset_type, linked_asset_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 monthly_payment, start_date, end_date, lender, notes, linked_asset_type, linked_asset_id, environment_id)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
             """, (user_id, name, liability_type, original_amount, current_balance, interest_rate,
-                  monthly_payment, start_date, end_date, lender, notes, linked_asset_type, linked_asset_id))
+                  monthly_payment, start_date, end_date, lender, notes, linked_asset_type, linked_asset_id, env_id))
             conn.commit()
         return {"success": True, "message": f"Added {name}"}
     except Exception as e:
@@ -4177,9 +4185,12 @@ async def get_income(request: Request, user: dict = Depends(require_auth)):
 
 
 @app.post("/api/income")
-async def add_income(request: Request):
+async def add_income(request: Request, user: dict = Depends(require_auth)):
     """Add a new income source."""
+    user_id = user['id']
+    env_id = user.get('environment_id', 1)
     data = await request.json()
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     required = ["name", "income_type", "amount", "frequency"]
     for field in required:
@@ -4188,12 +4199,12 @@ async def add_income(request: Request):
 
     try:
         with get_db() as conn:
-            cursor = conn.execute("""
+            cursor = conn.execute(f"""
                 INSERT INTO income_sources
-                (user_id, name, income_type, amount, frequency, is_active, start_date, source_details, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (user_id, name, income_type, amount, frequency, is_active, start_date, source_details, notes, environment_id)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
             """, (
-                DEFAULT_USER_ID,
+                user_id,
                 data["name"],
                 data["income_type"],
                 float(data["amount"]),
@@ -4201,7 +4212,8 @@ async def add_income(request: Request):
                 1 if data.get("is_active", True) else 0,
                 data.get("start_date"),
                 data.get("source_details"),
-                data.get("notes")
+                data.get("notes"),
+                env_id
             ))
             conn.commit()
             return {"success": True, "id": cursor.lastrowid}
@@ -4329,9 +4341,12 @@ async def get_expenses(request: Request, user: dict = Depends(require_auth)):
 
 
 @app.post("/api/expenses")
-async def add_expense(request: Request):
+async def add_expense(request: Request, user: dict = Depends(require_auth)):
     """Add a new expense."""
+    user_id = user['id']
+    env_id = user.get('environment_id', 1)
     data = await request.json()
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     required = ["name", "expense_type", "category", "amount", "frequency"]
     for field in required:
@@ -4340,12 +4355,12 @@ async def add_expense(request: Request):
 
     try:
         with get_db() as conn:
-            cursor = conn.execute("""
+            cursor = conn.execute(f"""
                 INSERT INTO expenses
-                (user_id, name, expense_type, category, amount, frequency, is_active, start_date, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (user_id, name, expense_type, category, amount, frequency, is_active, start_date, notes, environment_id)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
             """, (
-                DEFAULT_USER_ID,
+                user_id,
                 data["name"],
                 data["expense_type"],
                 data["category"],
@@ -4353,7 +4368,8 @@ async def add_expense(request: Request):
                 data["frequency"],
                 1 if data.get("is_active", True) else 0,
                 data.get("start_date"),
-                data.get("notes")
+                data.get("notes"),
+                env_id
             ))
             conn.commit()
             return {"success": True, "id": cursor.lastrowid}
