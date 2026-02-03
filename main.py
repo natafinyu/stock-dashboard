@@ -1492,6 +1492,9 @@ def fetch_single_stock(symbol, name):
         return None
 
 
+DIVIDEND_CACHE_HOURS = 24 * 7  # Refresh dividends older than 7 days (dividends don't change often)
+
+
 def fetch_dividend_info(symbol):
     """Fetch dividend information for a stock from Finnhub API."""
     if not FINNHUB_API_KEY:
@@ -1515,60 +1518,189 @@ def fetch_dividend_info(symbol):
 
         dividend_yield = metric.get("dividendYieldIndicatedAnnual", 0) or 0
         annual_dividend = metric.get("dividendPerShareAnnual", 0) or 0
+        dividend_growth_5y = metric.get("dividendGrowthRate5Y", 0) or 0
+        payout_ratio = metric.get("payoutRatio", 0) or 0
+
+        # Determine dividend frequency based on payout ratio and yield
+        # Most US stocks pay quarterly, some monthly, some annually
+        dividend_frequency = "quarterly" if dividend_yield > 0 else None
 
         # Cache in database
         with get_db() as conn:
             if USE_POSTGRES:
                 conn.execute("""
-                    INSERT INTO stock_dividends (symbol, dividend_yield, annual_dividend, updated_at)
-                    VALUES (%s, %s, %s, CURRENT_TIMESTAMP)
+                    INSERT INTO stock_dividends (symbol, dividend_yield, annual_dividend, dividend_frequency, updated_at)
+                    VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP)
                     ON CONFLICT (symbol) DO UPDATE SET
                         dividend_yield = EXCLUDED.dividend_yield,
                         annual_dividend = EXCLUDED.annual_dividend,
+                        dividend_frequency = EXCLUDED.dividend_frequency,
                         updated_at = CURRENT_TIMESTAMP
-                """, (symbol, dividend_yield, annual_dividend))
+                """, (symbol, dividend_yield, annual_dividend, dividend_frequency))
             else:
                 conn.execute("""
                     INSERT OR REPLACE INTO stock_dividends
-                    (symbol, dividend_yield, annual_dividend, updated_at)
-                    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-                """, (symbol, dividend_yield, annual_dividend))
+                    (symbol, dividend_yield, annual_dividend, dividend_frequency, updated_at)
+                    VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """, (symbol, dividend_yield, annual_dividend, dividend_frequency))
             conn.commit()
 
         return {
             "symbol": symbol,
             "dividend_yield": dividend_yield,
-            "annual_dividend": annual_dividend
+            "annual_dividend": annual_dividend,
+            "dividend_frequency": dividend_frequency,
+            "dividend_growth_5y": dividend_growth_5y,
+            "payout_ratio": payout_ratio
         }
     except Exception as e:
         print(f"Error fetching dividend for {symbol}: {e}")
         return None
 
 
-def get_cached_dividend(symbol):
-    """Get cached dividend info or fetch if stale (older than 24 hours)."""
+def get_cached_dividends(symbols, fetch_missing=True):
+    """Get cached dividend info for multiple symbols.
+
+    If fetch_missing=True, will fetch dividends for:
+    - Symbols not in the cache
+    - Symbols with stale data (older than DIVIDEND_CACHE_HOURS)
+
+    This ensures all users see dividend data regardless of who added the stock first.
+    """
+    if not symbols:
+        return {}
+
+    # Filter to only stocks that could have dividends (not crypto)
+    eligible_symbols = [s for s in symbols if not s.endswith("-USD") and "BTC" not in s and "ETH" not in s]
+
+    dividends = {}
+    symbols_to_fetch = []
+
     with get_db() as conn:
-        if USE_POSTGRES:
-            row = conn.execute("""
-                SELECT dividend_yield, annual_dividend, updated_at
-                FROM stock_dividends
-                WHERE symbol = %s AND updated_at > NOW() - INTERVAL '24 hours'
-            """, (symbol,)).fetchone()
-        else:
-            row = conn.execute("""
-                SELECT dividend_yield, annual_dividend, updated_at
-                FROM stock_dividends
-                WHERE symbol = ? AND updated_at > datetime('now', '-24 hours')
-            """, (symbol,)).fetchone()
+        placeholders = ','.join(['%s' if USE_POSTGRES else '?' for _ in eligible_symbols]) if eligible_symbols else "''"
 
-        if row:
-            return {
-                "dividend_yield": row["dividend_yield"] or 0,
-                "annual_dividend": row["annual_dividend"] or 0
-            }
+        if eligible_symbols:
+            if USE_POSTGRES:
+                rows = conn.execute(f"""
+                    SELECT symbol, dividend_yield, annual_dividend, dividend_frequency,
+                           last_dividend_date, last_dividend_amount, updated_at
+                    FROM stock_dividends
+                    WHERE symbol IN ({placeholders})
+                """, tuple(eligible_symbols)).fetchall()
+            else:
+                rows = conn.execute(f"""
+                    SELECT symbol, dividend_yield, annual_dividend, dividend_frequency,
+                           last_dividend_date, last_dividend_amount, updated_at
+                    FROM stock_dividends
+                    WHERE symbol IN ({placeholders})
+                """, eligible_symbols).fetchall()
 
-    # Fetch fresh data if cache miss or stale
-    return fetch_dividend_info(symbol)
+            cached_symbols = set()
+            stale_threshold = datetime.now() - timedelta(hours=DIVIDEND_CACHE_HOURS)
+
+            for row in rows:
+                symbol = row["symbol"]
+                cached_symbols.add(symbol)
+
+                # Check if data is stale
+                updated_at = row["updated_at"]
+                if updated_at:
+                    if isinstance(updated_at, str):
+                        try:
+                            updated_at = datetime.fromisoformat(updated_at.replace('Z', '+00:00'))
+                        except:
+                            updated_at = datetime.now()
+
+                    if updated_at < stale_threshold:
+                        symbols_to_fetch.append(symbol)
+
+                dividends[symbol] = {
+                    "dividend_yield": row["dividend_yield"] or 0,
+                    "annual_dividend": row["annual_dividend"] or 0,
+                    "dividend_frequency": row["dividend_frequency"],
+                    "last_dividend_date": row["last_dividend_date"],
+                    "last_dividend_amount": row["last_dividend_amount"]
+                }
+
+            # Find missing symbols
+            missing_symbols = [s for s in eligible_symbols if s not in cached_symbols]
+            symbols_to_fetch.extend(missing_symbols)
+
+    # Fetch missing/stale dividends
+    if fetch_missing and symbols_to_fetch:
+        # Limit to prevent too many API calls
+        symbols_to_fetch = list(set(symbols_to_fetch))[:20]
+
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            futures = {executor.submit(fetch_dividend_info, sym): sym for sym in symbols_to_fetch}
+            for future in as_completed(futures, timeout=15):
+                symbol = futures[future]
+                try:
+                    div = future.result()
+                    if div:
+                        dividends[symbol] = {
+                            "dividend_yield": div.get("dividend_yield", 0),
+                            "annual_dividend": div.get("annual_dividend", 0),
+                            "dividend_frequency": div.get("dividend_frequency"),
+                            "last_dividend_date": None,
+                            "last_dividend_amount": None
+                        }
+                except Exception:
+                    pass  # Silently skip failures
+
+    return dividends
+
+
+def fetch_and_cache_dividends(symbols):
+    """Fetch and cache dividend data for symbols (stocks only, not crypto)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    # Filter to only stocks (no crypto)
+    stock_symbols = [s for s in symbols if not s.endswith("-USD") and "BTC" not in s and "ETH" not in s]
+
+    if not stock_symbols:
+        return
+
+    cached_count = 0
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = {executor.submit(fetch_dividend_info, sym): sym for sym in stock_symbols}
+        for future in as_completed(futures):
+            symbol = futures[future]
+            try:
+                div = future.result()
+                if div:
+                    cached_count += 1
+            except Exception as e:
+                print(f"Error caching dividend for {symbol}: {e}")
+
+    if cached_count > 0:
+        print(f"[{datetime.now().strftime('%H:%M:%S')}] Cached {cached_count} dividend records")
+
+
+def refresh_all_dividends():
+    """Refresh dividend data for all unique stocks across all users.
+
+    Called every 24 hours by the background fetcher to ensure dividends stay fresh.
+    """
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Starting full dividend refresh...")
+
+    # Get all unique stocks from all users' portfolios (exclude crypto)
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT DISTINCT symbol FROM portfolio
+            WHERE symbol NOT LIKE '%-USD'
+        """).fetchall()
+
+    symbols = [row['symbol'] if isinstance(row, dict) else row[0] for row in rows]
+
+    if not symbols:
+        print(f"[{datetime.now().strftime('%H:%M:%S')}] No stocks to refresh dividends")
+        return
+
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Refreshing dividends for {len(symbols)} unique stocks")
+    fetch_and_cache_dividends(symbols)
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] Dividend refresh complete")
 
 
 def fetch_stock_data():
@@ -1947,6 +2079,7 @@ class DataFetcher:
 
     def _run(self):
         last_recommendation_refresh = 0  # Track when we last did a full recommendation refresh
+        last_dividend_refresh = 0  # Track when we last did a full dividend refresh
 
         while self.running:
             if not self.paused:
@@ -1972,13 +2105,22 @@ class DataFetcher:
                     print(f"Error saving snapshots for users: {e}")
 
                 # Every 12 hours, refresh all analyst recommendations
-                hours_since_refresh = (time.time() - last_recommendation_refresh) / 3600
-                if hours_since_refresh >= 12:
+                hours_since_rec_refresh = (time.time() - last_recommendation_refresh) / 3600
+                if hours_since_rec_refresh >= 12:
                     try:
                         refresh_all_recommendations()
                         last_recommendation_refresh = time.time()
                     except Exception as e:
                         print(f"Error refreshing recommendations: {e}")
+
+                # Every 24 hours, refresh all dividend data
+                hours_since_div_refresh = (time.time() - last_dividend_refresh) / 3600
+                if hours_since_div_refresh >= 24:
+                    try:
+                        refresh_all_dividends()
+                        last_dividend_refresh = time.time()
+                    except Exception as e:
+                        print(f"Error refreshing dividends: {e}")
 
                 # Track how long the fetch cycle took
                 self.last_fetch_duration = time.time() - self.last_cycle_start
@@ -3401,18 +3543,12 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
                 except:
                     quotes[symbol] = None
 
-    # Use cached analyst recommendations (background fetcher keeps them updated)
+    # Use cached analyst recommendations (will fetch missing on-demand)
     recommendations = get_cached_recommendations(symbols)
 
-    # Get cached dividend data (no API calls - just read from DB)
-    dividend_cache = {}
-    with get_db() as conn:
-        for symbol in symbols:
-            row_div = conn.execute("""
-                SELECT dividend_yield FROM stock_dividends WHERE symbol = ?
-            """, (symbol,)).fetchone()
-            if row_div and row_div["dividend_yield"]:
-                dividend_cache[symbol] = row_div["dividend_yield"]
+    # Use cached dividend data (will fetch missing on-demand)
+    dividend_data = get_cached_dividends(symbols, fetch_missing=True)
+    dividend_cache = {sym: data.get("dividend_yield", 0) for sym, data in dividend_data.items() if data.get("dividend_yield")}
 
     # Group by category for summary
     category_totals = {}
@@ -3601,6 +3737,21 @@ async def add_to_portfolio(request: Request, user: dict = Depends(require_auth))
                     VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
                 """, (symbol, name, exchange, quantity, purchase_price, category_id, tax_exempt, user_id, env_id))
                 conn.commit()
+
+                # Trigger on-demand fetching of dividend and analyst data for this new stock
+                # This runs in background threads to not block the response
+                import threading
+                def fetch_stock_data_async(sym):
+                    try:
+                        # Fetch dividend data (will cache it globally)
+                        get_cached_dividends([sym], fetch_missing=True)
+                        # Fetch analyst recommendation (will cache it globally)
+                        get_cached_recommendations([sym], fetch_missing=True)
+                    except Exception as e:
+                        print(f"Background fetch for {sym}: {e}")
+
+                threading.Thread(target=fetch_stock_data_async, args=(symbol,), daemon=True).start()
+
                 return {"success": True, "message": f"Added {symbol} to portfolio"}
 
     except Exception as e:
@@ -4658,15 +4809,9 @@ async def get_dashboard_data(request: Request, user: dict = Depends(require_auth
                 except:
                     quotes[symbol] = None
 
-    # Get cached dividend data (no API calls - just read from DB)
-    dividend_cache = {}
-    with get_db() as conn:
-        for symbol in symbols:
-            row_div = conn.execute("""
-                SELECT dividend_yield FROM stock_dividends WHERE symbol = ?
-            """, (symbol,)).fetchone()
-            if row_div and row_div["dividend_yield"]:
-                dividend_cache[symbol] = row_div["dividend_yield"]
+    # Use cached dividend data (will fetch missing on-demand)
+    dividend_data = get_cached_dividends(symbols, fetch_missing=True)
+    dividend_cache = {sym: data.get("dividend_yield", 0) for sym, data in dividend_data.items() if data.get("dividend_yield")}
 
     # Calculate stock values by category and dividend income
     categories = {}
