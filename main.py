@@ -2598,9 +2598,12 @@ async def api_stock_history(symbol: str, limit: int = 50):
 async def api_stats():
     """API endpoint for database stats."""
     with get_db() as conn:
-        total_records = conn.execute("SELECT COUNT(*) FROM stock_history").fetchone()[0]
-        oldest = conn.execute("SELECT MIN(fetched_at) FROM stock_history").fetchone()[0]
-        newest = conn.execute("SELECT MAX(fetched_at) FROM stock_history").fetchone()[0]
+        row = conn.execute("SELECT COUNT(*) as cnt FROM stock_history").fetchone()
+        total_records = row["cnt"] if isinstance(row, dict) else row[0]
+        row = conn.execute("SELECT MIN(fetched_at) as val FROM stock_history").fetchone()
+        oldest = row["val"] if isinstance(row, dict) else row[0]
+        row = conn.execute("SELECT MAX(fetched_at) as val FROM stock_history").fetchone()
+        newest = row["val"] if isinstance(row, dict) else row[0]
 
     return {
         "total_records": total_records,
@@ -5135,9 +5138,11 @@ async def get_portfolio_summary(user_id: int = DEFAULT_USER_ID):
             """, (user_id,)).fetchone()
 
         # Total snapshots
-        snapshot_count = conn.execute("""
-            SELECT COUNT(*) FROM portfolio_snapshots WHERE user_id = ?
-        """, (user_id,)).fetchone()[0]
+        placeholder = "%s" if USE_POSTGRES else "?"
+        row = conn.execute(f"""
+            SELECT COUNT(*) as cnt FROM portfolio_snapshots WHERE user_id = {placeholder}
+        """, (user_id,)).fetchone()
+        snapshot_count = row["cnt"] if isinstance(row, dict) else row[0]
 
     def calc_change(old_val, new_val):
         if not old_val:
