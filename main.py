@@ -3094,9 +3094,13 @@ async def search_symbols(q: str = "", exchange: str = ""):
     if len(q) < 1:
         return []
 
+    placeholder = "%s" if USE_POSTGRES else "?"
+    like_op = "ILIKE" if USE_POSTGRES else "LIKE"  # ILIKE for case-insensitive in PostgreSQL
+
     with get_db() as conn:
         # Check if we have cached symbols
-        count = conn.execute("SELECT COUNT(*) FROM stock_symbols").fetchone()[0]
+        row = conn.execute("SELECT COUNT(*) as cnt FROM stock_symbols").fetchone()
+        count = row['cnt'] if USE_POSTGRES else row[0]
 
         if count == 0:
             # Load symbols from API (first time)
@@ -3109,27 +3113,44 @@ async def search_symbols(q: str = "", exchange: str = ""):
         # Search in cache
         query = f"%{q}%"
         if exchange:
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT symbol, name, exchange, type
                 FROM stock_symbols
-                WHERE (symbol LIKE ? OR name LIKE ?) AND exchange = ?
+                WHERE (symbol {like_op} {placeholder} OR name {like_op} {placeholder}) AND exchange = {placeholder}
                 ORDER BY
-                    CASE WHEN symbol LIKE ? THEN 0 ELSE 1 END,
+                    CASE WHEN symbol {like_op} {placeholder} THEN 0 ELSE 1 END,
                     LENGTH(symbol)
                 LIMIT 50
             """, (query, query, exchange, f"{q}%")).fetchall()
         else:
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT symbol, name, exchange, type
                 FROM stock_symbols
-                WHERE symbol LIKE ? OR name LIKE ?
+                WHERE symbol {like_op} {placeholder} OR name {like_op} {placeholder}
                 ORDER BY
-                    CASE WHEN symbol LIKE ? THEN 0 ELSE 1 END,
+                    CASE WHEN symbol {like_op} {placeholder} THEN 0 ELSE 1 END,
                     LENGTH(symbol)
                 LIMIT 50
             """, (query, query, f"{q}%")).fetchall()
 
-        return [dict(row) for row in rows]
+        results = [dict(row) for row in rows]
+
+        # If no results and query looks like a US ticker (all caps, 1-5 chars), try yfinance
+        if len(results) == 0 and q.upper() == q and 1 <= len(q) <= 5:
+            try:
+                ticker = yf.Ticker(q.upper())
+                info = ticker.info
+                if info and info.get('shortName'):
+                    results.append({
+                        'symbol': q.upper(),
+                        'name': info.get('shortName', q.upper()),
+                        'exchange': 'US',
+                        'type': 'stock'
+                    })
+            except:
+                pass
+
+        return results
 
 
 @app.get("/api/symbols/exchanges")
