@@ -1289,8 +1289,8 @@ body {
 }
 
 /* ===== UTILITIES ===== */
-.text-up { color: var(--semantic-up); }
-.text-down { color: var(--semantic-down); }
+.text-up { color: #4ADE80 !important; }
+.text-down { color: #FB7185 !important; }
 .text-muted { color: var(--text-muted); }
 .text-accent { color: var(--accent-primary); }
 

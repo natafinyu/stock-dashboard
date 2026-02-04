@@ -114,6 +114,483 @@
             margin-left: var(--space-2);
         }
 
+        /* Portfolio History Chart Styles */
+        .history-chart-card {
+            background: linear-gradient(180deg, var(--bg-surface) 0%, rgba(124, 92, 255, 0.03) 100%);
+        }
+        .chart-wrapper {
+            position: relative;
+        }
+        .chart-tooltip {
+            display: none;
+            position: absolute;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-3) var(--space-4);
+            min-width: 200px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+            z-index: 100;
+            pointer-events: none;
+            backdrop-filter: blur(8px);
+        }
+        .chart-tooltip.visible {
+            display: block;
+        }
+        .chart-tooltip-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-2);
+            padding-bottom: var(--space-2);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .chart-tooltip-date {
+            font-size: var(--text-xs);
+            color: var(--text-muted);
+        }
+        .chart-tooltip-value {
+            font-size: var(--text-lg);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+        }
+        .chart-tooltip-title {
+            font-size: 10px;
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            margin: var(--space-2) 0 var(--space-1);
+        }
+        .chart-tooltip-holding {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 3px 0;
+            font-size: var(--text-sm);
+        }
+        .chart-tooltip-holding .symbol {
+            color: var(--accent-primary);
+            font-weight: var(--font-medium);
+        }
+        .chart-tooltip-holding .value {
+            color: var(--text-secondary);
+        }
+        .chart-tooltip-holding .change {
+            font-size: 10px;
+            margin-left: var(--space-1);
+        }
+        .chart-timeline {
+            display: flex;
+            justify-content: space-between;
+            padding: var(--space-2) var(--space-1);
+            margin-top: var(--space-2);
+            border-top: 1px solid var(--border-subtle);
+        }
+        .chart-timeline span {
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        /* Sortable table headers */
+        .sortable-table th.sortable {
+            cursor: pointer;
+            user-select: none;
+            position: relative;
+            padding-right: 18px;
+        }
+        .sortable-table th.sortable:hover {
+            color: var(--accent-primary);
+        }
+        .sortable-table th.sortable::after {
+            content: '⇅';
+            position: absolute;
+            right: 4px;
+            opacity: 0.3;
+            font-size: 10px;
+        }
+        .sortable-table th.sortable.sort-asc::after {
+            content: '↑';
+            opacity: 1;
+            color: var(--accent-primary);
+        }
+        .sortable-table th.sortable.sort-desc::after {
+            content: '↓';
+            opacity: 1;
+            color: var(--accent-primary);
+        }
+        .sortable-table th.sortable.sort-asc,
+        .sortable-table th.sortable.sort-desc {
+            color: var(--accent-primary);
+        }
+
+        /* Fundamental Analysis Expandable Row */
+        .analysis-row {
+            display: none;
+        }
+        .analysis-row.expanded {
+            display: table-row;
+        }
+        .analysis-row td {
+            padding: 0 !important;
+            border-top: none !important;
+        }
+        .analysis-container {
+            background: linear-gradient(135deg, rgba(124, 92, 255, 0.08) 0%, rgba(124, 92, 255, 0.02) 100%);
+            border: 1px solid rgba(124, 92, 255, 0.2);
+            border-radius: var(--radius-lg);
+            margin: var(--space-2) var(--space-3) var(--space-4);
+            padding: var(--space-4);
+            animation: slideDown 0.3s ease-out;
+        }
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .analysis-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-3);
+        }
+        .analysis-header h4 {
+            color: var(--accent-primary);
+            font-size: var(--text-sm);
+            font-weight: var(--font-semibold);
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+        }
+        .analysis-content {
+            background: var(--bg-base);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+            line-height: 1.7;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .analysis-content h1, .analysis-content h2, .analysis-content h3 {
+            color: var(--text-primary);
+            margin-top: var(--space-4);
+            margin-bottom: var(--space-2);
+        }
+        .analysis-content h1:first-child, .analysis-content h2:first-child, .analysis-content h3:first-child {
+            margin-top: 0;
+        }
+        .analysis-content h2 { font-size: var(--text-base); }
+        .analysis-content h3 { font-size: var(--text-sm); color: var(--accent-primary); }
+        .analysis-content p { margin: var(--space-2) 0; }
+        .analysis-content ul, .analysis-content ol {
+            margin: var(--space-2) 0;
+            padding-left: var(--space-4);
+        }
+        .analysis-content li { margin: var(--space-1) 0; }
+        .analysis-content strong { color: var(--text-primary); }
+        .analysis-content em { color: var(--accent-primary); }
+        .analysis-loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-3);
+            padding: var(--space-6);
+            color: var(--text-muted);
+        }
+        .analysis-loading .spinner {
+            width: 24px;
+            height: 24px;
+            border: 3px solid var(--border-subtle);
+            border-top-color: var(--accent-primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .analysis-error {
+            background: rgba(251, 113, 133, 0.1);
+            border: 1px solid rgba(251, 113, 133, 0.3);
+            border-radius: var(--radius-md);
+            padding: var(--space-3);
+            color: #FB7185;
+            text-align: center;
+        }
+        .btn-expand-analysis {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 8px;
+            font-size: 10px;
+            font-weight: var(--font-medium);
+            color: var(--accent-primary);
+            background: rgba(124, 92, 255, 0.1);
+            border: 1px solid rgba(124, 92, 255, 0.2);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .btn-expand-analysis:hover {
+            background: rgba(124, 92, 255, 0.2);
+            transform: translateY(-1px);
+        }
+        .btn-expand-analysis.expanded {
+            background: var(--accent-primary);
+            color: white;
+        }
+        .copy-success {
+            color: var(--semantic-up) !important;
+        }
+
+        /* Bulk Upload Wizard Styles */
+        .bulk-upload-section {
+            margin-top: var(--space-4);
+            padding-top: var(--space-4);
+            border-top: 1px solid var(--border-subtle);
+        }
+        .bulk-upload-header {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            margin-bottom: var(--space-3);
+            color: var(--text-secondary);
+            font-size: var(--text-sm);
+        }
+        .upload-dropzone {
+            border: 2px dashed var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-6);
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: var(--bg-base);
+        }
+        .upload-dropzone:hover, .upload-dropzone.dragover {
+            border-color: var(--accent-primary);
+            background: rgba(124, 92, 255, 0.05);
+        }
+        .upload-dropzone-icon {
+            font-size: 32px;
+            margin-bottom: var(--space-2);
+        }
+        .upload-dropzone-text {
+            color: var(--text-secondary);
+            font-size: var(--text-sm);
+        }
+        .upload-dropzone-text strong {
+            color: var(--accent-primary);
+        }
+        .upload-dropzone-hint {
+            color: var(--text-muted);
+            font-size: var(--text-xs);
+            margin-top: var(--space-2);
+        }
+        .upload-progress {
+            display: none;
+            margin-top: var(--space-4);
+        }
+        .upload-progress.active {
+            display: block;
+        }
+        .upload-progress-bar {
+            height: 4px;
+            background: var(--border-subtle);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .upload-progress-fill {
+            height: 100%;
+            background: var(--accent-primary);
+            width: 0%;
+            transition: width 0.3s;
+            animation: progressPulse 1.5s ease-in-out infinite;
+        }
+        @keyframes progressPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .upload-status {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            margin-top: var(--space-2);
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+        }
+        .upload-result {
+            display: none;
+            margin-top: var(--space-4);
+            padding: var(--space-4);
+            background: var(--bg-base);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+        }
+        .upload-result.active {
+            display: block;
+        }
+        .upload-result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-3);
+        }
+        .upload-result-title {
+            font-weight: var(--font-semibold);
+            color: var(--text-primary);
+        }
+        .upload-result-count {
+            font-size: var(--text-xs);
+            color: var(--text-muted);
+        }
+        .upload-preview-table {
+            width: 100%;
+            font-size: var(--text-xs);
+            border-collapse: collapse;
+        }
+        .upload-preview-table th {
+            text-align: left;
+            padding: var(--space-2);
+            background: var(--bg-surface);
+            color: var(--text-tertiary);
+            font-weight: var(--font-medium);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .upload-preview-table td {
+            padding: var(--space-2);
+            border-bottom: 1px solid var(--border-subtle);
+            color: var(--text-secondary);
+        }
+        .upload-preview-table tr:last-child td {
+            border-bottom: none;
+        }
+        .upload-actions {
+            display: flex;
+            gap: var(--space-2);
+            margin-top: var(--space-4);
+        }
+        .btn-upload {
+            flex: 1;
+            padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-md);
+            font-size: var(--text-sm);
+            font-weight: var(--font-medium);
+            cursor: pointer;
+            transition: all 0.2s;
+            border: none;
+        }
+        .btn-upload.primary {
+            background: var(--accent-primary);
+            color: white;
+        }
+        .btn-upload.primary:hover {
+            background: var(--accent-hover);
+        }
+        .btn-upload.primary:disabled {
+            background: var(--border-default);
+            cursor: not-allowed;
+        }
+        .btn-upload.secondary {
+            background: var(--bg-surface);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+        }
+        .btn-upload.secondary:hover {
+            background: var(--bg-elevated);
+        }
+
+        /* Editable bulk upload table */
+        .upload-preview-table .editable-cell {
+            position: relative;
+        }
+        .upload-preview-table input.edit-input {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-sm);
+            padding: var(--space-1) var(--space-2);
+            color: var(--text-primary);
+            font-size: var(--text-xs);
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .upload-preview-table input.edit-input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+        }
+        .upload-preview-table input.edit-input.symbol-input {
+            color: var(--accent-primary);
+            font-weight: 500;
+        }
+        .bulk-symbol-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            max-height: 150px;
+            overflow-y: auto;
+            z-index: 200;
+            display: none;
+        }
+        .bulk-symbol-results.show {
+            display: block;
+        }
+        .bulk-symbol-item {
+            padding: var(--space-2);
+            cursor: pointer;
+            border-bottom: 1px solid var(--border-subtle);
+            font-size: var(--text-xs);
+        }
+        .bulk-symbol-item:hover {
+            background: var(--bg-hover);
+        }
+        .bulk-symbol-item:last-child {
+            border-bottom: none;
+        }
+        .bulk-symbol-item .sym {
+            color: var(--accent-primary);
+            font-weight: 500;
+        }
+        .bulk-symbol-item .nm {
+            color: var(--text-muted);
+            margin-left: var(--space-1);
+        }
+        .btn-delete-row {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 2px 6px;
+            font-size: 14px;
+            border-radius: var(--radius-sm);
+            transition: all 0.2s;
+        }
+        .btn-delete-row:hover {
+            background: rgba(251, 113, 133, 0.1);
+            color: #FB7185;
+        }
+        .btn-add-row {
+            width: 100%;
+            padding: var(--space-2);
+            background: var(--bg-surface);
+            border: 1px dashed var(--border-default);
+            border-radius: var(--radius-md);
+            color: var(--text-muted);
+            font-size: var(--text-xs);
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: var(--space-2);
+        }
+        .btn-add-row:hover {
+            border-color: var(--accent-primary);
+            color: var(--accent-primary);
+            background: rgba(124, 92, 255, 0.05);
+        }
+
         .main-grid {
             display: grid;
             grid-template-columns: 360px 1fr;
@@ -509,24 +986,30 @@
             </div>
 
             <!-- Portfolio History Chart -->
-            <div class="card" style="margin-bottom: var(--space-6);">
+            <div class="card history-chart-card" style="margin-bottom: var(--space-6);">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
-                    <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin: 0;">Portfolio History</h2>
+                    <div>
+                        <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin: 0;">Portfolio Performance</h2>
+                        <div id="chartDateRange" style="font-size: var(--text-xs); color: var(--text-muted); margin-top: 4px;"></div>
+                    </div>
                     <div class="time-range-btns">
                         <button class="time-btn active" data-days="1" onclick="setHistoryRange(1)">1D</button>
                         <button class="time-btn" data-days="7" onclick="setHistoryRange(7)">1W</button>
                         <button class="time-btn" data-days="30" onclick="setHistoryRange(30)">1M</button>
                         <button class="time-btn" data-days="90" onclick="setHistoryRange(90)">3M</button>
+                        <button class="time-btn" data-days="365" onclick="setHistoryRange(365)">1Y</button>
+                        <button class="time-btn" data-days="0" onclick="setHistoryRange(0)">All</button>
                     </div>
                 </div>
-                <div class="history-stats">
-                    <span class="history-stat">1D: <strong id="change1d">-</strong></span>
-                    <span class="history-stat">1W: <strong id="change1w">-</strong></span>
-                    <span class="history-stat">1M: <strong id="change1m">-</strong></span>
+                <div id="chartValueDisplay" style="margin-bottom: var(--space-3);">
+                    <span id="chartCurrentValue" style="font-size: var(--text-2xl); font-weight: var(--font-bold); color: var(--text-primary);"></span>
+                    <span id="chartChangeValue" style="font-size: var(--text-sm); margin-left: var(--space-2);"></span>
                 </div>
-                <div class="chart-container" style="height: 200px; margin-top: var(--space-4);">
+                <div class="chart-wrapper" style="position: relative; height: 280px;">
                     <canvas id="historyChart"></canvas>
+                    <div id="chartTooltip" class="chart-tooltip"></div>
                 </div>
+                <div id="chartTimeline" class="chart-timeline"></div>
             </div>
 
             <div class="main-grid">
@@ -580,21 +1063,104 @@
                         </div>
 
                         <button class="btn btn-primary" id="addBtn" onclick="addStock()" disabled style="width: 100%; margin-top: var(--space-2);">Add to Portfolio</button>
+
+                        <!-- Bulk Upload Section -->
+                        <div class="bulk-upload-section">
+                            <div class="bulk-upload-header">
+                                <span>📁</span>
+                                <span>Or bulk upload from file</span>
+                            </div>
+
+                            <div class="upload-dropzone" id="uploadDropzone" onclick="document.getElementById('fileInput').click()">
+                                <div class="upload-dropzone-icon">📄</div>
+                                <div class="upload-dropzone-text">
+                                    <strong>Click to upload</strong> or drag and drop
+                                </div>
+                                <div class="upload-dropzone-hint">
+                                    Excel (.xlsx, .xls) or CSV files • Any language supported
+                                </div>
+                            </div>
+                            <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFileSelect(event)">
+
+                            <div class="upload-progress" id="uploadProgress">
+                                <div class="upload-progress-bar">
+                                    <div class="upload-progress-fill" id="uploadProgressFill"></div>
+                                </div>
+                                <div class="upload-status">
+                                    <div class="spinner" style="width:16px;height:16px;border-width:2px;"></div>
+                                    <span id="uploadStatusText">Processing file with AI...</span>
+                                </div>
+                            </div>
+
+                            <div class="upload-result" id="uploadResult">
+                                <div class="upload-result-header">
+                                    <span class="upload-result-title">✅ Normalized Data</span>
+                                    <span class="upload-result-count" id="uploadResultCount"></span>
+                                </div>
+                                <div style="max-height: 250px; overflow-y: auto;">
+                                    <table class="upload-preview-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Symbol</th>
+                                                <th>Quantity</th>
+                                                <th>Price (USD)</th>
+                                                <th style="width: 40px;"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="uploadPreviewBody"></tbody>
+                                    </table>
+                                    <button class="btn-add-row" onclick="addBulkRow()">+ Add Stock</button>
+                                </div>
+                                <div class="upload-actions">
+                                    <button class="btn-upload secondary" onclick="downloadNormalizedCSV()">
+                                        📥 Download CSV
+                                    </button>
+                                    <button class="btn-upload primary" onclick="importToPortfolio()" id="importBtn">
+                                        ✨ Import to Portfolio
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
                         </div><!-- end collapsible-content -->
                     </div>
 
                     <!-- Category Chart -->
                     <div class="card" style="margin-top: var(--space-4);">
-                        <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin-bottom: var(--space-4);">Allocation</h2>
+                        <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin-bottom: var(--space-4);">By Category</h2>
                         <div class="chart-container" style="height: 200px;">
                             <canvas id="categoryChart"></canvas>
                         </div>
                     </div>
+
+                    <!-- Stock Allocation Chart -->
+                    <div class="card" style="margin-top: var(--space-4);">
+                        <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin-bottom: var(--space-4);">By Stock</h2>
+                        <div class="chart-container" style="height: 200px;">
+                            <canvas id="stockChart"></canvas>
+                        </div>
+                    </div>
+
+                    {% if user and user.email == 'john@rapydo.io' %}
+                    <!-- Test Account Actions -->
+                    <div class="card" style="margin-top: var(--space-4); border: 1px dashed var(--border-default);">
+                        <h2 style="font-size: var(--text-sm); color: var(--text-muted); margin-bottom: var(--space-3);">🧪 Test Account Actions</h2>
+                        <button onclick="eraseAllPortfolio()" class="btn" style="width: 100%; background: rgba(251, 113, 133, 0.1); color: #FB7185; border: 1px solid #FB7185;">
+                            🗑️ Erase All Portfolio Data
+                        </button>
+                    </div>
+                    {% endif %}
                 </div>
 
                 <!-- Holdings -->
                 <div class="card">
-                    <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin-bottom: var(--space-4);">Holdings</h2>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
+                        <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin: 0;">Holdings</h2>
+                        <label style="display: flex; align-items: center; gap: var(--space-2); cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary);">
+                            <input type="checkbox" id="flatViewToggle" onchange="toggleFlatView()" style="width: 16px; height: 16px; cursor: pointer;" checked>
+                            <span>Flat View</span>
+                        </label>
+                    </div>
                     <div id="portfolioContent">
                         <div class="empty-state">Loading portfolio...</div>
                     </div>
@@ -653,8 +1219,14 @@
         let selectedCategory = null;
         let selectedStockData = null;
         let categoryChart = null;
+        let stockChart = null;
         let historyChart = null;
         let historyDays = 1;
+        let currentHoldings = [];
+        let currentByCategory = {};
+        let flatViewEnabled = true;
+        let sortColumn = 'market_value';
+        let sortDirection = 'desc';
 
         loadCategories();
         loadPortfolio();
@@ -865,6 +1437,7 @@
 
                 renderHoldings(data.holdings, data.by_category);
                 updateCategoryChart(data.by_category);
+                updateStockChart(data.holdings);
 
             } catch (error) {
                 document.getElementById('portfolioContent').innerHTML = `<div class="empty-state">Error loading portfolio: ${error.message}</div>`;
@@ -897,10 +1470,20 @@
         }
 
         function renderHoldings(holdings, byCategory) {
+            // Store data for view switching
+            currentHoldings = holdings;
+            currentByCategory = byCategory;
+
             const container = document.getElementById('portfolioContent');
 
             if (holdings.length === 0) {
                 container.innerHTML = '<div class="empty-state"><p class="text-muted">No holdings yet. Add stocks using the form.</p></div>';
+                return;
+            }
+
+            // Check if flat view is enabled
+            if (flatViewEnabled) {
+                renderFlatView(holdings);
                 return;
             }
 
@@ -953,7 +1536,10 @@
                                             : '-'}
                                         </td>
                                         <td class="${(h.gain_loss || 0) >= 0 ? 'text-up' : 'text-down'}">
-                                            ${h.gain_loss !== null ? ((h.gain_loss >= 0 ? '+' : '') + h.gain_loss_pct?.toFixed(1) + '%') : '-'}
+                                            ${h.gain_loss !== null && h.gain_loss !== undefined ?
+                                                ((h.gain_loss >= 0 ? '+$' : '-$') + Math.abs(h.gain_loss).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})) +
+                                                '<br><span style="font-size:10px;">(' + (h.gain_loss_pct >= 0 ? '+' : '') + (h.gain_loss_pct?.toFixed(1) || '0') + '%)</span>'
+                                            : '-'}
                                         </td>
                                         <td>
                                             ${h.analyst_rating ? `<span style="
@@ -970,8 +1556,27 @@
                                         </td>
                                         <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
                                         <td class="actions-cell">
+                                            <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.quantity}, ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
+                                                🤖 Analyze with AI
+                                            </button>
                                             <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
                                             <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
+                                        </td>
+                                    </tr>
+                                    <tr class="analysis-row" id="analysis-row-${h.id}">
+                                        <td colspan="10">
+                                            <div class="analysis-container">
+                                                <div class="analysis-header">
+                                                    <h4>🤖 AI Analysis for ${h.symbol}</h4>
+                                                    <button class="btn-analysis secondary" onclick="closeAnalysis(${h.id})">✕ Close</button>
+                                                </div>
+                                                <div class="analysis-content" id="analysis-content-${h.id}">
+                                                    <div class="analysis-loading">
+                                                        <div class="spinner"></div>
+                                                        <span>Analyzing ${h.symbol}...</span>
+                                                    </div>
+                                                </div>
+                                            </div>
                                         </td>
                                     </tr>
                                 `).join('')}
@@ -980,6 +1585,557 @@
                     </div>
                 `;
             }
+
+            container.innerHTML = html;
+        }
+
+        function toggleFlatView() {
+            flatViewEnabled = document.getElementById('flatViewToggle').checked;
+            if (currentHoldings.length > 0) {
+                renderHoldings(currentHoldings, currentByCategory);
+            }
+        }
+
+        async function analyzePosition(symbol, quantity, holdingId) {
+            const row = document.getElementById(`analysis-row-${holdingId}`);
+            const btn = document.getElementById(`expand-btn-${holdingId}`);
+            const contentEl = document.getElementById(`analysis-content-${holdingId}`);
+
+            // If already expanded, close it
+            if (row.classList.contains('expanded')) {
+                closeAnalysis(holdingId);
+                return;
+            }
+
+            // Close any other open analysis rows
+            document.querySelectorAll('.analysis-row.expanded').forEach(r => {
+                r.classList.remove('expanded');
+            });
+            document.querySelectorAll('.btn-expand-analysis.expanded').forEach(b => {
+                b.classList.remove('expanded');
+                if (!analysisCache[b.id.replace('expand-btn-', '')]) {
+                    b.innerHTML = '🤖 Analyze with AI';
+                }
+            });
+
+            // Expand this row
+            row.classList.add('expanded');
+            btn.classList.add('expanded');
+
+            // Check if we have cached results
+            if (analysisCache[holdingId]) {
+                contentEl.innerHTML = analysisCache[holdingId];
+                btn.innerHTML = '✓ Analyzed';
+                return;
+            }
+
+            btn.innerHTML = '⏳ Analyzing...';
+
+            // Show loading state
+            contentEl.innerHTML = `
+                <div class="analysis-loading">
+                    <div class="spinner"></div>
+                    <span>Analyzing ${symbol}... This may take a moment.</span>
+                </div>
+            `;
+
+            try {
+                const response = await fetch('/api/portfolio/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbol, quantity })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    contentEl.innerHTML = `<div class="analysis-error">❌ ${data.error}</div>`;
+                    btn.innerHTML = '🤖 Analyze with AI';
+                    btn.classList.remove('expanded');
+                    return;
+                }
+
+                // Render markdown response and cache it
+                const renderedHtml = renderMarkdown(data.analysis);
+                analysisCache[holdingId] = renderedHtml;
+                contentEl.innerHTML = renderedHtml;
+                btn.innerHTML = '✓ Analyzed';
+
+            } catch (error) {
+                console.error('Analysis failed:', error);
+                contentEl.innerHTML = `<div class="analysis-error">❌ Failed to analyze. Please try again.</div>`;
+                btn.innerHTML = '🤖 Analyze with AI';
+                btn.classList.remove('expanded');
+            }
+        }
+
+        function closeAnalysis(holdingId) {
+            const row = document.getElementById(`analysis-row-${holdingId}`);
+            const btn = document.getElementById(`expand-btn-${holdingId}`);
+
+            row.classList.remove('expanded');
+            btn.classList.remove('expanded');
+            btn.innerHTML = '🤖 Analyze with AI';
+        }
+
+        function renderMarkdown(text) {
+            // Simple markdown renderer
+            let html = text
+                // Headers
+                .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+                .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+                .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+                // Bold
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                // Italic
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                // Unordered lists
+                .replace(/^\s*[-•]\s+(.*$)/gim, '<li>$1</li>')
+                // Ordered lists
+                .replace(/^\s*\d+\.\s+(.*$)/gim, '<li>$1</li>')
+                // Line breaks
+                .replace(/\n\n/g, '</p><p>')
+                .replace(/\n/g, '<br>');
+
+            // Wrap consecutive <li> tags in <ul>
+            html = html.replace(/(<li>.*?<\/li>)(?=\s*<li>)/gs, '$1');
+            html = html.replace(/(<li>[\s\S]*?<\/li>)+/g, '<ul>$&</ul>');
+
+            // Wrap in paragraph if not already wrapped
+            if (!html.startsWith('<h') && !html.startsWith('<ul') && !html.startsWith('<p')) {
+                html = '<p>' + html + '</p>';
+            }
+
+            return html;
+        }
+
+        // Bulk Upload Functions
+        let normalizedData = [];
+
+        // Setup drag and drop
+        document.addEventListener('DOMContentLoaded', () => {
+            const dropzone = document.getElementById('uploadDropzone');
+            if (dropzone) {
+                dropzone.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    dropzone.classList.add('dragover');
+                });
+                dropzone.addEventListener('dragleave', () => {
+                    dropzone.classList.remove('dragover');
+                });
+                dropzone.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    dropzone.classList.remove('dragover');
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0) {
+                        processFile(files[0]);
+                    }
+                });
+            }
+        });
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                processFile(file);
+            }
+        }
+
+        async function processFile(file) {
+            const validTypes = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                               'application/vnd.ms-excel',
+                               'text/csv',
+                               'application/csv'];
+            const validExtensions = ['.xlsx', '.xls', '.csv'];
+
+            const hasValidExtension = validExtensions.some(ext => file.name.toLowerCase().endsWith(ext));
+
+            if (!hasValidExtension) {
+                alert('Please upload an Excel (.xlsx, .xls) or CSV file');
+                return;
+            }
+
+            // Show progress
+            document.getElementById('uploadProgress').classList.add('active');
+            document.getElementById('uploadResult').classList.remove('active');
+            document.getElementById('uploadProgressFill').style.width = '30%';
+            document.getElementById('uploadStatusText').textContent = 'Reading file...';
+
+            try {
+                const formData = new FormData();
+                formData.append('file', file);
+
+                document.getElementById('uploadProgressFill').style.width = '50%';
+                document.getElementById('uploadStatusText').textContent = 'AI is normalizing your data...';
+
+                const response = await fetch('/api/portfolio/bulk-normalize', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                document.getElementById('uploadProgressFill').style.width = '90%';
+
+                const data = await response.json();
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                document.getElementById('uploadProgressFill').style.width = '100%';
+                document.getElementById('uploadStatusText').textContent = 'Done!';
+
+                // Store normalized data
+                normalizedData = data.stocks || [];
+
+                // Show results after short delay
+                setTimeout(() => {
+                    document.getElementById('uploadProgress').classList.remove('active');
+                    showNormalizedResults(normalizedData);
+                }, 500);
+
+            } catch (error) {
+                console.error('Upload error:', error);
+                document.getElementById('uploadProgress').classList.remove('active');
+                alert('Failed to process file: ' + error.message);
+            }
+
+            // Reset file input
+            document.getElementById('fileInput').value = '';
+        }
+
+        let bulkSearchTimeout = null;
+        let activeBulkSearchRow = null;
+
+        function showNormalizedResults(stocks) {
+            const result = document.getElementById('uploadResult');
+            const tbody = document.getElementById('uploadPreviewBody');
+            const count = document.getElementById('uploadResultCount');
+
+            updateBulkCount();
+            renderBulkRows();
+            result.classList.add('active');
+        }
+
+        function updateBulkCount() {
+            const count = document.getElementById('uploadResultCount');
+            count.textContent = `${normalizedData.length} positions`;
+        }
+
+        function renderBulkRows() {
+            const tbody = document.getElementById('uploadPreviewBody');
+            tbody.innerHTML = normalizedData.map((s, idx) => `
+                <tr data-idx="${idx}">
+                    <td class="editable-cell" style="position: relative;">
+                        <input type="text" class="edit-input symbol-input"
+                               value="${s.symbol}"
+                               data-idx="${idx}"
+                               data-field="symbol"
+                               oninput="onBulkSymbolInput(this, ${idx})"
+                               onfocus="onBulkSymbolFocus(${idx})"
+                               onblur="onBulkSymbolBlur(${idx})"
+                               autocomplete="off">
+                        <div class="bulk-symbol-results" id="bulkSymbolResults_${idx}"></div>
+                    </td>
+                    <td>
+                        <input type="number" class="edit-input"
+                               value="${s.quantity}"
+                               data-idx="${idx}"
+                               data-field="quantity"
+                               onchange="updateBulkField(${idx}, 'quantity', this.value)"
+                               step="any" min="0">
+                    </td>
+                    <td>
+                        <input type="number" class="edit-input"
+                               value="${parseFloat(s.price_usd).toFixed(2)}"
+                               data-idx="${idx}"
+                               data-field="price_usd"
+                               onchange="updateBulkField(${idx}, 'price_usd', this.value)"
+                               step="0.01" min="0">
+                    </td>
+                    <td>
+                        <button class="btn-delete-row" onclick="deleteBulkRow(${idx})" title="Remove">×</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function updateBulkField(idx, field, value) {
+            if (field === 'quantity' || field === 'price_usd') {
+                normalizedData[idx][field] = parseFloat(value) || 0;
+            } else {
+                normalizedData[idx][field] = value;
+            }
+        }
+
+        function deleteBulkRow(idx) {
+            normalizedData.splice(idx, 1);
+            renderBulkRows();
+            updateBulkCount();
+        }
+
+        function addBulkRow() {
+            normalizedData.push({ symbol: '', quantity: 1, price_usd: 0 });
+            renderBulkRows();
+            updateBulkCount();
+            // Focus the new symbol input
+            setTimeout(() => {
+                const inputs = document.querySelectorAll('.symbol-input');
+                if (inputs.length > 0) {
+                    inputs[inputs.length - 1].focus();
+                }
+            }, 50);
+        }
+
+        async function onBulkSymbolInput(input, idx) {
+            clearTimeout(bulkSearchTimeout);
+            const query = input.value.trim();
+            const resultsEl = document.getElementById(`bulkSymbolResults_${idx}`);
+
+            if (query.length < 1) {
+                resultsEl.classList.remove('show');
+                return;
+            }
+
+            activeBulkSearchRow = idx;
+            bulkSearchTimeout = setTimeout(async () => {
+                try {
+                    const response = await fetch(`/api/symbols/search?q=${encodeURIComponent(query)}`);
+                    const results = await response.json();
+
+                    if (activeBulkSearchRow !== idx) return; // User moved on
+
+                    if (results.length === 0) {
+                        resultsEl.innerHTML = '<div class="bulk-symbol-item" style="color: var(--text-muted);">No results</div>';
+                    } else {
+                        resultsEl.innerHTML = results.slice(0, 5).map(stock => `
+                            <div class="bulk-symbol-item" onmousedown="selectBulkSymbol(${idx}, '${stock.symbol}', '${stock.name.replace(/'/g, "\\'")}')">
+                                <span class="sym">${stock.symbol}</span>
+                                <span class="nm">${stock.name.substring(0, 25)}${stock.name.length > 25 ? '...' : ''}</span>
+                            </div>
+                        `).join('');
+                    }
+                    resultsEl.classList.add('show');
+                } catch (error) {
+                    console.error('Bulk symbol search failed:', error);
+                }
+            }, 250);
+        }
+
+        function onBulkSymbolFocus(idx) {
+            activeBulkSearchRow = idx;
+        }
+
+        function onBulkSymbolBlur(idx) {
+            // Delay hiding to allow click on result
+            setTimeout(() => {
+                const resultsEl = document.getElementById(`bulkSymbolResults_${idx}`);
+                if (resultsEl) resultsEl.classList.remove('show');
+            }, 200);
+        }
+
+        function selectBulkSymbol(idx, symbol, name) {
+            normalizedData[idx].symbol = symbol;
+            normalizedData[idx].name = name;
+
+            const input = document.querySelector(`input.symbol-input[data-idx="${idx}"]`);
+            if (input) input.value = symbol;
+
+            const resultsEl = document.getElementById(`bulkSymbolResults_${idx}`);
+            if (resultsEl) resultsEl.classList.remove('show');
+        }
+
+        function downloadNormalizedCSV() {
+            if (normalizedData.length === 0) return;
+
+            const csv = 'Symbol,Quantity,Price_USD\n' +
+                normalizedData.map(s => `${s.symbol},${s.quantity},${s.price_usd}`).join('\n');
+
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'normalized_portfolio.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        async function importToPortfolio() {
+            if (normalizedData.length === 0) return;
+
+            const btn = document.getElementById('importBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ Importing...';
+
+            try {
+                const response = await fetch('/api/portfolio/bulk-import', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ stocks: normalizedData })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                btn.textContent = '✅ Imported!';
+
+                // Refresh portfolio
+                setTimeout(() => {
+                    loadPortfolio();
+                    document.getElementById('uploadResult').classList.remove('active');
+                    normalizedData = [];
+                    btn.disabled = false;
+                    btn.textContent = '✨ Import to Portfolio';
+                }, 1000);
+
+            } catch (error) {
+                console.error('Import error:', error);
+                alert('Failed to import: ' + error.message);
+                btn.disabled = false;
+                btn.textContent = '✨ Import to Portfolio';
+            }
+        }
+
+        function sortTable(column) {
+            if (sortColumn === column) {
+                sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortColumn = column;
+                sortDirection = 'desc';
+            }
+            renderFlatView(currentHoldings);
+        }
+
+        function renderFlatView(holdings) {
+            const container = document.getElementById('portfolioContent');
+
+            // Sort holdings
+            const sorted = [...holdings].sort((a, b) => {
+                let aVal, bVal;
+                switch (sortColumn) {
+                    case 'symbol':
+                        aVal = a.symbol || '';
+                        bVal = b.symbol || '';
+                        return sortDirection === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+                    case 'category':
+                        aVal = a.category_name || 'Uncategorized';
+                        bVal = b.category_name || 'Uncategorized';
+                        return sortDirection === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+                    case 'quantity':
+                        aVal = a.quantity || 0;
+                        bVal = b.quantity || 0;
+                        break;
+                    case 'price':
+                        aVal = a.current_price || 0;
+                        bVal = b.current_price || 0;
+                        break;
+                    case 'market_value':
+                        aVal = a.market_value || 0;
+                        bVal = b.market_value || 0;
+                        break;
+                    case 'daily_change':
+                        aVal = a.daily_change_total || 0;
+                        bVal = b.daily_change_total || 0;
+                        break;
+                    case 'gain_loss':
+                        aVal = a.gain_loss || 0;
+                        bVal = b.gain_loss || 0;
+                        break;
+                    case 'dividend_yield':
+                        aVal = a.dividend_yield || 0;
+                        bVal = b.dividend_yield || 0;
+                        break;
+                    default:
+                        aVal = a.market_value || 0;
+                        bVal = b.market_value || 0;
+                }
+                return sortDirection === 'asc' ? aVal - bVal : bVal - aVal;
+            });
+
+            const getSortClass = (col) => {
+                if (sortColumn !== col) return 'sortable';
+                return 'sortable sort-' + sortDirection;
+            };
+
+            const html = `
+                <table class="data-table sortable-table">
+                    <thead>
+                        <tr>
+                            <th class="${getSortClass('symbol')}" onclick="sortTable('symbol')">Symbol</th>
+                            <th class="${getSortClass('category')}" onclick="sortTable('category')">Category</th>
+                            <th class="${getSortClass('quantity')}" onclick="sortTable('quantity')">Qty</th>
+                            <th class="${getSortClass('price')}" onclick="sortTable('price')">Price</th>
+                            <th class="${getSortClass('market_value')}" onclick="sortTable('market_value')">Value</th>
+                            <th class="${getSortClass('daily_change')}" onclick="sortTable('daily_change')">Today</th>
+                            <th class="${getSortClass('gain_loss')}" onclick="sortTable('gain_loss')">Gain</th>
+                            <th>Analyst</th>
+                            <th class="${getSortClass('dividend_yield')}" onclick="sortTable('dividend_yield')">Div</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${sorted.map(h => `
+                            <tr>
+                                <td class="symbol-cell">${h.symbol}${h.tax_exempt ? '<span class="tax-badge" title="Tax Exempt">TE</span>' : ''}</td>
+                                <td><span style="color: ${h.category_color || '#6e7681'};">${h.category_name || 'Uncategorized'}</span></td>
+                                <td>${h.quantity}</td>
+                                <td>${h.current_price ? '$' + h.current_price.toFixed(2) : '-'}</td>
+                                <td>$${h.market_value?.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) || '0'}</td>
+                                <td class="${(h.daily_change_total || 0) >= 0 ? 'text-up' : 'text-down'}">
+                                    ${h.daily_change_total !== null && h.daily_change_total !== undefined ?
+                                        ((h.daily_change_total >= 0 ? '+$' : '-$') + Math.abs(h.daily_change_total).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})) +
+                                        '<br><span style="font-size:10px;">(' + (h.change_pct >= 0 ? '+' : '') + (h.change_pct?.toFixed(2) || '0') + '%)</span>'
+                                    : '-'}
+                                </td>
+                                <td class="${(h.gain_loss || 0) >= 0 ? 'text-up' : 'text-down'}">
+                                    ${h.gain_loss !== null && h.gain_loss !== undefined ?
+                                        ((h.gain_loss >= 0 ? '+$' : '-$') + Math.abs(h.gain_loss).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})) +
+                                        '<br><span style="font-size:10px;">(' + (h.gain_loss_pct >= 0 ? '+' : '') + (h.gain_loss_pct?.toFixed(1) || '0') + '%)</span>'
+                                    : '-'}
+                                </td>
+                                <td>
+                                    ${h.analyst_rating ? `<span style="
+                                        background: ${h.analyst_rating_color}22;
+                                        color: ${h.analyst_rating_color};
+                                        padding: 2px 6px;
+                                        border-radius: 4px;
+                                        font-size: 11px;
+                                        font-weight: 500;
+                                    ">${h.analyst_rating}</span>` : '<span style="color: var(--text-muted);">-</span>'}
+                                </td>
+                                <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
+                                <td class="actions-cell">
+                                    <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.quantity}, ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
+                                        🤖 Analyze with AI
+                                    </button>
+                                    <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
+                                    <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
+                                </td>
+                            </tr>
+                            <tr class="analysis-row" id="analysis-row-${h.id}">
+                                <td colspan="10">
+                                    <div class="analysis-container">
+                                        <div class="analysis-header">
+                                            <h4>🤖 AI Analysis for ${h.symbol}</h4>
+                                            <button class="btn-analysis secondary" onclick="closeAnalysis(${h.id})">✕ Close</button>
+                                        </div>
+                                        <div class="analysis-content" id="analysis-content-${h.id}">
+                                            <div class="analysis-loading">
+                                                <div class="spinner"></div>
+                                                <span>Analyzing ${h.symbol}...</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
 
             container.innerHTML = html;
         }
@@ -1009,6 +2165,101 @@
                         legend: {
                             position: 'bottom',
                             labels: { color: 'rgba(255,255,255,0.7)', padding: 10, font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateStockChart(holdings) {
+            if (!holdings || holdings.length === 0) return;
+
+            // Sort by market value descending
+            const sorted = [...holdings]
+                .filter(h => h.market_value > 0)
+                .sort((a, b) => b.market_value - a.market_value);
+
+            const totalValue = sorted.reduce((sum, h) => sum + h.market_value, 0);
+            if (totalValue === 0) return;
+
+            // Find stocks that make up ~80% of portfolio, rest goes to "Others"
+            const targetPct = 0.80;
+            let cumulative = 0;
+            const topStocks = [];
+            const otherStocks = [];
+
+            for (const h of sorted) {
+                const pct = h.market_value / totalValue;
+                if (cumulative < targetPct && topStocks.length < 8) {
+                    topStocks.push(h);
+                    cumulative += pct;
+                } else {
+                    otherStocks.push(h);
+                }
+            }
+
+            // Build chart data
+            const stockColors = [
+                '#7C5CFF', '#4ADE80', '#FB7185', '#FBBF24', '#38BDF8',
+                '#A78BFA', '#F472B6', '#34D399', '#F97316'
+            ];
+
+            const labels = topStocks.map(h => h.symbol);
+            const values = topStocks.map(h => h.market_value);
+            const colors = topStocks.map((_, i) => stockColors[i % stockColors.length]);
+
+            // Add "Others" if there are remaining stocks
+            if (otherStocks.length > 0) {
+                const othersValue = otherStocks.reduce((sum, h) => sum + h.market_value, 0);
+                labels.push(`Others (${otherStocks.length})`);
+                values.push(othersValue);
+                colors.push('#6e7681');
+            }
+
+            if (stockChart) stockChart.destroy();
+
+            const ctx = document.getElementById('stockChart').getContext('2d');
+            stockChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: colors,
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: 'rgba(255,255,255,0.7)', padding: 8, font: { size: 10 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                title: function(context) {
+                                    return context[0].label;
+                                },
+                                label: function(context) {
+                                    const label = context.label;
+                                    const value = context.raw;
+                                    const pct = ((value / totalValue) * 100).toFixed(1);
+
+                                    // Check if this is the "Others" segment
+                                    if (label.startsWith('Others')) {
+                                        const lines = [`Total: $${value.toLocaleString()} (${pct}%)`, ''];
+                                        otherStocks.forEach(h => {
+                                            const stockPct = ((h.market_value / totalValue) * 100).toFixed(1);
+                                            lines.push(`${h.symbol}: $${h.market_value.toLocaleString()} (${stockPct}%)`);
+                                        });
+                                        return lines;
+                                    }
+
+                                    return `$${value.toLocaleString()} (${pct}%)`;
+                                }
+                            }
                         }
                     }
                 }
@@ -1088,36 +2339,13 @@
         setInterval(loadPortfolio, 60000);
 
         async function loadPortfolioSummary() {
-            try {
-                const response = await fetch('/api/portfolio/summary');
-                const data = await response.json();
-
-                const formatChange = (change) => {
-                    if (!change) return '-';
-                    const sign = change.change >= 0 ? '+' : '';
-                    return `${sign}${change.pct.toFixed(1)}%`;
-                };
-
-                const change1d = document.getElementById('change1d');
-                const change1w = document.getElementById('change1w');
-                const change1m = document.getElementById('change1m');
-
-                if (data.history.day) {
-                    change1d.textContent = formatChange(data.history.day);
-                    change1d.className = data.history.day.change >= 0 ? 'positive' : 'negative';
-                }
-                if (data.history.week) {
-                    change1w.textContent = formatChange(data.history.week);
-                    change1w.className = data.history.week.change >= 0 ? 'positive' : 'negative';
-                }
-                if (data.history.month) {
-                    change1m.textContent = formatChange(data.history.month);
-                    change1m.className = data.history.month.change >= 0 ? 'positive' : 'negative';
-                }
-            } catch (error) {
-                console.error('Failed to load summary:', error);
-            }
+            // Summary data is now loaded via the chart
+            // This function kept for compatibility
         }
+
+        let chartDataPoints = [];
+        let activeTooltipIndex = null;
+        const analysisCache = {}; // Cache for AI analysis results
 
         function setHistoryRange(days) {
             historyDays = days;
@@ -1127,58 +2355,295 @@
             loadHistoryChart();
         }
 
+        function formatChartDate(timestamp, format = 'full') {
+            const date = new Date(timestamp + 'Z');
+            if (format === 'time') {
+                return date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            }
+            if (format === 'short') {
+                return date.toLocaleDateString([], {month: 'short', day: 'numeric'});
+            }
+            if (format === 'full') {
+                return date.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'}) +
+                       ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            }
+            return date.toLocaleDateString();
+        }
+
+        function updateChartDisplay(dataPoint, isHover = false) {
+            const valueEl = document.getElementById('chartCurrentValue');
+            const changeEl = document.getElementById('chartChangeValue');
+
+            if (!dataPoint) return;
+
+            valueEl.textContent = '$' + dataPoint.stocks_value.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+
+            if (chartDataPoints.length > 0) {
+                const firstPoint = chartDataPoints[0];
+                const change = dataPoint.stocks_value - firstPoint.stocks_value;
+                const changePct = firstPoint.stocks_value > 0 ? (change / firstPoint.stocks_value) * 100 : 0;
+                const isPositive = change >= 0;
+
+                changeEl.innerHTML = `<span class="${isPositive ? 'text-up' : 'text-down'}">${isPositive ? '+' : ''}$${Math.abs(change).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})} (${isPositive ? '+' : ''}${changePct.toFixed(2)}%)</span>`;
+            }
+        }
+
+        function showChartTooltip(index, x, y) {
+            if (index === activeTooltipIndex) return;
+            activeTooltipIndex = index;
+
+            const tooltip = document.getElementById('chartTooltip');
+            const dataPoint = chartDataPoints[index];
+
+            if (!dataPoint) {
+                tooltip.classList.remove('visible');
+                return;
+            }
+
+            let holdingsHtml = '';
+            if (dataPoint.top_holdings && dataPoint.top_holdings.length > 0) {
+                holdingsHtml = `<div class="chart-tooltip-title">Top Holdings</div>`;
+                dataPoint.top_holdings.forEach(h => {
+                    const changeClass = (h.change_pct || 0) >= 0 ? 'text-up' : 'text-down';
+                    const changeSign = (h.change_pct || 0) >= 0 ? '+' : '';
+                    holdingsHtml += `
+                        <div class="chart-tooltip-holding">
+                            <span class="symbol">${h.symbol}</span>
+                            <span>
+                                <span class="value">$${h.value.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</span>
+                                <span class="change ${changeClass}">${changeSign}${(h.change_pct || 0).toFixed(1)}%</span>
+                            </span>
+                        </div>
+                    `;
+                });
+            }
+
+            tooltip.innerHTML = `
+                <div class="chart-tooltip-header">
+                    <span class="chart-tooltip-date">${formatChartDate(dataPoint.timestamp, 'full')}</span>
+                </div>
+                <div class="chart-tooltip-value">$${dataPoint.stocks_value.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</div>
+                ${holdingsHtml}
+            `;
+
+            // Position tooltip
+            const chartWrapper = document.querySelector('.chart-wrapper');
+            const rect = chartWrapper.getBoundingClientRect();
+            const tooltipWidth = 220;
+
+            let left = x - tooltipWidth / 2;
+            if (left < 10) left = 10;
+            if (left + tooltipWidth > rect.width - 10) left = rect.width - tooltipWidth - 10;
+
+            tooltip.style.left = left + 'px';
+            tooltip.style.top = Math.max(10, y - 150) + 'px';
+            tooltip.classList.add('visible');
+
+            updateChartDisplay(dataPoint, true);
+        }
+
+        function hideChartTooltip() {
+            activeTooltipIndex = null;
+            document.getElementById('chartTooltip').classList.remove('visible');
+            if (chartDataPoints.length > 0) {
+                updateChartDisplay(chartDataPoints[chartDataPoints.length - 1]);
+            }
+        }
+
+        function updateTimeline() {
+            const timeline = document.getElementById('chartTimeline');
+            const dateRange = document.getElementById('chartDateRange');
+
+            if (chartDataPoints.length === 0) {
+                timeline.innerHTML = '';
+                dateRange.textContent = '';
+                return;
+            }
+
+            const first = chartDataPoints[0];
+            const last = chartDataPoints[chartDataPoints.length - 1];
+
+            // Date range display
+            const startDate = new Date(first.timestamp + 'Z');
+            const endDate = new Date(last.timestamp + 'Z');
+            dateRange.textContent = `${startDate.toLocaleDateString([], {month: 'short', day: 'numeric', year: 'numeric'})} - ${endDate.toLocaleDateString([], {month: 'short', day: 'numeric', year: 'numeric'})}`;
+
+            // Timeline labels
+            const timeLabels = [];
+            const numLabels = Math.min(6, chartDataPoints.length);
+            const step = Math.floor(chartDataPoints.length / (numLabels - 1)) || 1;
+
+            for (let i = 0; i < chartDataPoints.length; i += step) {
+                const point = chartDataPoints[i];
+                const date = new Date(point.timestamp + 'Z');
+                let label;
+                if (historyDays === 1) {
+                    label = date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                } else if (historyDays <= 7) {
+                    label = date.toLocaleDateString([], {weekday: 'short', hour: '2-digit', minute:'2-digit'});
+                } else if (historyDays <= 90) {
+                    label = date.toLocaleDateString([], {month: 'short', day: 'numeric'});
+                } else {
+                    label = date.toLocaleDateString([], {month: 'short', year: '2-digit'});
+                }
+                timeLabels.push(label);
+            }
+
+            // Always include last point
+            if (chartDataPoints.length > 1) {
+                const lastDate = new Date(last.timestamp + 'Z');
+                let lastLabel;
+                if (historyDays === 1) {
+                    lastLabel = lastDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                } else if (historyDays <= 7) {
+                    lastLabel = lastDate.toLocaleDateString([], {weekday: 'short', hour: '2-digit', minute:'2-digit'});
+                } else if (historyDays <= 90) {
+                    lastLabel = lastDate.toLocaleDateString([], {month: 'short', day: 'numeric'});
+                } else {
+                    lastLabel = lastDate.toLocaleDateString([], {month: 'short', year: '2-digit'});
+                }
+                if (timeLabels[timeLabels.length - 1] !== lastLabel) {
+                    timeLabels.push(lastLabel);
+                }
+            }
+
+            timeline.innerHTML = timeLabels.map(l => `<span>${l}</span>`).join('');
+        }
+
         async function loadHistoryChart() {
             try {
                 const response = await fetch(`/api/portfolio/history/chart?days=${historyDays}`);
                 const data = await response.json();
 
-                if (data.labels.length === 0) return;
+                chartDataPoints = data.data_points || [];
 
-                const labels = data.labels.map(ts => {
-                    const date = new Date(ts + 'Z');
-                    if (historyDays === 1) return date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-                    return date.toLocaleDateString([], {month: 'short', day: 'numeric'});
-                });
+                if (chartDataPoints.length === 0) {
+                    document.getElementById('chartCurrentValue').textContent = '$0';
+                    document.getElementById('chartChangeValue').textContent = '';
+                    document.getElementById('chartTimeline').innerHTML = '<span style="color: var(--text-muted);">No data available</span>';
+                    return;
+                }
+
+                // Update display with latest value
+                updateChartDisplay(chartDataPoints[chartDataPoints.length - 1]);
+                updateTimeline();
+
+                const labels = chartDataPoints.map((_, i) => i);
+                const values = chartDataPoints.map(p => p.stocks_value);
+
+                // Calculate gradient color based on performance
+                const firstVal = values[0] || 0;
+                const lastVal = values[values.length - 1] || 0;
+                const isPositive = lastVal >= firstVal;
+                const mainColor = isPositive ? '74, 222, 128' : '251, 113, 133';
 
                 if (historyChart) historyChart.destroy();
 
                 const ctx = document.getElementById('historyChart').getContext('2d');
+
+                // Create gradient
+                const gradient = ctx.createLinearGradient(0, 0, 0, 280);
+                gradient.addColorStop(0, `rgba(${mainColor}, 0.3)`);
+                gradient.addColorStop(0.5, `rgba(${mainColor}, 0.1)`);
+                gradient.addColorStop(1, `rgba(${mainColor}, 0)`);
+
                 historyChart = new Chart(ctx, {
                     type: 'line',
                     data: {
                         labels: labels,
                         datasets: [{
-                            label: 'Value',
-                            data: data.values,
-                            borderColor: 'rgba(124, 92, 255, 0.8)',
-                            backgroundColor: 'rgba(124, 92, 255, 0.1)',
+                            label: 'Portfolio Value',
+                            data: values,
+                            borderColor: `rgba(${mainColor}, 1)`,
+                            backgroundColor: gradient,
                             fill: true,
-                            tension: 0.4,
-                            pointRadius: 0
+                            tension: 0.3,
+                            pointRadius: 0,
+                            pointHoverRadius: 8,
+                            pointHoverBackgroundColor: `rgba(${mainColor}, 1)`,
+                            pointHoverBorderColor: '#fff',
+                            pointHoverBorderWidth: 3,
+                            borderWidth: 3
                         }]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
+                        interaction: {
+                            mode: 'index',
+                            intersect: false
+                        },
                         plugins: {
                             legend: { display: false },
-                            tooltip: {
-                                backgroundColor: 'rgba(17, 18, 20, 0.95)',
-                                borderColor: 'rgba(255, 255, 255, 0.1)',
-                                borderWidth: 1,
-                                callbacks: {
-                                    label: (ctx) => '$' + ctx.parsed.y.toLocaleString()
+                            tooltip: { enabled: false }
+                        },
+                        scales: {
+                            x: {
+                                display: false
+                            },
+                            y: {
+                                display: true,
+                                position: 'right',
+                                grid: {
+                                    color: 'rgba(255, 255, 255, 0.05)',
+                                    drawBorder: false
+                                },
+                                ticks: {
+                                    color: 'rgba(255, 255, 255, 0.4)',
+                                    font: { size: 10 },
+                                    callback: (val) => '$' + (val / 1000).toFixed(0) + 'k',
+                                    maxTicksLimit: 5
                                 }
                             }
                         },
-                        scales: {
-                            x: { display: false },
-                            y: { display: false }
+                        onHover: (event, elements) => {
+                            if (elements.length > 0) {
+                                const index = elements[0].index;
+                                const x = elements[0].element.x;
+                                const y = elements[0].element.y;
+                                showChartTooltip(index, x, y);
+                            }
                         }
                     }
                 });
+
+                // Hide tooltip when mouse leaves chart
+                const chartCanvas = document.getElementById('historyChart');
+                chartCanvas.addEventListener('mouseleave', hideChartTooltip);
+
             } catch (error) {
                 console.error('Failed to load chart:', error);
+            }
+        }
+
+        // Test account function - erase all portfolio data
+        async function eraseAllPortfolio() {
+            if (!confirm('⚠️ Are you sure you want to delete ALL portfolio data?\n\nThis action cannot be undone!')) {
+                return;
+            }
+
+            // Double confirm for safety
+            if (!confirm('This will permanently delete:\n• All stock holdings\n• All portfolio history\n\nClick OK to proceed.')) {
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/portfolio/all', {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    alert('✅ All portfolio data has been deleted.');
+                    loadPortfolio();
+                    loadPortfolioSummary();
+                    loadHistoryChart();
+                } else {
+                    alert('Error: ' + (data.error || 'Failed to delete'));
+                }
+            } catch (error) {
+                console.error('Erase error:', error);
+                alert('Failed to erase portfolio data');
             }
         }
     </script>

@@ -3817,6 +3817,28 @@ async def update_portfolio_item(item_id: int, request: Request):
         return {"success": False, "error": str(e)}
 
 
+@app.delete("/api/portfolio/all")
+async def delete_all_portfolio(request: Request, user: dict = Depends(require_auth)):
+    """Delete all portfolio data for testing. Only available to john@rapydo.io."""
+    # Security check - only allow john@rapydo.io
+    if user.get('email') != 'john@rapydo.io':
+        raise HTTPException(status_code=403, detail="This action is only available for test accounts")
+
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    try:
+        with get_db() as conn:
+            # Delete portfolio holdings
+            conn.execute(f"DELETE FROM portfolio WHERE user_id = {placeholder}", (user_id,))
+            # Delete portfolio snapshots
+            conn.execute(f"DELETE FROM portfolio_snapshots WHERE user_id = {placeholder}", (user_id,))
+            conn.commit()
+        return {"success": True, "message": "All portfolio data deleted"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 @app.delete("/api/portfolio/{item_id}")
 async def delete_portfolio_item(item_id: int):
     """Remove a stock from the portfolio."""
@@ -3913,8 +3935,9 @@ async def create_user(request: Request):
 # ============== PORTFOLIO HISTORY ==============
 
 @app.get("/api/portfolio/history")
-async def get_portfolio_history(user_id: int = DEFAULT_USER_ID, limit: int = 100):
+async def get_portfolio_history(request: Request, limit: int = 100, user: dict = Depends(require_auth)):
     """Get portfolio value history (snapshots over time)."""
+    user_id = user['id']
     with get_db() as conn:
         rows = conn.execute("""
             SELECT id, total_value, total_cost, total_gain, total_gain_pct,
@@ -3929,47 +3952,97 @@ async def get_portfolio_history(user_id: int = DEFAULT_USER_ID, limit: int = 100
 
 
 @app.get("/api/portfolio/history/chart")
-async def get_portfolio_chart_data(user_id: int = DEFAULT_USER_ID, days: int = 30):
-    """Get portfolio value data for charting."""
+async def get_portfolio_chart_data(request: Request, days: int = 30, user: dict = Depends(require_auth)):
+    """Get portfolio value data for charting with top holdings per snapshot."""
+    user_id = user['id']
     with get_db() as conn:
         if USE_POSTGRES:
-            rows = conn.execute(f"""
-                SELECT total_value, total_cost, total_gain, total_gain_pct, created_at
-                FROM portfolio_snapshots
-                WHERE user_id = %s
-                  AND created_at >= NOW() - INTERVAL '{days} days'
-                ORDER BY created_at ASC
-            """, (user_id,)).fetchall()
+            if days == 0:  # "All" time
+                rows = conn.execute("""
+                    SELECT total_value, total_cost, total_gain, total_gain_pct, stocks_value, snapshot_data, created_at
+                    FROM portfolio_snapshots
+                    WHERE user_id = %s
+                    ORDER BY created_at ASC
+                """, (user_id,)).fetchall()
+            else:
+                rows = conn.execute(f"""
+                    SELECT total_value, total_cost, total_gain, total_gain_pct, stocks_value, snapshot_data, created_at
+                    FROM portfolio_snapshots
+                    WHERE user_id = %s
+                      AND created_at >= NOW() - INTERVAL '{days} days'
+                    ORDER BY created_at ASC
+                """, (user_id,)).fetchall()
         else:
-            rows = conn.execute("""
-                SELECT total_value, total_cost, total_gain, total_gain_pct, created_at
-                FROM portfolio_snapshots
-                WHERE user_id = ?
-                  AND created_at >= datetime('now', ?)
-                ORDER BY created_at ASC
-            """, (user_id, f'-{days} days')).fetchall()
+            if days == 0:  # "All" time
+                rows = conn.execute("""
+                    SELECT total_value, total_cost, total_gain, total_gain_pct, stocks_value, snapshot_data, created_at
+                    FROM portfolio_snapshots
+                    WHERE user_id = ?
+                    ORDER BY created_at ASC
+                """, (user_id,)).fetchall()
+            else:
+                rows = conn.execute("""
+                    SELECT total_value, total_cost, total_gain, total_gain_pct, stocks_value, snapshot_data, created_at
+                    FROM portfolio_snapshots
+                    WHERE user_id = ?
+                      AND created_at >= datetime('now', ?)
+                    ORDER BY created_at ASC
+                """, (user_id, f'-{days} days')).fetchall()
 
-    return {
-        "labels": [row["created_at"] for row in rows],
-        "values": [row["total_value"] for row in rows],
-        "costs": [row["total_cost"] for row in rows],
-        "gains": [row["total_gain"] for row in rows],
-        "gain_pcts": [row["total_gain_pct"] for row in rows]
-    }
+    # Process rows and extract top holdings for each snapshot
+    data_points = []
+    for row in rows:
+        point = {
+            "timestamp": row["created_at"],
+            "total_value": row["total_value"] or 0,
+            "stocks_value": row["stocks_value"] or row["total_value"] or 0,
+            "total_cost": row["total_cost"] or 0,
+            "total_gain": row["total_gain"] or 0,
+            "total_gain_pct": row["total_gain_pct"] or 0,
+            "top_holdings": []
+        }
+
+        # Parse snapshot_data to get top holdings
+        if row["snapshot_data"]:
+            try:
+                holdings = json.loads(row["snapshot_data"])
+                if isinstance(holdings, list):
+                    # Sort by market_value and get top 5
+                    sorted_holdings = sorted(
+                        [h for h in holdings if h.get("market_value", 0) > 0],
+                        key=lambda x: x.get("market_value", 0),
+                        reverse=True
+                    )[:5]
+                    point["top_holdings"] = [
+                        {
+                            "symbol": h.get("symbol", ""),
+                            "value": h.get("market_value", 0),
+                            "change_pct": h.get("change_pct", 0)
+                        }
+                        for h in sorted_holdings
+                    ]
+            except (json.JSONDecodeError, TypeError):
+                pass
+
+        data_points.append(point)
+
+    return {"data_points": data_points}
 
 
 @app.get("/api/portfolio/history/{snapshot_id}")
-async def get_portfolio_snapshot(snapshot_id: int):
+async def get_portfolio_snapshot(request: Request, snapshot_id: int, user: dict = Depends(require_auth)):
     """Get a specific portfolio snapshot with full details."""
     import json
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     with get_db() as conn:
-        row = conn.execute("""
+        row = conn.execute(f"""
             SELECT id, user_id, total_value, total_cost, total_gain, total_gain_pct,
                    holdings_count, snapshot_data, created_at
             FROM portfolio_snapshots
-            WHERE id = ?
-        """, (snapshot_id,)).fetchone()
+            WHERE id = {placeholder} AND user_id = {placeholder}
+        """, (snapshot_id, user_id)).fetchone()
 
     if not row:
         return {"error": "Snapshot not found"}
@@ -3983,12 +4056,221 @@ async def get_portfolio_snapshot(snapshot_id: int):
 
 
 @app.post("/api/portfolio/snapshot")
-async def trigger_snapshot(user_id: int = DEFAULT_USER_ID):
+async def trigger_snapshot(request: Request, user: dict = Depends(require_auth)):
     """Manually trigger a portfolio snapshot."""
+    user_id = user['id']
     success = save_portfolio_snapshot(user_id)
     if success:
         return {"success": True, "message": "Snapshot saved"}
     return {"success": False, "error": "No portfolio holdings to snapshot"}
+
+
+@app.post("/api/portfolio/analyze")
+async def analyze_position(request: Request, user: dict = Depends(require_auth)):
+    """Analyze a stock position using Claude AI."""
+    import anthropic
+
+    if not ANTHROPIC_API_KEY:
+        return {"error": "AI analysis not configured. Please set ANTHROPIC_API_KEY."}
+
+    try:
+        body = await request.json()
+        symbol = body.get("symbol", "")
+        quantity = body.get("quantity", 0)
+
+        if not symbol:
+            return {"error": "Symbol is required"}
+
+        prompt = f"""I have {quantity} stocks of {symbol}. I want you to look on the last year performance of this company, in terms of revenue growth, profitability, beating or missing analysts expectation. I also want you to go to their Investors Relation page online, and summarize in simple words, for everyday joe what the CEO said, and what is their forward looking statement for this company.
+
+Make it short and crisp for non-investors.
+
+Format your response using Markdown with:
+- Clear section headers (use ##)
+- Bullet points for key information
+- Emojis where they add clarity (📈 📉 💰 🎯 📊 💡 ⚠️)
+- Bold for important numbers and insights
+- Keep paragraphs short
+- Make it feel like a friendly report, not raw data"""
+
+        client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+
+        message = client.messages.create(
+            model="claude-sonnet-4-20250514",
+            max_tokens=1024,
+            messages=[
+                {"role": "user", "content": prompt}
+            ]
+        )
+
+        analysis = message.content[0].text
+        return {"analysis": analysis, "symbol": symbol}
+
+    except anthropic.APIError as e:
+        print(f"Anthropic API error: {e}")
+        return {"error": "AI service temporarily unavailable. Please try again."}
+    except Exception as e:
+        print(f"Analysis error: {e}")
+        return {"error": f"Analysis failed: {str(e)}"}
+
+
+@app.post("/api/portfolio/bulk-normalize")
+async def bulk_normalize_portfolio(request: Request, file: UploadFile = File(...), user: dict = Depends(require_auth)):
+    """Upload a file and use Claude to normalize stock data."""
+    import anthropic
+    import io
+
+    if not ANTHROPIC_API_KEY:
+        return {"error": "AI service not configured. Please set ANTHROPIC_API_KEY."}
+
+    import json  # Import before try block for use in except clause
+
+    try:
+        # Read file content
+        content = await file.read()
+        filename = file.filename.lower()
+
+        # Parse file based on type
+        if filename.endswith('.csv'):
+            import csv
+            text_content = content.decode('utf-8', errors='ignore')
+            file_data = text_content
+        elif filename.endswith(('.xlsx', '.xls')):
+            import pandas as pd
+            df = pd.read_excel(io.BytesIO(content))
+            file_data = df.to_csv(index=False)
+        else:
+            return {"error": "Unsupported file format. Please upload .xlsx, .xls, or .csv"}
+
+        # Send to Claude for normalization
+        prompt = f"""I have a portfolio file that needs to be normalized. The file may be in any language (Hebrew, English, Spanish, etc.) and any format.
+
+Please extract and normalize the stock/investment data to this exact format:
+- symbol: The stock ticker symbol (e.g., AAPL, MSFT, TEVA.TA for Tel Aviv stocks, BTC-USD for crypto)
+- quantity: Number of shares/units owned
+- price_usd: Purchase price per share in USD (if the price is in another currency like NIS or EUR, convert it to USD using approximate current rates: 1 USD = 3.7 NIS, 1 USD = 0.92 EUR)
+
+Return ONLY a JSON array with objects containing: symbol, quantity, price_usd
+No explanation, no markdown, just the JSON array.
+
+If you can't find valid stock data, return an empty array: []
+
+Here's the file content:
+{file_data}"""
+
+        client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+
+        message = client.messages.create(
+            model="claude-sonnet-4-20250514",
+            max_tokens=4096,
+            messages=[
+                {"role": "user", "content": prompt}
+            ]
+        )
+
+        response_text = message.content[0].text.strip()
+
+        # Clean up response - remove markdown code blocks if present
+        if response_text.startswith('```'):
+            response_text = response_text.split('\n', 1)[1]
+            if response_text.endswith('```'):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+
+        stocks = json.loads(response_text)
+
+        # Validate and clean the data
+        cleaned_stocks = []
+        for stock in stocks:
+            if all(k in stock for k in ['symbol', 'quantity', 'price_usd']):
+                cleaned_stocks.append({
+                    'symbol': str(stock['symbol']).upper().strip(),
+                    'quantity': float(stock['quantity']),
+                    'price_usd': round(float(stock['price_usd']), 2)
+                })
+
+        return {"stocks": cleaned_stocks, "count": len(cleaned_stocks)}
+
+    except json.JSONDecodeError as e:
+        print(f"JSON parse error: {e}, response: {response_text[:500]}")
+        return {"error": "Failed to parse AI response. Please try again."}
+    except anthropic.APIError as e:
+        print(f"Anthropic API error: {e}")
+        return {"error": "AI service temporarily unavailable. Please try again."}
+    except Exception as e:
+        print(f"Bulk normalize error: {e}")
+        return {"error": f"Failed to process file: {str(e)}"}
+
+
+@app.post("/api/portfolio/bulk-import")
+async def bulk_import_portfolio(request: Request, user: dict = Depends(require_auth)):
+    """Import normalized stock data into the portfolio."""
+    user_id = user['id']
+
+    try:
+        body = await request.json()
+        stocks = body.get('stocks', [])
+
+        if not stocks:
+            return {"error": "No stocks to import"}
+
+        imported = 0
+        errors = []
+
+        with get_db() as conn:
+            for stock in stocks:
+                try:
+                    symbol = stock.get('symbol', '').upper().strip()
+                    quantity = float(stock.get('quantity', 0))
+                    price_usd = float(stock.get('price_usd', 0))
+
+                    if not symbol or quantity <= 0:
+                        continue
+
+                    # Determine exchange from symbol
+                    exchange = 'US'
+                    if symbol.endswith('.TA'):
+                        exchange = 'TLV'
+                    elif '-USD' in symbol:
+                        exchange = 'CRYPTO'
+
+                    # Check if already exists
+                    placeholder = "%s" if USE_POSTGRES else "?"
+                    existing = conn.execute(f"""
+                        SELECT id, quantity FROM portfolio
+                        WHERE user_id = {placeholder} AND symbol = {placeholder}
+                    """, (user_id, symbol)).fetchone()
+
+                    if existing:
+                        # Update existing position
+                        new_qty = existing['quantity'] + quantity
+                        conn.execute(f"""
+                            UPDATE portfolio SET quantity = {placeholder}
+                            WHERE id = {placeholder}
+                        """, (new_qty, existing['id']))
+                    else:
+                        # Insert new position
+                        conn.execute(f"""
+                            INSERT INTO portfolio (user_id, symbol, name, exchange, quantity, purchase_price)
+                            VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                        """, (user_id, symbol, symbol, exchange, quantity, price_usd))
+
+                    imported += 1
+
+                except Exception as e:
+                    errors.append(f"{stock.get('symbol', 'Unknown')}: {str(e)}")
+
+            conn.commit()
+
+        return {
+            "success": True,
+            "imported": imported,
+            "errors": errors if errors else None
+        }
+
+    except Exception as e:
+        print(f"Bulk import error: {e}")
+        return {"error": f"Import failed: {str(e)}"}
 
 
 # ============== REAL ESTATE ==============
@@ -5102,9 +5384,10 @@ async def get_dashboard_data(request: Request, user: dict = Depends(require_auth
 
 
 @app.get("/api/portfolio/summary")
-async def get_portfolio_summary(user_id: int = DEFAULT_USER_ID):
+async def get_portfolio_summary(request: Request, user: dict = Depends(require_auth)):
     """Get portfolio summary with historical comparison."""
     import json
+    user_id = user['id']
 
     # Get current portfolio value
     current = calculate_portfolio_value(user_id)
