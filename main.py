@@ -415,6 +415,7 @@ def migrate_db():
                 ('last_login', 'TIMESTAMP'),
                 ('is_active', 'INTEGER DEFAULT 1'),
                 ('country', 'TEXT'),
+                ('theme', "TEXT DEFAULT 'dark'"),
             ]
             for col_name, col_type in auth_columns:
                 if not column_exists(conn, 'users', col_name):
@@ -944,7 +945,7 @@ def get_session_user(token: str) -> Optional[dict]:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
                        u.avatar_url, u.email_verified, u.is_active, u.country,
-                       e.id as environment_id
+                       u.theme, e.id as environment_id
                 FROM sessions s
                 JOIN users u ON s.user_id = u.id
                 LEFT JOIN environments e ON e.owner_id = u.id
@@ -954,7 +955,7 @@ def get_session_user(token: str) -> Optional[dict]:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
                        u.avatar_url, u.email_verified, u.is_active, u.country,
-                       e.id as environment_id
+                       u.theme, e.id as environment_id
                 FROM sessions s
                 JOIN users u ON s.user_id = u.id
                 LEFT JOIN environments e ON e.owner_id = u.id
@@ -974,7 +975,7 @@ def get_user_for_shadow(user_id: int) -> Optional[dict]:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
                        u.avatar_url, u.email_verified, u.is_active, u.country,
-                       e.id as environment_id
+                       u.theme, e.id as environment_id
                 FROM users u
                 LEFT JOIN environments e ON e.owner_id = u.id
                 WHERE u.id = %s AND u.is_active = 1
@@ -983,7 +984,7 @@ def get_user_for_shadow(user_id: int) -> Optional[dict]:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
                        u.avatar_url, u.email_verified, u.is_active, u.country,
-                       e.id as environment_id
+                       u.theme, e.id as environment_id
                 FROM users u
                 LEFT JOIN environments e ON e.owner_id = u.id
                 WHERE u.id = ? AND u.is_active = 1
@@ -2632,6 +2633,30 @@ async def stocks_page(request: Request, user: dict = Depends(require_auth)):
     """Render the stocks dashboard with chart."""
     stocks = get_latest_stocks() or fetch_stock_data()
     return templates.TemplateResponse("index.html", {"request": request, "stocks": stocks, "user": user})
+
+
+@app.get("/settings", response_class=HTMLResponse)
+async def settings_page(request: Request, user: dict = Depends(require_auth)):
+    """Render the user settings page."""
+    return templates.TemplateResponse("settings.html", {"request": request, "user": user})
+
+
+@app.post("/api/user/settings")
+async def update_user_settings(request: Request, user: dict = Depends(require_auth)):
+    """Update user settings (theme, etc.)."""
+    data = await request.json()
+    theme = data.get('theme')
+
+    if theme and theme not in ('dark', 'light'):
+        return JSONResponse(status_code=400, content={"success": False, "error": "Invalid theme"})
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+    with get_db() as conn:
+        if theme:
+            conn.execute(f"UPDATE users SET theme = {placeholder} WHERE id = {placeholder}", (theme, user['id']))
+            conn.commit()
+
+    return {"success": True, "message": "Settings updated"}
 
 
 @app.get("/api/stocks")
