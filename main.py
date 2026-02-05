@@ -45,6 +45,7 @@ BASE_URL = os.environ.get("BASE_URL", "http://localhost:8000")
 
 # Session settings
 SESSION_COOKIE_NAME = "session_token"
+SHADOW_COOKIE_NAME = "shadow_user_id"
 SESSION_EXPIRY_DAYS = 30
 
 # Determine database type
@@ -965,6 +966,34 @@ def get_session_user(token: str) -> Optional[dict]:
     return None
 
 
+def get_user_for_shadow(user_id: int) -> Optional[dict]:
+    """Get user data for shadow mode (admin viewing as another user)."""
+    with get_db() as conn:
+        placeholder = "%s" if USE_POSTGRES else "?"
+        if USE_POSTGRES:
+            row = conn.execute("""
+                SELECT u.id, u.username, u.email, u.display_name, u.role,
+                       u.avatar_url, u.email_verified, u.is_active, u.country,
+                       e.id as environment_id
+                FROM users u
+                LEFT JOIN environments e ON e.owner_id = u.id
+                WHERE u.id = %s AND u.is_active = 1
+            """, (user_id,)).fetchone()
+        else:
+            row = conn.execute("""
+                SELECT u.id, u.username, u.email, u.display_name, u.role,
+                       u.avatar_url, u.email_verified, u.is_active, u.country,
+                       e.id as environment_id
+                FROM users u
+                LEFT JOIN environments e ON e.owner_id = u.id
+                WHERE u.id = ? AND u.is_active = 1
+            """, (user_id,)).fetchone()
+
+        if row:
+            return dict(row)
+    return None
+
+
 def revoke_session(token: str):
     """Delete a session by token."""
     with get_db() as conn:
@@ -1329,9 +1358,35 @@ async def require_auth(request: Request) -> dict:
             status_code=307,
             headers={"Location": f"/login?next={request.url.path}"}
         )
-    # Store environment_id in request state for easy access
+
+    # Check for shadow mode (admin viewing as another user)
+    shadow_user_id = request.cookies.get(SHADOW_COOKIE_NAME)
+    if shadow_user_id and user.get('role') == 'admin':
+        try:
+            shadow_id = int(shadow_user_id)
+            shadow_user = get_user_for_shadow(shadow_id)
+            if shadow_user:
+                # Return the shadowed user's data, but mark that we're in shadow mode
+                shadow_user['is_shadow_mode'] = True
+                shadow_user['shadow_admin'] = {
+                    'id': user['id'],
+                    'display_name': user.get('display_name', user.get('username')),
+                    'email': user.get('email')
+                }
+                # Store in request state
+                request.state.user = shadow_user
+                request.state.environment_id = shadow_user.get('environment_id', 1)
+                request.state.is_shadow_mode = True
+                request.state.shadow_admin = user
+                return shadow_user
+        except (ValueError, TypeError):
+            pass  # Invalid shadow user ID, continue as normal
+
+    # Normal mode - store environment_id in request state for easy access
+    user['is_shadow_mode'] = False
     request.state.user = user
     request.state.environment_id = user.get('environment_id', 1)
+    request.state.is_shadow_mode = False
     return user
 
 
@@ -2828,6 +2883,100 @@ async def get_admin_users(request: Request, user: dict = Depends(require_admin))
         "verified_users": sum(1 for u in user_list if u["email_verified"]),
         "signups_by_day": signups_data
     }
+
+
+@app.post("/api/admin/shadow/{user_id}")
+async def start_shadow_mode(request: Request, user_id: int, user: dict = Depends(require_admin)):
+    """Start shadowing a user (admin only)."""
+    # Can't shadow yourself
+    if user_id == user['id']:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": "Cannot shadow yourself"}
+        )
+
+    # Verify the user exists
+    shadow_user = get_user_for_shadow(user_id)
+    if not shadow_user:
+        return JSONResponse(
+            status_code=404,
+            content={"success": False, "error": "User not found"}
+        )
+
+    # Set the shadow cookie
+    response = JSONResponse(content={
+        "success": True,
+        "message": f"Now shadowing {shadow_user.get('display_name', shadow_user.get('username'))}",
+        "shadowed_user": {
+            "id": shadow_user['id'],
+            "display_name": shadow_user.get('display_name'),
+            "email": shadow_user.get('email')
+        }
+    })
+    response.set_cookie(
+        key=SHADOW_COOKIE_NAME,
+        value=str(user_id),
+        httponly=True,
+        secure=False,  # Set to True in production with HTTPS
+        samesite="lax",
+        max_age=86400  # 24 hours
+    )
+    return response
+
+
+@app.post("/api/admin/shadow/stop")
+async def stop_shadow_mode(request: Request, user: dict = Depends(require_auth)):
+    """Stop shadowing and return to admin view."""
+    # Check if we're in shadow mode
+    shadow_user_id = request.cookies.get(SHADOW_COOKIE_NAME)
+    if not shadow_user_id:
+        return {"success": True, "message": "Not in shadow mode"}
+
+    # Get the actual admin user (from the original session, not the shadowed user)
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    admin_user = get_session_user(token)
+
+    if not admin_user or admin_user.get('role') != 'admin':
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    response = JSONResponse(content={
+        "success": True,
+        "message": "Shadow mode ended"
+    })
+    response.delete_cookie(key=SHADOW_COOKIE_NAME)
+    return response
+
+
+@app.get("/api/admin/shadow/status")
+async def get_shadow_status(request: Request, user: dict = Depends(require_auth)):
+    """Get current shadow mode status."""
+    shadow_user_id = request.cookies.get(SHADOW_COOKIE_NAME)
+
+    # Get the actual admin from session
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    admin_user = get_session_user(token)
+
+    if shadow_user_id and admin_user and admin_user.get('role') == 'admin':
+        try:
+            shadow_id = int(shadow_user_id)
+            shadow_user = get_user_for_shadow(shadow_id)
+            if shadow_user:
+                return {
+                    "is_shadowing": True,
+                    "shadowed_user": {
+                        "id": shadow_user['id'],
+                        "display_name": shadow_user.get('display_name'),
+                        "email": shadow_user.get('email')
+                    },
+                    "admin": {
+                        "id": admin_user['id'],
+                        "display_name": admin_user.get('display_name')
+                    }
+                }
+        except (ValueError, TypeError):
+            pass
+
+    return {"is_shadowing": False}
 
 
 @app.get("/api/admin/fetcher-status")

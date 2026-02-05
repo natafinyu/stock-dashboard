@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Journal - wealthOS</title>
     <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        /* Shadow Mode Banner */
+        .shadow-banner { background: linear-gradient(90deg, #7C5CFF 0%, #9B7CFF 100%); color: white; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; position: fixed; top: 0; left: 0; right: 0; z-index: 1001; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+        .shadow-banner-text { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+        .shadow-banner .btn-stop { background: rgba(255,255,255,0.2); color: white; border: 1px solid rgba(255,255,255,0.3); padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+        .shadow-banner .btn-stop:hover { background: rgba(255,255,255,0.3); }
+        .shadow-mode-active { padding-top: 50px !important; }
+    </style>
 </head>
 <body>
     <div class="app-layout">
@@ -555,5 +563,23 @@
         // Initialize
         loadJournal();
     </script>
+
+    <!-- Shadow Mode Banner -->
+    {% if user and user.is_shadow_mode %}
+    <div class="shadow-banner" id="shadowBanner">
+        <div class="shadow-banner-text">
+            <span style="font-size: 18px;">👁️</span>
+            <span>Shadow Mode: Viewing as <strong>{{ user.display_name or user.email }}</strong></span>
+        </div>
+        <button class="btn-stop" onclick="stopShadow()">Stop Shadowing</button>
+    </div>
+    <script>
+        document.querySelector('.app-layout').classList.add('shadow-mode-active');
+        async function stopShadow() {
+            const response = await fetch('/api/admin/shadow/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+            if ((await response.json()).success) window.location.href = '/admin';
+        }
+    </script>
+    {% endif %}
 </body>
 </html>

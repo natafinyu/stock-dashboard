@@ -721,6 +721,62 @@
         .user-table tr:hover {
             background: var(--bg-hover);
         }
+
+        /* Shadow Mode Styles */
+        .shadow-banner {
+            background: linear-gradient(90deg, #7C5CFF 0%, #9B7CFF 100%);
+            color: white;
+            padding: var(--space-3) var(--space-4);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1001;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+        .shadow-banner-text {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            font-weight: var(--font-semibold);
+        }
+        .shadow-banner-text .eye-icon {
+            font-size: 18px;
+        }
+        .shadow-banner .btn-stop {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.3);
+            padding: var(--space-2) var(--space-4);
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            font-weight: var(--font-semibold);
+            transition: all var(--transition-fast);
+        }
+        .shadow-banner .btn-stop:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        .shadow-mode-active {
+            padding-top: 50px !important;
+        }
+        .btn-shadow {
+            background: var(--accent-primary);
+            color: white;
+            border: none;
+            padding: var(--space-1) var(--space-3);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-size: var(--text-xs);
+            font-weight: var(--font-medium);
+            transition: all var(--transition-fast);
+        }
+        .btn-shadow:hover {
+            background: var(--accent-primary-hover);
+            transform: scale(1.05);
+        }
     </style>
 </head>
 <body>
@@ -1018,10 +1074,11 @@
                                 <th>Status</th>
                                 <th>Joined</th>
                                 <th>Last Login</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody id="usersTableBody">
-                            <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: var(--space-6);">Loading users...</td></tr>
+                            <tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: var(--space-6);">Loading users...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -1142,7 +1199,7 @@
 
             } catch (error) {
                 console.error('Failed to load user stats:', error);
-                document.getElementById('usersTableBody').innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--semantic-down); padding: var(--space-6);">Error: ${error.message}</td></tr>`;
+                document.getElementById('usersTableBody').innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--semantic-down); padding: var(--space-6);">Error: ${error.message}</td></tr>`;
                 document.getElementById('totalUsersCount').textContent = '-';
                 document.getElementById('activeUsersCount').textContent = '-';
                 document.getElementById('verifiedUsersCount').textContent = '-';
@@ -1238,9 +1295,12 @@
             allUsersData = users;
 
             if (users.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: var(--space-6);">No users found</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: var(--space-6);">No users found</td></tr>';
                 return;
             }
+
+            // Get current user ID to avoid showing shadow button for self
+            const currentUserId = {{ user.id if user else 0 }};
 
             const countryFlags = {
                 'US': '🇺🇸', 'IL': '🇮🇱', 'GB': '🇬🇧', 'DE': '🇩🇪', 'FR': '🇫🇷',
@@ -1266,6 +1326,11 @@
                 const joinedDate = user.created_at ? new Date(user.created_at).toLocaleDateString() : '-';
                 const lastLogin = user.last_login ? new Date(user.last_login).toLocaleDateString() : '<span style="color: var(--text-muted);">Never</span>';
 
+                // Show shadow button for all users except self
+                const shadowButton = user.id !== currentUserId
+                    ? `<button class="btn-shadow" onclick="event.stopPropagation(); startShadow(${user.id}, '${(user.display_name || user.username).replace(/'/g, "\\'")}')">Shadow</button>`
+                    : '<span style="color: var(--text-muted); font-size: var(--text-xs);">You</span>';
+
                 return `
                     <tr onclick="showUserProfile(${user.id})" title="Click to view profile">
                         <td>
@@ -1278,6 +1343,7 @@
                         <td><span class="status-dot ${statusDot}"></span>${user.is_active ? 'Active' : 'Inactive'}</td>
                         <td>${joinedDate}</td>
                         <td>${lastLogin}</td>
+                        <td>${shadowButton}</td>
                     </tr>
                 `;
             }).join('');
@@ -1784,6 +1850,84 @@
                 closeUserModal();
             }
         });
+
+        // Shadow Mode Functions
+        async function startShadow(userId, userName) {
+            if (!confirm(`Start shadowing "${userName}"?\n\nYou will see the app as this user sees it. Click "Stop Shadowing" to return to your admin view.`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/admin/shadow/${userId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    // Redirect to dashboard to see as the shadowed user
+                    window.location.href = '/';
+                } else {
+                    alert('Failed to start shadow mode: ' + (result.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('Error starting shadow mode: ' + error.message);
+            }
+        }
+
+        async function stopShadow() {
+            try {
+                const response = await fetch('/api/admin/shadow/stop', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    // Redirect back to admin page
+                    window.location.href = '/admin';
+                } else {
+                    alert('Failed to stop shadow mode: ' + (result.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('Error stopping shadow mode: ' + error.message);
+            }
+        }
+
+        // Check if in shadow mode and show banner
+        async function checkShadowMode() {
+            try {
+                const response = await fetch('/api/admin/shadow/status');
+                const status = await response.json();
+
+                if (status.is_shadowing) {
+                    showShadowBanner(status.shadowed_user);
+                }
+            } catch (error) {
+                console.error('Error checking shadow status:', error);
+            }
+        }
+
+        function showShadowBanner(shadowedUser) {
+            // Create and insert the shadow banner
+            const banner = document.createElement('div');
+            banner.className = 'shadow-banner';
+            banner.id = 'shadowBanner';
+            banner.innerHTML = `
+                <div class="shadow-banner-text">
+                    <span class="eye-icon">👁️</span>
+                    <span>Shadow Mode: Viewing as <strong>${shadowedUser.display_name || shadowedUser.email}</strong></span>
+                </div>
+                <button class="btn-stop" onclick="stopShadow()">Stop Shadowing</button>
+            `;
+            document.body.insertBefore(banner, document.body.firstChild);
+
+            // Add padding to the app layout
+            document.querySelector('.app-layout').classList.add('shadow-mode-active');
+        }
+
+        // Check shadow mode on page load
+        checkShadowMode();
     </script>
 
     <!-- User Profile Modal -->
