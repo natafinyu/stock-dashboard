@@ -416,6 +416,7 @@ def migrate_db():
                 ('is_active', 'INTEGER DEFAULT 1'),
                 ('country', 'TEXT'),
                 ('theme', "TEXT DEFAULT 'dark'"),
+                ('onboarding_completed', 'INTEGER DEFAULT 0'),
             ]
             for col_name, col_type in auth_columns:
                 if not column_exists(conn, 'users', col_name):
@@ -945,7 +946,7 @@ def get_session_user(token: str) -> Optional[dict]:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
                        u.avatar_url, u.email_verified, u.is_active, u.country,
-                       u.theme, e.id as environment_id
+                       u.theme, u.onboarding_completed, e.id as environment_id
                 FROM sessions s
                 JOIN users u ON s.user_id = u.id
                 LEFT JOIN environments e ON e.owner_id = u.id
@@ -955,7 +956,7 @@ def get_session_user(token: str) -> Optional[dict]:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
                        u.avatar_url, u.email_verified, u.is_active, u.country,
-                       u.theme, e.id as environment_id
+                       u.theme, u.onboarding_completed, e.id as environment_id
                 FROM sessions s
                 JOIN users u ON s.user_id = u.id
                 LEFT JOIN environments e ON e.owner_id = u.id
@@ -975,7 +976,7 @@ def get_user_for_shadow(user_id: int) -> Optional[dict]:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
                        u.avatar_url, u.email_verified, u.is_active, u.country,
-                       u.theme, e.id as environment_id
+                       u.theme, u.onboarding_completed, e.id as environment_id
                 FROM users u
                 LEFT JOIN environments e ON e.owner_id = u.id
                 WHERE u.id = %s AND u.is_active = 1
@@ -984,7 +985,7 @@ def get_user_for_shadow(user_id: int) -> Optional[dict]:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
                        u.avatar_url, u.email_verified, u.is_active, u.country,
-                       u.theme, e.id as environment_id
+                       u.theme, u.onboarding_completed, e.id as environment_id
                 FROM users u
                 LEFT JOIN environments e ON e.owner_id = u.id
                 WHERE u.id = ? AND u.is_active = 1
@@ -1388,6 +1389,22 @@ async def require_auth(request: Request) -> dict:
     request.state.user = user
     request.state.environment_id = user.get('environment_id', 1)
     request.state.is_shadow_mode = False
+
+    # Check for onboarding completion (skip for API routes, onboarding, settings, and admin pages)
+    skip_onboarding_paths = ['/api/', '/onboarding', '/settings', '/admin', '/login', '/signup', '/auth/']
+    if not user.get('onboarding_completed'):
+        should_redirect = True
+        for skip_path in skip_onboarding_paths:
+            if request.url.path.startswith(skip_path):
+                should_redirect = False
+                break
+        if should_redirect and request.url.path != '/':
+            # Redirect non-home pages to onboarding
+            raise HTTPException(
+                status_code=307,
+                headers={"Location": "/onboarding"}
+            )
+
     return user
 
 
@@ -2625,6 +2642,9 @@ async def auth_google_callback(request: Request, code: str = None, error: str = 
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request, user: dict = Depends(require_auth)):
     """Render the master dashboard (main page)."""
+    # Redirect new users to onboarding wizard
+    if not user.get('onboarding_completed'):
+        return RedirectResponse(url="/onboarding", status_code=302)
     return templates.TemplateResponse("dashboard.html", {"request": request, "user": user})
 
 
@@ -2657,6 +2677,152 @@ async def update_user_settings(request: Request, user: dict = Depends(require_au
             conn.commit()
 
     return {"success": True, "message": "Settings updated"}
+
+
+# ========== ONBOARDING ROUTES ==========
+
+@app.get("/onboarding", response_class=HTMLResponse)
+async def onboarding_page(request: Request, user: dict = Depends(require_auth)):
+    """Render the FTU onboarding wizard."""
+    return templates.TemplateResponse("onboarding.html", {"request": request, "user": user})
+
+
+@app.get("/api/onboarding/status")
+async def get_onboarding_status(user: dict = Depends(require_auth)):
+    """Get onboarding status and step completion counts."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+    user_id = user['id']
+    env_id = user.get('environment_id', 1)
+
+    with get_db() as conn:
+        # Count items in each category
+        income_count = conn.execute(
+            f"SELECT COUNT(*) as cnt FROM income_sources WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+            (user_id, env_id)
+        ).fetchone()
+
+        expenses_count = conn.execute(
+            f"SELECT COUNT(*) as cnt FROM expenses WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+            (user_id, env_id)
+        ).fetchone()
+
+        portfolio_count = conn.execute(
+            f"SELECT COUNT(*) as cnt FROM portfolio WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+            (user_id, env_id)
+        ).fetchone()
+
+        real_estate_count = conn.execute(
+            f"SELECT COUNT(*) as cnt FROM real_estate WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+            (user_id, env_id)
+        ).fetchone()
+
+        liabilities_count = conn.execute(
+            f"SELECT COUNT(*) as cnt FROM liabilities WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+            (user_id, env_id)
+        ).fetchone()
+
+        rsu_count = conn.execute(
+            f"SELECT COUNT(*) as cnt FROM rsu_grants WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+            (user_id, env_id)
+        ).fetchone()
+
+        options_count = conn.execute(
+            f"SELECT COUNT(*) as cnt FROM stock_options WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+            (user_id, env_id)
+        ).fetchone()
+
+    return {
+        "onboarding_completed": bool(user.get('onboarding_completed')),
+        "counts": {
+            "income": income_count['cnt'] if USE_POSTGRES else income_count[0],
+            "expenses": expenses_count['cnt'] if USE_POSTGRES else expenses_count[0],
+            "portfolio": portfolio_count['cnt'] if USE_POSTGRES else portfolio_count[0],
+            "real_estate": real_estate_count['cnt'] if USE_POSTGRES else real_estate_count[0],
+            "liabilities": liabilities_count['cnt'] if USE_POSTGRES else liabilities_count[0],
+            "employee_equity": (rsu_count['cnt'] if USE_POSTGRES else rsu_count[0]) + (options_count['cnt'] if USE_POSTGRES else options_count[0])
+        }
+    }
+
+
+@app.post("/api/onboarding/complete")
+async def complete_onboarding(user: dict = Depends(require_auth)):
+    """Mark onboarding as completed."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    with get_db() as conn:
+        conn.execute(
+            f"UPDATE users SET onboarding_completed = 1 WHERE id = {placeholder}",
+            (user['id'],)
+        )
+        conn.commit()
+
+    return {"success": True, "message": "Onboarding completed"}
+
+
+@app.post("/api/user/reset-onboarding")
+async def reset_onboarding(user: dict = Depends(require_auth)):
+    """Reset onboarding to re-trigger FTU wizard."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    with get_db() as conn:
+        conn.execute(
+            f"UPDATE users SET onboarding_completed = 0 WHERE id = {placeholder}",
+            (user['id'],)
+        )
+        conn.commit()
+
+    return {"success": True, "message": "Onboarding reset"}
+
+
+@app.post("/api/user/reset-all-data")
+async def reset_all_data(request: Request, user: dict = Depends(require_auth)):
+    """Delete all user data and reset onboarding."""
+    data = await request.json()
+    confirmation = data.get('confirmation', '')
+
+    if confirmation != "DELETE ALL MY DATA":
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": "Please type 'DELETE ALL MY DATA' to confirm"}
+        )
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+    user_id = user['id']
+    env_id = user.get('environment_id', 1)
+
+    # Tables to clear (in order to handle foreign keys)
+    tables_to_clear = [
+        'portfolio',
+        'real_estate',
+        'liabilities',
+        'income_sources',
+        'expenses',
+        'journal_entries',
+        'rsu_grants',
+        'stock_options',
+        'portfolio_snapshots',
+        'analysis_history',
+        'portfolio_uploads'
+    ]
+
+    with get_db() as conn:
+        for table in tables_to_clear:
+            try:
+                conn.execute(
+                    f"DELETE FROM {table} WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+                    (user_id, env_id)
+                )
+            except Exception as e:
+                print(f"Error clearing {table}: {e}")
+
+        # Reset onboarding status
+        conn.execute(
+            f"UPDATE users SET onboarding_completed = 0 WHERE id = {placeholder}",
+            (user_id,)
+        )
+        conn.commit()
+
+    return {"success": True, "message": "All data deleted and onboarding reset"}
 
 
 @app.get("/api/stocks")

@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to wealthOS</title>
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        /* Onboarding Layout - Full Page, No Sidebar */
+        body {
+            min-height: 100vh;
+            background: var(--bg-base);
+        }
+        .onboarding-layout {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        .onboarding-header {
+            background: var(--bg-surface);
+            border-bottom: 1px solid var(--border-subtle);
+            padding: var(--space-4) var(--space-6);
+        }
+        .header-content {
+            max-width: 1000px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .logo h1 {
+            font-size: var(--text-xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+        }
+        .logo span {
+            color: var(--accent-primary);
+        }
+
+        /* Progress Bar */
+        .progress-container {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+        }
+        .progress-step {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--space-1);
+            cursor: pointer;
+            min-width: 60px;
+        }
+        .progress-circle {
+            width: 32px;
+            height: 32px;
+            border-radius: var(--radius-full);
+            background: var(--bg-elevated);
+            border: 2px solid var(--border-default);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: var(--text-sm);
+            font-weight: var(--font-semibold);
+            color: var(--text-tertiary);
+            transition: all var(--transition-fast);
+        }
+        .progress-step.active .progress-circle {
+            background: var(--accent-primary);
+            border-color: var(--accent-primary);
+            color: white;
+        }
+        .progress-step.completed .progress-circle {
+            background: var(--semantic-up);
+            border-color: var(--semantic-up);
+            color: white;
+        }
+        .progress-step.skipped .progress-circle {
+            background: var(--bg-elevated);
+            border-color: var(--border-default);
+            color: var(--text-muted);
+        }
+        .progress-label {
+            font-size: 10px;
+            color: var(--text-muted);
+            text-align: center;
+            white-space: nowrap;
+        }
+        .progress-step.active .progress-label {
+            color: var(--accent-primary);
+            font-weight: var(--font-medium);
+        }
+        .progress-line {
+            width: 24px;
+            height: 2px;
+            background: var(--border-default);
+        }
+        .progress-line.completed {
+            background: var(--semantic-up);
+        }
+
+        /* Main Content */
+        .onboarding-main {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: var(--space-8) var(--space-6);
+            overflow-y: auto;
+        }
+        .onboarding-content {
+            max-width: 700px;
+            width: 100%;
+        }
+
+        /* Step Container */
+        .step-container {
+            display: none;
+        }
+        .step-container.active {
+            display: block;
+        }
+
+        /* Welcome Screen */
+        .welcome-screen {
+            text-align: center;
+            padding: var(--space-8) 0;
+        }
+        .welcome-icon {
+            font-size: 64px;
+            margin-bottom: var(--space-6);
+        }
+        .welcome-title {
+            font-size: var(--text-3xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+            margin-bottom: var(--space-4);
+        }
+        .welcome-subtitle {
+            font-size: var(--text-lg);
+            color: var(--text-secondary);
+            margin-bottom: var(--space-8);
+            line-height: 1.6;
+        }
+        .welcome-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: var(--space-4);
+            margin-bottom: var(--space-6);
+        }
+        .welcome-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+            text-align: center;
+        }
+        .welcome-card-icon {
+            font-size: 32px;
+            margin-bottom: var(--space-2);
+        }
+        .welcome-card-title {
+            font-size: var(--text-sm);
+            font-weight: var(--font-medium);
+            color: var(--text-primary);
+        }
+        .welcome-note {
+            color: var(--text-muted);
+            font-size: var(--text-sm);
+            font-style: italic;
+        }
+
+        /* Data Entry Step */
+        .step-header {
+            text-align: center;
+            margin-bottom: var(--space-6);
+        }
+        .step-icon {
+            font-size: 48px;
+            margin-bottom: var(--space-3);
+        }
+        .step-title {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+            margin-bottom: var(--space-2);
+        }
+        .step-description {
+            color: var(--text-secondary);
+            font-size: var(--text-base);
+        }
+
+        /* Wizard Form Container */
+        .wizard-form {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xl);
+            padding: var(--space-6);
+            margin-bottom: var(--space-5);
+        }
+
+        /* Type Selection Grid */
+        .type-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: var(--space-3);
+            margin-bottom: var(--space-5);
+        }
+        .type-card {
+            background: var(--bg-base);
+            border: 2px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4) var(--space-3);
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+        .type-card:hover {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+        }
+        .type-card.selected {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+        }
+        .type-card .icon { font-size: 24px; margin-bottom: var(--space-2); }
+        .type-card .name { font-size: var(--text-sm); font-weight: var(--font-medium); color: var(--text-primary); }
+
+        /* Form Inputs */
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--space-4);
+        }
+        .form-group {
+            margin-bottom: var(--space-4);
+        }
+        .form-label {
+            display: block;
+            font-size: var(--text-sm);
+            font-weight: var(--font-medium);
+            color: var(--text-secondary);
+            margin-bottom: var(--space-2);
+        }
+        .form-input {
+            width: 100%;
+            padding: var(--space-3);
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-size: var(--text-base);
+        }
+        .form-input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+        }
+
+        /* Frequency Pills */
+        .frequency-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+        }
+        .freq-pill {
+            padding: var(--space-2) var(--space-4);
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-full);
+            cursor: pointer;
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+            transition: all var(--transition-fast);
+        }
+        .freq-pill:hover {
+            border-color: var(--accent-primary);
+        }
+        .freq-pill.selected {
+            background: var(--accent-primary);
+            border-color: var(--accent-primary);
+            color: white;
+        }
+
+        /* Added Items List */
+        .added-items {
+            margin-top: var(--space-5);
+            border-top: 1px solid var(--border-subtle);
+            padding-top: var(--space-5);
+        }
+        .added-items-title {
+            font-size: var(--text-sm);
+            font-weight: var(--font-medium);
+            color: var(--text-tertiary);
+            margin-bottom: var(--space-3);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+        }
+        .added-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: var(--space-3);
+            background: var(--bg-base);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            margin-bottom: var(--space-2);
+        }
+        .added-item-info {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+        }
+        .added-item-icon {
+            font-size: 20px;
+        }
+        .added-item-name {
+            font-weight: var(--font-medium);
+            color: var(--text-primary);
+        }
+        .added-item-value {
+            color: var(--semantic-up);
+            font-weight: var(--font-medium);
+        }
+        .added-item-delete {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: var(--space-2);
+        }
+        .added-item-delete:hover {
+            color: var(--semantic-down);
+        }
+
+        /* Add Another Button */
+        .btn-add-another {
+            width: 100%;
+            padding: var(--space-4);
+            background: transparent;
+            border: 2px dashed var(--border-default);
+            border-radius: var(--radius-md);
+            color: var(--text-tertiary);
+            font-size: var(--text-base);
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            margin-top: var(--space-4);
+        }
+        .btn-add-another:hover {
+            border-color: var(--accent-primary);
+            color: var(--accent-primary);
+        }
+
+        /* Completion Screen */
+        .complete-screen {
+            text-align: center;
+            padding: var(--space-8) 0;
+        }
+        .complete-icon {
+            font-size: 80px;
+            margin-bottom: var(--space-6);
+        }
+        .complete-title {
+            font-size: var(--text-3xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+            margin-bottom: var(--space-4);
+        }
+        .complete-subtitle {
+            font-size: var(--text-lg);
+            color: var(--text-secondary);
+            margin-bottom: var(--space-8);
+        }
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: var(--space-4);
+            margin-bottom: var(--space-8);
+        }
+        .summary-item {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+        }
+        .summary-item-icon {
+            font-size: 24px;
+            margin-bottom: var(--space-2);
+        }
+        .summary-item-count {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+            color: var(--accent-primary);
+        }
+        .summary-item-label {
+            font-size: var(--text-xs);
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+        .summary-item.completed .summary-item-count {
+            color: var(--semantic-up);
+        }
+        .summary-item.skipped .summary-item-count {
+            color: var(--text-muted);
+        }
+
+        /* Footer */
+        .onboarding-footer {
+            background: var(--bg-surface);
+            border-top: 1px solid var(--border-subtle);
+            padding: var(--space-4) var(--space-6);
+        }
+        .footer-content {
+            max-width: 1000px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .btn-skip {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: var(--text-sm);
+            cursor: pointer;
+            padding: var(--space-2) var(--space-4);
+        }
+        .btn-skip:hover {
+            color: var(--text-secondary);
+        }
+        .footer-buttons {
+            display: flex;
+            gap: var(--space-3);
+        }
+
+        /* Stock Search */
+        .stock-search-container {
+            position: relative;
+            margin-bottom: var(--space-4);
+        }
+        .stock-search-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 100;
+            display: none;
+        }
+        .stock-search-results.show {
+            display: block;
+        }
+        .search-result-item {
+            padding: var(--space-3);
+            cursor: pointer;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .search-result-item:hover {
+            background: var(--bg-hover);
+        }
+        .search-result-item:last-child {
+            border-bottom: none;
+        }
+        .search-result-symbol {
+            font-weight: var(--font-semibold);
+            color: var(--accent-primary);
+        }
+        .search-result-name {
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+        }
+
+        /* Tabs for Employee Equity */
+        .equity-tabs {
+            display: flex;
+            gap: var(--space-2);
+            margin-bottom: var(--space-5);
+        }
+        .equity-tab {
+            flex: 1;
+            padding: var(--space-3);
+            background: var(--bg-base);
+            border: 2px solid var(--border-default);
+            border-radius: var(--radius-md);
+            text-align: center;
+            cursor: pointer;
+            font-weight: var(--font-medium);
+            color: var(--text-secondary);
+            transition: all var(--transition-fast);
+        }
+        .equity-tab:hover {
+            border-color: var(--accent-primary);
+        }
+        .equity-tab.active {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+            color: var(--accent-primary);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .progress-container {
+                display: none;
+            }
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+            .welcome-cards {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .onboarding-main {
+                padding: var(--space-4);
+            }
+        }
+
+        /* Mobile progress indicator */
+        .mobile-progress {
+            display: none;
+            text-align: center;
+            padding: var(--space-3);
+            color: var(--text-secondary);
+            font-size: var(--text-sm);
+        }
+        @media (max-width: 768px) {
+            .mobile-progress {
+                display: block;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="onboarding-layout">
+        <!-- Header with Progress -->
+        <header class="onboarding-header">
+            <div class="header-content">
+                <div class="logo">
+                    <h1>wealth<span>OS</span></h1>
+                </div>
+                <div class="progress-container" id="progressContainer">
+                    <!-- Progress steps will be rendered by JS -->
+                </div>
+            </div>
+            <div class="mobile-progress" id="mobileProgress">
+                Step <span id="currentStepNum">1</span> of 8
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="onboarding-main">
+            <div class="onboarding-content">
+                <!-- Step 0: Welcome -->
+                <div class="step-container active" id="step-welcome">
+                    <div class="welcome-screen">
+                        <div class="welcome-icon">&#128075;</div>
+                        <h1 class="welcome-title">Welcome to wealthOS</h1>
+                        <p class="welcome-subtitle">
+                            Let's set up your financial profile. This wizard will guide you through adding your income, expenses, investments, and more.
+                        </p>
+                        <div class="welcome-cards">
+                            <div class="welcome-card">
+                                <div class="welcome-card-icon">&#128176;</div>
+                                <div class="welcome-card-title">Income</div>
+                            </div>
+                            <div class="welcome-card">
+                                <div class="welcome-card-icon">&#128184;</div>
+                                <div class="welcome-card-title">Expenses</div>
+                            </div>
+                            <div class="welcome-card">
+                                <div class="welcome-card-icon">&#128200;</div>
+                                <div class="welcome-card-title">Portfolio</div>
+                            </div>
+                            <div class="welcome-card">
+                                <div class="welcome-card-icon">&#127968;</div>
+                                <div class="welcome-card-title">Real Estate</div>
+                            </div>
+                            <div class="welcome-card">
+                                <div class="welcome-card-icon">&#128179;</div>
+                                <div class="welcome-card-title">Liabilities</div>
+                            </div>
+                            <div class="welcome-card">
+                                <div class="welcome-card-icon">&#128188;</div>
+                                <div class="welcome-card-title">Employee Equity</div>
+                            </div>
+                        </div>
+                        <p class="welcome-note">Each step is optional - you can skip any section and add data later.</p>
+                    </div>
+                </div>
+
+                <!-- Step 1: Income -->
+                <div class="step-container" id="step-income">
+                    <div class="step-header">
+                        <div class="step-icon">&#128176;</div>
+                        <h2 class="step-title">Add Your Income Sources</h2>
+                        <p class="step-description">Track your salary, side income, dividends, and other revenue streams.</p>
+                    </div>
+                    <div class="wizard-form" id="incomeForm">
+                        <div class="form-section">
+                            <div class="form-label">Income Type</div>
+                            <div class="type-grid" id="incomeTypeGrid"></div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Income Name</label>
+                            <input type="text" id="incomeName" class="form-input" placeholder="e.g., Main Job Salary">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Amount</label>
+                                <input type="number" id="incomeAmount" class="form-input" placeholder="0.00" step="0.01" min="0">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Frequency</label>
+                                <div class="frequency-pills" id="incomeFrequency"></div>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary" onclick="saveIncome()" style="width: 100%;">Add Income</button>
+                        <div class="added-items" id="addedIncome" style="display: none;">
+                            <div class="added-items-title">Added Income Sources</div>
+                            <div id="incomeList"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Expenses -->
+                <div class="step-container" id="step-expenses">
+                    <div class="step-header">
+                        <div class="step-icon">&#128184;</div>
+                        <h2 class="step-title">Add Your Expenses</h2>
+                        <p class="step-description">Track fixed and variable expenses to understand your cash flow.</p>
+                    </div>
+                    <div class="wizard-form" id="expenseForm">
+                        <div class="form-section">
+                            <div class="form-label">Expense Type</div>
+                            <div class="type-grid" id="expenseTypeGrid"></div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Expense Name</label>
+                            <input type="text" id="expenseName" class="form-input" placeholder="e.g., Rent, Netflix">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Amount</label>
+                                <input type="number" id="expenseAmount" class="form-input" placeholder="0.00" step="0.01" min="0">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Frequency</label>
+                                <div class="frequency-pills" id="expenseFrequency"></div>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Category</label>
+                            <select id="expenseCategory" class="form-input">
+                                <option value="housing">Housing</option>
+                                <option value="transportation">Transportation</option>
+                                <option value="food">Food & Dining</option>
+                                <option value="utilities">Utilities</option>
+                                <option value="insurance">Insurance</option>
+                                <option value="entertainment">Entertainment</option>
+                                <option value="healthcare">Healthcare</option>
+                                <option value="personal">Personal</option>
+                                <option value="education">Education</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" onclick="saveExpense()" style="width: 100%;">Add Expense</button>
+                        <div class="added-items" id="addedExpenses" style="display: none;">
+                            <div class="added-items-title">Added Expenses</div>
+                            <div id="expenseList"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Portfolio -->
+                <div class="step-container" id="step-portfolio">
+                    <div class="step-header">
+                        <div class="step-icon">&#128200;</div>
+                        <h2 class="step-title">Add Your Investments</h2>
+                        <p class="step-description">Track stocks, ETFs, crypto, and other investments.</p>
+                    </div>
+                    <div class="wizard-form" id="portfolioForm">
+                        <div class="stock-search-container">
+                            <label class="form-label">Search for a Stock or Crypto</label>
+                            <input type="text" id="stockSearch" class="form-input" placeholder="Search by symbol or name..." autocomplete="off">
+                            <div class="stock-search-results" id="searchResults"></div>
+                        </div>
+                        <div id="selectedStock" style="display: none;">
+                            <div class="form-group">
+                                <label class="form-label">Selected</label>
+                                <div id="selectedStockInfo" style="padding: var(--space-3); background: var(--bg-base); border-radius: var(--radius-md);"></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Quantity</label>
+                                    <input type="number" id="stockQuantity" class="form-input" placeholder="0" step="0.0001" min="0">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Purchase Price (Optional)</label>
+                                    <input type="number" id="stockPrice" class="form-input" placeholder="0.00" step="0.01" min="0">
+                                </div>
+                            </div>
+                            <button class="btn btn-primary" onclick="savePortfolio()" style="width: 100%;">Add to Portfolio</button>
+                        </div>
+                        <div class="added-items" id="addedPortfolio" style="display: none;">
+                            <div class="added-items-title">Added Holdings</div>
+                            <div id="portfolioList"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 4: Real Estate -->
+                <div class="step-container" id="step-realestate">
+                    <div class="step-header">
+                        <div class="step-icon">&#127968;</div>
+                        <h2 class="step-title">Add Your Properties</h2>
+                        <p class="step-description">Track your real estate investments and primary residence.</p>
+                    </div>
+                    <div class="wizard-form" id="realEstateForm">
+                        <div class="form-group">
+                            <label class="form-label">Property Name</label>
+                            <input type="text" id="propertyName" class="form-input" placeholder="e.g., Primary Residence, Rental Property #1">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Address (Optional)</label>
+                            <input type="text" id="propertyAddress" class="form-input" placeholder="123 Main St, City, State">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Current Value</label>
+                                <input type="number" id="propertyValue" class="form-input" placeholder="0.00" step="1000" min="0">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Purchase Price (Optional)</label>
+                                <input type="number" id="propertyPurchasePrice" class="form-input" placeholder="0.00" step="1000" min="0">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Property Type</label>
+                            <select id="propertyType" class="form-input">
+                                <option value="primary_residence">Primary Residence</option>
+                                <option value="investment">Investment Property</option>
+                                <option value="vacation">Vacation Home</option>
+                                <option value="land">Land</option>
+                                <option value="commercial">Commercial</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" onclick="saveRealEstate()" style="width: 100%;">Add Property</button>
+                        <div class="added-items" id="addedRealEstate" style="display: none;">
+                            <div class="added-items-title">Added Properties</div>
+                            <div id="realEstateList"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 5: Liabilities -->
+                <div class="step-container" id="step-liabilities">
+                    <div class="step-header">
+                        <div class="step-icon">&#128179;</div>
+                        <h2 class="step-title">Add Your Debts</h2>
+                        <p class="step-description">Track mortgages, loans, credit cards, and other liabilities.</p>
+                    </div>
+                    <div class="wizard-form" id="liabilityForm">
+                        <div class="form-section">
+                            <div class="form-label">Liability Type</div>
+                            <div class="type-grid" id="liabilityTypeGrid"></div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Name</label>
+                            <input type="text" id="liabilityName" class="form-input" placeholder="e.g., Home Mortgage, Car Loan">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Current Balance</label>
+                                <input type="number" id="liabilityBalance" class="form-input" placeholder="0.00" step="100" min="0">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Interest Rate (%)</label>
+                                <input type="number" id="liabilityRate" class="form-input" placeholder="0.00" step="0.01" min="0" max="100">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Monthly Payment (Optional)</label>
+                            <input type="number" id="liabilityPayment" class="form-input" placeholder="0.00" step="10" min="0">
+                        </div>
+                        <button class="btn btn-primary" onclick="saveLiability()" style="width: 100%;">Add Liability</button>
+                        <div class="added-items" id="addedLiabilities" style="display: none;">
+                            <div class="added-items-title">Added Liabilities</div>
+                            <div id="liabilityList"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 6: Employee Equity -->
+                <div class="step-container" id="step-equity">
+                    <div class="step-header">
+                        <div class="step-icon">&#128188;</div>
+                        <h2 class="step-title">Add Employee Equity</h2>
+                        <p class="step-description">Track your RSU grants and stock options.</p>
+                    </div>
+                    <div class="wizard-form" id="equityForm">
+                        <div class="equity-tabs">
+                            <div class="equity-tab active" onclick="switchEquityTab('rsu')">RSU Grants</div>
+                            <div class="equity-tab" onclick="switchEquityTab('options')">Stock Options</div>
+                        </div>
+
+                        <!-- RSU Form -->
+                        <div id="rsuForm">
+                            <div class="stock-search-container">
+                                <label class="form-label">Company Stock</label>
+                                <input type="text" id="rsuStockSearch" class="form-input" placeholder="Search company..." autocomplete="off">
+                                <div class="stock-search-results" id="rsuSearchResults"></div>
+                            </div>
+                            <div id="selectedRsuStock" style="display: none;">
+                                <div class="form-group">
+                                    <div id="selectedRsuStockInfo" style="padding: var(--space-3); background: var(--bg-base); border-radius: var(--radius-md);"></div>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Grant Date</label>
+                                    <input type="date" id="rsuGrantDate" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Total Shares</label>
+                                    <input type="number" id="rsuTotalShares" class="form-input" placeholder="0" min="0">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Cliff (months)</label>
+                                    <input type="number" id="rsuCliff" class="form-input" placeholder="12" value="12" min="0">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Vesting Period (months)</label>
+                                    <input type="number" id="rsuVesting" class="form-input" placeholder="48" value="48" min="0">
+                                </div>
+                            </div>
+                            <button class="btn btn-primary" onclick="saveRsu()" style="width: 100%;">Add RSU Grant</button>
+                        </div>
+
+                        <!-- Options Form -->
+                        <div id="optionsForm" style="display: none;">
+                            <div class="stock-search-container">
+                                <label class="form-label">Company Stock</label>
+                                <input type="text" id="optionsStockSearch" class="form-input" placeholder="Search company..." autocomplete="off">
+                                <div class="stock-search-results" id="optionsSearchResults"></div>
+                            </div>
+                            <div id="selectedOptionsStock" style="display: none;">
+                                <div class="form-group">
+                                    <div id="selectedOptionsStockInfo" style="padding: var(--space-3); background: var(--bg-base); border-radius: var(--radius-md);"></div>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Grant Date</label>
+                                    <input type="date" id="optionsGrantDate" class="form-input">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Total Options</label>
+                                    <input type="number" id="optionsTotalOptions" class="form-input" placeholder="0" min="0">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Strike Price</label>
+                                    <input type="number" id="optionsStrike" class="form-input" placeholder="0.00" step="0.01" min="0">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Expiration Date</label>
+                                    <input type="date" id="optionsExpiration" class="form-input">
+                                </div>
+                            </div>
+                            <button class="btn btn-primary" onclick="saveOptions()" style="width: 100%;">Add Stock Options</button>
+                        </div>
+
+                        <div class="added-items" id="addedEquity" style="display: none;">
+                            <div class="added-items-title">Added Equity Grants</div>
+                            <div id="equityList"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 7: Complete -->
+                <div class="step-container" id="step-complete">
+                    <div class="complete-screen">
+                        <div class="complete-icon">&#127881;</div>
+                        <h1 class="complete-title">You're All Set!</h1>
+                        <p class="complete-subtitle">Your financial profile is ready. Here's a summary of what you've added:</p>
+                        <div class="summary-grid" id="completionSummary">
+                            <!-- Filled by JS -->
+                        </div>
+                        <button class="btn btn-primary btn-lg" onclick="finishOnboarding()" style="padding: var(--space-4) var(--space-8); font-size: var(--text-lg);">
+                            Go to Dashboard
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="onboarding-footer">
+            <div class="footer-content">
+                <button class="btn-skip" id="skipBtn" onclick="skipStep()">Skip this step</button>
+                <div class="footer-buttons">
+                    <button class="btn btn-secondary" id="backBtn" onclick="prevStep()" style="display: none;">Back</button>
+                    <button class="btn btn-primary" id="nextBtn" onclick="nextStep()">Get Started</button>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // Steps configuration
+        const steps = [
+            { id: 'welcome', label: 'Welcome', icon: '&#128075;' },
+            { id: 'income', label: 'Income', icon: '&#128176;' },
+            { id: 'expenses', label: 'Expenses', icon: '&#128184;' },
+            { id: 'portfolio', label: 'Portfolio', icon: '&#128200;' },
+            { id: 'realestate', label: 'Real Estate', icon: '&#127968;' },
+            { id: 'liabilities', label: 'Liabilities', icon: '&#128179;' },
+            { id: 'equity', label: 'Equity', icon: '&#128188;' },
+            { id: 'complete', label: 'Complete', icon: '&#127881;' }
+        ];
+
+        let currentStep = 0;
+        let stepStatus = {}; // 'completed', 'skipped', or undefined
+        let addedItems = {
+            income: [],
+            expenses: [],
+            portfolio: [],
+            realestate: [],
+            liabilities: [],
+            equity: []
+        };
+
+        // Type selections
+        let selectedIncomeType = null;
+        let selectedExpenseType = null;
+        let selectedLiabilityType = null;
+        let selectedStock = null;
+        let selectedRsuStock = null;
+        let selectedOptionsStock = null;
+        let selectedIncomeFrequency = 'monthly';
+        let selectedExpenseFrequency = 'monthly';
+
+        // Type definitions
+        const incomeTypes = [
+            { id: 'salary', name: 'Salary', icon: '&#128188;' },
+            { id: 'bonus', name: 'Bonus', icon: '&#127873;' },
+            { id: 'freelance', name: 'Freelance', icon: '&#128187;' },
+            { id: 'rental', name: 'Rental', icon: '&#127968;' },
+            { id: 'dividend', name: 'Dividend', icon: '&#128200;' },
+            { id: 'interest', name: 'Interest', icon: '&#128181;' },
+            { id: 'other', name: 'Other', icon: '&#128176;' }
+        ];
+
+        const expenseTypes = [
+            { id: 'fixed', name: 'Fixed', icon: '&#128204;' },
+            { id: 'variable', name: 'Variable', icon: '&#128202;' }
+        ];
+
+        const liabilityTypes = [
+            { id: 'mortgage', name: 'Mortgage', icon: '&#127968;' },
+            { id: 'car_loan', name: 'Car Loan', icon: '&#128663;' },
+            { id: 'student_loan', name: 'Student Loan', icon: '&#127891;' },
+            { id: 'credit_card', name: 'Credit Card', icon: '&#128179;' },
+            { id: 'personal_loan', name: 'Personal Loan', icon: '&#128181;' },
+            { id: 'other', name: 'Other', icon: '&#128176;' }
+        ];
+
+        const frequencies = [
+            { id: 'weekly', name: 'Weekly' },
+            { id: 'bi_weekly', name: 'Bi-Weekly' },
+            { id: 'monthly', name: 'Monthly' },
+            { id: 'quarterly', name: 'Quarterly' },
+            { id: 'annually', name: 'Annually' }
+        ];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            renderProgressBar();
+            renderTypeGrids();
+            renderFrequencyPills();
+            setupStockSearch();
+            updateUI();
+        });
+
+        function renderProgressBar() {
+            const container = document.getElementById('progressContainer');
+            container.innerHTML = steps.slice(1, -1).map((step, index) => `
+                <div class="progress-step ${index + 1 === currentStep ? 'active' : ''} ${stepStatus[step.id] || ''}" data-step="${index + 1}">
+                    <div class="progress-circle">${stepStatus[step.id] === 'completed' ? '&#10003;' : stepStatus[step.id] === 'skipped' ? '-' : index + 1}</div>
+                    <div class="progress-label">${step.label}</div>
+                </div>
+                ${index < steps.length - 3 ? '<div class="progress-line ' + (stepStatus[step.id] === 'completed' ? 'completed' : '') + '"></div>' : ''}
+            `).join('');
+        }
+
+        function renderTypeGrids() {
+            // Income types
+            document.getElementById('incomeTypeGrid').innerHTML = incomeTypes.map(t => `
+                <div class="type-card" onclick="selectIncomeType('${t.id}')" id="income-type-${t.id}">
+                    <div class="icon">${t.icon}</div>
+                    <div class="name">${t.name}</div>
+                </div>
+            `).join('');
+
+            // Expense types
+            document.getElementById('expenseTypeGrid').innerHTML = expenseTypes.map(t => `
+                <div class="type-card" onclick="selectExpenseType('${t.id}')" id="expense-type-${t.id}">
+                    <div class="icon">${t.icon}</div>
+                    <div class="name">${t.name}</div>
+                </div>
+            `).join('');
+
+            // Liability types
+            document.getElementById('liabilityTypeGrid').innerHTML = liabilityTypes.map(t => `
+                <div class="type-card" onclick="selectLiabilityType('${t.id}')" id="liability-type-${t.id}">
+                    <div class="icon">${t.icon}</div>
+                    <div class="name">${t.name}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderFrequencyPills() {
+            document.getElementById('incomeFrequency').innerHTML = frequencies.map(f => `
+                <div class="freq-pill ${f.id === selectedIncomeFrequency ? 'selected' : ''}" onclick="selectIncomeFreq('${f.id}')" id="income-freq-${f.id}">
+                    ${f.name}
+                </div>
+            `).join('');
+
+            document.getElementById('expenseFrequency').innerHTML = frequencies.map(f => `
+                <div class="freq-pill ${f.id === selectedExpenseFrequency ? 'selected' : ''}" onclick="selectExpenseFreq('${f.id}')" id="expense-freq-${f.id}">
+                    ${f.name}
+                </div>
+            `).join('');
+        }
+
+        function selectIncomeType(typeId) {
+            selectedIncomeType = typeId;
+            document.querySelectorAll('#incomeTypeGrid .type-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById('income-type-' + typeId).classList.add('selected');
+        }
+
+        function selectExpenseType(typeId) {
+            selectedExpenseType = typeId;
+            document.querySelectorAll('#expenseTypeGrid .type-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById('expense-type-' + typeId).classList.add('selected');
+        }
+
+        function selectLiabilityType(typeId) {
+            selectedLiabilityType = typeId;
+            document.querySelectorAll('#liabilityTypeGrid .type-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById('liability-type-' + typeId).classList.add('selected');
+        }
+
+        function selectIncomeFreq(freqId) {
+            selectedIncomeFrequency = freqId;
+            document.querySelectorAll('#incomeFrequency .freq-pill').forEach(p => p.classList.remove('selected'));
+            document.getElementById('income-freq-' + freqId).classList.add('selected');
+        }
+
+        function selectExpenseFreq(freqId) {
+            selectedExpenseFrequency = freqId;
+            document.querySelectorAll('#expenseFrequency .freq-pill').forEach(p => p.classList.remove('selected'));
+            document.getElementById('expense-freq-' + freqId).classList.add('selected');
+        }
+
+        function setupStockSearch() {
+            // Portfolio search
+            const stockSearch = document.getElementById('stockSearch');
+            const searchResults = document.getElementById('searchResults');
+            let searchTimeout;
+
+            stockSearch.addEventListener('input', (e) => {
+                clearTimeout(searchTimeout);
+                const query = e.target.value.trim();
+                if (query.length < 2) {
+                    searchResults.classList.remove('show');
+                    return;
+                }
+                searchTimeout = setTimeout(() => searchStocks(query, searchResults, 'portfolio'), 300);
+            });
+
+            // RSU search
+            const rsuSearch = document.getElementById('rsuStockSearch');
+            const rsuResults = document.getElementById('rsuSearchResults');
+            rsuSearch.addEventListener('input', (e) => {
+                clearTimeout(searchTimeout);
+                const query = e.target.value.trim();
+                if (query.length < 2) {
+                    rsuResults.classList.remove('show');
+                    return;
+                }
+                searchTimeout = setTimeout(() => searchStocks(query, rsuResults, 'rsu'), 300);
+            });
+
+            // Options search
+            const optionsSearch = document.getElementById('optionsStockSearch');
+            const optionsResults = document.getElementById('optionsSearchResults');
+            optionsSearch.addEventListener('input', (e) => {
+                clearTimeout(searchTimeout);
+                const query = e.target.value.trim();
+                if (query.length < 2) {
+                    optionsResults.classList.remove('show');
+                    return;
+                }
+                searchTimeout = setTimeout(() => searchStocks(query, optionsResults, 'options'), 300);
+            });
+
+            // Close dropdowns on click outside
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.stock-search-container')) {
+                    document.querySelectorAll('.stock-search-results').forEach(r => r.classList.remove('show'));
+                }
+            });
+        }
+
+        async function searchStocks(query, resultsContainer, type) {
+            try {
+                const response = await fetch(`/api/symbols/search?q=${encodeURIComponent(query)}`);
+                const data = await response.json();
+
+                if (data.results && data.results.length > 0) {
+                    resultsContainer.innerHTML = data.results.slice(0, 8).map(s => `
+                        <div class="search-result-item" onclick="selectSearchResult('${s.symbol}', '${s.name.replace(/'/g, "\\'")}', '${s.exchange}', '${type}')">
+                            <div class="search-result-symbol">${s.symbol}</div>
+                            <div class="search-result-name">${s.name}</div>
+                        </div>
+                    `).join('');
+                    resultsContainer.classList.add('show');
+                } else {
+                    resultsContainer.innerHTML = '<div class="search-result-item"><div class="search-result-name">No results found</div></div>';
+                    resultsContainer.classList.add('show');
+                }
+            } catch (error) {
+                console.error('Search failed:', error);
+            }
+        }
+
+        function selectSearchResult(symbol, name, exchange, type) {
+            const stock = { symbol, name, exchange };
+
+            if (type === 'portfolio') {
+                selectedStock = stock;
+                document.getElementById('stockSearch').value = '';
+                document.getElementById('searchResults').classList.remove('show');
+                document.getElementById('selectedStock').style.display = 'block';
+                document.getElementById('selectedStockInfo').innerHTML = `
+                    <strong style="color: var(--accent-primary);">${symbol}</strong> - ${name}
+                    <span style="color: var(--text-muted); font-size: var(--text-xs);">(${exchange})</span>
+                `;
+            } else if (type === 'rsu') {
+                selectedRsuStock = stock;
+                document.getElementById('rsuStockSearch').value = '';
+                document.getElementById('rsuSearchResults').classList.remove('show');
+                document.getElementById('selectedRsuStock').style.display = 'block';
+                document.getElementById('selectedRsuStockInfo').innerHTML = `
+                    <strong style="color: var(--accent-primary);">${symbol}</strong> - ${name}
+                `;
+            } else if (type === 'options') {
+                selectedOptionsStock = stock;
+                document.getElementById('optionsStockSearch').value = '';
+                document.getElementById('optionsSearchResults').classList.remove('show');
+                document.getElementById('selectedOptionsStock').style.display = 'block';
+                document.getElementById('selectedOptionsStockInfo').innerHTML = `
+                    <strong style="color: var(--accent-primary);">${symbol}</strong> - ${name}
+                `;
+            }
+        }
+
+        function switchEquityTab(tab) {
+            document.querySelectorAll('.equity-tab').forEach(t => t.classList.remove('active'));
+            document.querySelector(`.equity-tab:${tab === 'rsu' ? 'first-child' : 'last-child'}`).classList.add('active');
+            document.getElementById('rsuForm').style.display = tab === 'rsu' ? 'block' : 'none';
+            document.getElementById('optionsForm').style.display = tab === 'options' ? 'block' : 'none';
+        }
+
+        function updateUI() {
+            // Hide all steps
+            document.querySelectorAll('.step-container').forEach(s => s.classList.remove('active'));
+
+            // Show current step
+            document.getElementById('step-' + steps[currentStep].id).classList.add('active');
+
+            // Update progress bar
+            renderProgressBar();
+
+            // Update mobile progress
+            document.getElementById('currentStepNum').textContent = currentStep + 1;
+
+            // Update buttons
+            const backBtn = document.getElementById('backBtn');
+            const nextBtn = document.getElementById('nextBtn');
+            const skipBtn = document.getElementById('skipBtn');
+
+            backBtn.style.display = currentStep > 0 ? 'inline-flex' : 'none';
+
+            if (currentStep === 0) {
+                nextBtn.textContent = 'Get Started';
+                skipBtn.style.display = 'none';
+            } else if (currentStep === steps.length - 1) {
+                nextBtn.style.display = 'none';
+                skipBtn.style.display = 'none';
+            } else {
+                nextBtn.textContent = 'Continue';
+                skipBtn.style.display = 'inline-flex';
+            }
+
+            // Show completion summary
+            if (currentStep === steps.length - 1) {
+                renderCompletionSummary();
+            }
+        }
+
+        function nextStep() {
+            if (currentStep < steps.length - 1) {
+                // Mark current step as completed if items were added
+                const stepId = steps[currentStep].id;
+                if (currentStep > 0 && currentStep < steps.length - 1) {
+                    if (addedItems[stepId] && addedItems[stepId].length > 0) {
+                        stepStatus[stepId] = 'completed';
+                    }
+                }
+                currentStep++;
+                updateUI();
+            }
+        }
+
+        function prevStep() {
+            if (currentStep > 0) {
+                currentStep--;
+                updateUI();
+            }
+        }
+
+        function skipStep() {
+            if (currentStep > 0 && currentStep < steps.length - 1) {
+                stepStatus[steps[currentStep].id] = 'skipped';
+                nextStep();
+            }
+        }
+
+        // Save functions
+        async function saveIncome() {
+            if (!selectedIncomeType) {
+                alert('Please select an income type');
+                return;
+            }
+            const name = document.getElementById('incomeName').value.trim();
+            const amount = parseFloat(document.getElementById('incomeAmount').value);
+
+            if (!name || !amount) {
+                alert('Please enter name and amount');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/income', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        income_type: selectedIncomeType,
+                        amount,
+                        frequency: selectedIncomeFrequency,
+                        is_active: true
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    addedItems.income.push({ name, amount, type: selectedIncomeType });
+                    renderAddedItems('income');
+                    clearIncomeForm();
+                } else {
+                    alert(result.error || 'Failed to save');
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        async function saveExpense() {
+            if (!selectedExpenseType) {
+                alert('Please select an expense type');
+                return;
+            }
+            const name = document.getElementById('expenseName').value.trim();
+            const amount = parseFloat(document.getElementById('expenseAmount').value);
+            const category = document.getElementById('expenseCategory').value;
+
+            if (!name || !amount) {
+                alert('Please enter name and amount');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/expenses', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        expense_type: selectedExpenseType,
+                        category,
+                        amount,
+                        frequency: selectedExpenseFrequency,
+                        is_active: true
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    addedItems.expenses.push({ name, amount, type: selectedExpenseType });
+                    renderAddedItems('expenses');
+                    clearExpenseForm();
+                } else {
+                    alert(result.error || 'Failed to save');
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        async function savePortfolio() {
+            if (!selectedStock) {
+                alert('Please select a stock');
+                return;
+            }
+            const quantity = parseFloat(document.getElementById('stockQuantity').value);
+            const price = parseFloat(document.getElementById('stockPrice').value) || null;
+
+            if (!quantity) {
+                alert('Please enter quantity');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/portfolio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        symbol: selectedStock.symbol,
+                        name: selectedStock.name,
+                        exchange: selectedStock.exchange,
+                        quantity,
+                        purchase_price: price
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    addedItems.portfolio.push({ symbol: selectedStock.symbol, quantity });
+                    renderAddedItems('portfolio');
+                    clearPortfolioForm();
+                } else {
+                    alert(result.error || 'Failed to save');
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        async function saveRealEstate() {
+            const name = document.getElementById('propertyName').value.trim();
+            const value = parseFloat(document.getElementById('propertyValue').value);
+
+            if (!name || !value) {
+                alert('Please enter name and value');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/real-estate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        address: document.getElementById('propertyAddress').value.trim(),
+                        current_value: value,
+                        purchase_price: parseFloat(document.getElementById('propertyPurchasePrice').value) || null,
+                        property_type: document.getElementById('propertyType').value
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    addedItems.realestate.push({ name, value });
+                    renderAddedItems('realestate');
+                    clearRealEstateForm();
+                } else {
+                    alert(result.error || 'Failed to save');
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        async function saveLiability() {
+            if (!selectedLiabilityType) {
+                alert('Please select a liability type');
+                return;
+            }
+            const name = document.getElementById('liabilityName').value.trim();
+            const balance = parseFloat(document.getElementById('liabilityBalance').value);
+
+            if (!name || !balance) {
+                alert('Please enter name and balance');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/liabilities', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        liability_type: selectedLiabilityType,
+                        current_balance: balance,
+                        interest_rate: parseFloat(document.getElementById('liabilityRate').value) || null,
+                        monthly_payment: parseFloat(document.getElementById('liabilityPayment').value) || null
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    addedItems.liabilities.push({ name, balance, type: selectedLiabilityType });
+                    renderAddedItems('liabilities');
+                    clearLiabilityForm();
+                } else {
+                    alert(result.error || 'Failed to save');
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        async function saveRsu() {
+            if (!selectedRsuStock) {
+                alert('Please select a company');
+                return;
+            }
+            const grantDate = document.getElementById('rsuGrantDate').value;
+            const totalShares = parseInt(document.getElementById('rsuTotalShares').value);
+
+            if (!grantDate || !totalShares) {
+                alert('Please enter grant date and total shares');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/employee-equity/rsu', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        company_symbol: selectedRsuStock.symbol,
+                        company_name: selectedRsuStock.name,
+                        grant_date: grantDate,
+                        total_shares: totalShares,
+                        cliff_months: parseInt(document.getElementById('rsuCliff').value) || 12,
+                        vesting_months: parseInt(document.getElementById('rsuVesting').value) || 48
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    addedItems.equity.push({ type: 'RSU', symbol: selectedRsuStock.symbol, shares: totalShares });
+                    renderAddedItems('equity');
+                    clearRsuForm();
+                } else {
+                    alert(result.error || 'Failed to save');
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        async function saveOptions() {
+            if (!selectedOptionsStock) {
+                alert('Please select a company');
+                return;
+            }
+            const grantDate = document.getElementById('optionsGrantDate').value;
+            const totalOptions = parseInt(document.getElementById('optionsTotalOptions').value);
+            const strikePrice = parseFloat(document.getElementById('optionsStrike').value);
+
+            if (!grantDate || !totalOptions || !strikePrice) {
+                alert('Please enter grant date, total options, and strike price');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/employee-equity/options', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        company_symbol: selectedOptionsStock.symbol,
+                        company_name: selectedOptionsStock.name,
+                        grant_date: grantDate,
+                        total_options: totalOptions,
+                        strike_price: strikePrice,
+                        expiration_date: document.getElementById('optionsExpiration').value || null
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    addedItems.equity.push({ type: 'Options', symbol: selectedOptionsStock.symbol, options: totalOptions });
+                    renderAddedItems('equity');
+                    clearOptionsForm();
+                } else {
+                    alert(result.error || 'Failed to save');
+                }
+            } catch (error) {
+                alert('Failed to save: ' + error.message);
+            }
+        }
+
+        // Clear form functions
+        function clearIncomeForm() {
+            document.getElementById('incomeName').value = '';
+            document.getElementById('incomeAmount').value = '';
+            selectedIncomeType = null;
+            document.querySelectorAll('#incomeTypeGrid .type-card').forEach(c => c.classList.remove('selected'));
+        }
+
+        function clearExpenseForm() {
+            document.getElementById('expenseName').value = '';
+            document.getElementById('expenseAmount').value = '';
+            selectedExpenseType = null;
+            document.querySelectorAll('#expenseTypeGrid .type-card').forEach(c => c.classList.remove('selected'));
+        }
+
+        function clearPortfolioForm() {
+            document.getElementById('stockQuantity').value = '';
+            document.getElementById('stockPrice').value = '';
+            selectedStock = null;
+            document.getElementById('selectedStock').style.display = 'none';
+        }
+
+        function clearRealEstateForm() {
+            document.getElementById('propertyName').value = '';
+            document.getElementById('propertyAddress').value = '';
+            document.getElementById('propertyValue').value = '';
+            document.getElementById('propertyPurchasePrice').value = '';
+        }
+
+        function clearLiabilityForm() {
+            document.getElementById('liabilityName').value = '';
+            document.getElementById('liabilityBalance').value = '';
+            document.getElementById('liabilityRate').value = '';
+            document.getElementById('liabilityPayment').value = '';
+            selectedLiabilityType = null;
+            document.querySelectorAll('#liabilityTypeGrid .type-card').forEach(c => c.classList.remove('selected'));
+        }
+
+        function clearRsuForm() {
+            document.getElementById('rsuGrantDate').value = '';
+            document.getElementById('rsuTotalShares').value = '';
+            document.getElementById('rsuCliff').value = '12';
+            document.getElementById('rsuVesting').value = '48';
+            selectedRsuStock = null;
+            document.getElementById('selectedRsuStock').style.display = 'none';
+        }
+
+        function clearOptionsForm() {
+            document.getElementById('optionsGrantDate').value = '';
+            document.getElementById('optionsTotalOptions').value = '';
+            document.getElementById('optionsStrike').value = '';
+            document.getElementById('optionsExpiration').value = '';
+            selectedOptionsStock = null;
+            document.getElementById('selectedOptionsStock').style.display = 'none';
+        }
+
+        // Render added items
+        function renderAddedItems(category) {
+            const items = addedItems[category];
+            const containerId = 'added' + category.charAt(0).toUpperCase() + category.slice(1);
+            const listId = category + 'List';
+
+            const container = document.getElementById(containerId);
+            const list = document.getElementById(listId);
+
+            if (items.length > 0) {
+                container.style.display = 'block';
+
+                if (category === 'income') {
+                    list.innerHTML = items.map((item, i) => `
+                        <div class="added-item">
+                            <div class="added-item-info">
+                                <span class="added-item-icon">${incomeTypes.find(t => t.id === item.type)?.icon || '&#128176;'}</span>
+                                <span class="added-item-name">${item.name}</span>
+                            </div>
+                            <span class="added-item-value">$${item.amount.toLocaleString()}</span>
+                        </div>
+                    `).join('');
+                } else if (category === 'expenses') {
+                    list.innerHTML = items.map((item, i) => `
+                        <div class="added-item">
+                            <div class="added-item-info">
+                                <span class="added-item-icon">${expenseTypes.find(t => t.id === item.type)?.icon || '&#128184;'}</span>
+                                <span class="added-item-name">${item.name}</span>
+                            </div>
+                            <span class="added-item-value" style="color: var(--semantic-down);">-$${item.amount.toLocaleString()}</span>
+                        </div>
+                    `).join('');
+                } else if (category === 'portfolio') {
+                    list.innerHTML = items.map((item, i) => `
+                        <div class="added-item">
+                            <div class="added-item-info">
+                                <span class="added-item-icon">&#128200;</span>
+                                <span class="added-item-name">${item.symbol}</span>
+                            </div>
+                            <span class="added-item-value">${item.quantity} shares</span>
+                        </div>
+                    `).join('');
+                } else if (category === 'realestate') {
+                    list.innerHTML = items.map((item, i) => `
+                        <div class="added-item">
+                            <div class="added-item-info">
+                                <span class="added-item-icon">&#127968;</span>
+                                <span class="added-item-name">${item.name}</span>
+                            </div>
+                            <span class="added-item-value">$${item.value.toLocaleString()}</span>
+                        </div>
+                    `).join('');
+                } else if (category === 'liabilities') {
+                    list.innerHTML = items.map((item, i) => `
+                        <div class="added-item">
+                            <div class="added-item-info">
+                                <span class="added-item-icon">${liabilityTypes.find(t => t.id === item.type)?.icon || '&#128179;'}</span>
+                                <span class="added-item-name">${item.name}</span>
+                            </div>
+                            <span class="added-item-value" style="color: var(--semantic-down);">-$${item.balance.toLocaleString()}</span>
+                        </div>
+                    `).join('');
+                } else if (category === 'equity') {
+                    list.innerHTML = items.map((item, i) => `
+                        <div class="added-item">
+                            <div class="added-item-info">
+                                <span class="added-item-icon">&#128188;</span>
+                                <span class="added-item-name">${item.symbol} (${item.type})</span>
+                            </div>
+                            <span class="added-item-value">${item.shares || item.options} ${item.type === 'RSU' ? 'shares' : 'options'}</span>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        function renderCompletionSummary() {
+            const summaryGrid = document.getElementById('completionSummary');
+            const categories = [
+                { id: 'income', label: 'Income', icon: '&#128176;' },
+                { id: 'expenses', label: 'Expenses', icon: '&#128184;' },
+                { id: 'portfolio', label: 'Portfolio', icon: '&#128200;' },
+                { id: 'realestate', label: 'Real Estate', icon: '&#127968;' },
+                { id: 'liabilities', label: 'Liabilities', icon: '&#128179;' },
+                { id: 'equity', label: 'Equity', icon: '&#128188;' }
+            ];
+
+            summaryGrid.innerHTML = categories.map(cat => {
+                const count = addedItems[cat.id]?.length || 0;
+                const status = count > 0 ? 'completed' : (stepStatus[cat.id] === 'skipped' ? 'skipped' : '');
+                return `
+                    <div class="summary-item ${status}">
+                        <div class="summary-item-icon">${cat.icon}</div>
+                        <div class="summary-item-count">${count}</div>
+                        <div class="summary-item-label">${cat.label}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function finishOnboarding() {
+            try {
+                await fetch('/api/onboarding/complete', { method: 'POST' });
+                window.location.href = '/';
+            } catch (error) {
+                console.error('Failed to complete onboarding:', error);
+                window.location.href = '/';
+            }
+        }
+    </script>
+</body>
+</html>
