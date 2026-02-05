@@ -454,23 +454,79 @@
         }
 
         // Render composition pie chart
-        function renderCompositionChart(categories) {
+        function renderCompositionChart(holdings, categories, netWorth) {
             const ctx = document.getElementById('compositionChart').getContext('2d');
             const legend = document.getElementById('compositionLegend');
 
-            const total = Object.values(categories).reduce((sum, cat) => sum + cat.value, 0);
+            // Get real estate value from categories
+            let realEstateValue = 0;
+            if (categories['Real Estate']) {
+                realEstateValue = categories['Real Estate'].value || 0;
+            }
+
+            // Calculate total (stocks + real estate)
+            const stocksTotal = holdings.reduce((sum, h) => sum + (h.market_value || 0), 0);
+            const total = stocksTotal + realEstateValue;
+
             if (total === 0) {
                 legend.innerHTML = '<span class="text-muted">No assets tracked</span>';
                 return;
             }
 
-            // Prepare chart data
-            const sortedCategories = Object.entries(categories)
-                .sort((a, b) => b[1].value - a[1].value);
+            // Threshold: 2% of total
+            const threshold = total * 0.02;
 
-            const labels = sortedCategories.map(([name]) => name);
-            const values = sortedCategories.map(([, data]) => data.value);
-            const colors = sortedCategories.map(([, data]) => data.color);
+            // Build items array with stocks and real estate
+            const items = [];
+            let othersValue = 0;
+            const othersStocks = [];
+
+            // Add individual stocks
+            holdings.forEach(h => {
+                const value = h.market_value || 0;
+                if (value >= threshold) {
+                    items.push({
+                        name: h.symbol,
+                        value: value,
+                        color: getStockColor(items.length)
+                    });
+                } else if (value > 0) {
+                    othersValue += value;
+                    othersStocks.push({ symbol: h.symbol, value: value });
+                }
+            });
+
+            // Add Real Estate if exists
+            if (realEstateValue >= threshold) {
+                items.push({
+                    name: 'Real Estate',
+                    value: realEstateValue,
+                    color: '#a371f7'
+                });
+            } else if (realEstateValue > 0) {
+                othersValue += realEstateValue;
+                othersStocks.push({ symbol: 'Real Estate', value: realEstateValue });
+            }
+
+            // Add Others bucket if there are small items
+            if (othersValue > 0) {
+                items.push({
+                    name: 'Others',
+                    value: othersValue,
+                    color: '#6b7280',
+                    details: othersStocks
+                });
+            }
+
+            // Sort by value descending
+            items.sort((a, b) => b.value - a.value);
+
+            const labels = items.map(item => item.name);
+            const values = items.map(item => item.value);
+            const colors = items.map(item => item.color);
+
+            // Store items for tooltip access
+            window.compositionItems = items;
 
             // Destroy existing chart
             if (compositionChart) {
@@ -521,18 +577,37 @@
 
             // Render legend
             let legendHtml = '';
-            sortedCategories.forEach(([name, data]) => {
-                const pct = (data.value / total * 100).toFixed(1);
+            items.forEach(item => {
+                const pct = (item.value / total * 100).toFixed(1);
                 legendHtml += `
                     <div class="legend-item" style="display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0;">
-                        <span class="legend-dot" style="background: ${data.color}; width: 10px; height: 10px; border-radius: 50%;"></span>
-                        <span style="flex: 1;">${name}</span>
-                        <span style="font-weight: 500;">${formatCurrency(data.value)}</span>
+                        <span class="legend-dot" style="background: ${item.color}; width: 10px; height: 10px; border-radius: 50%;"></span>
+                        <span style="flex: 1;">${item.name}</span>
+                        <span style="font-weight: 500;">${formatCurrency(item.value)}</span>
                         <span class="text-muted" style="min-width: 45px; text-align: right;">${pct}%</span>
                     </div>
                 `;
             });
             legend.innerHTML = legendHtml;
+        }
+
+        // Generate distinct colors for stocks
+        function getStockColor(index) {
+            const colors = [
+                '#7C5CFF', // Primary purple
+                '#22c55e', // Green
+                '#3b82f6', // Blue
+                '#f59e0b', // Amber
+                '#ef4444', // Red
+                '#ec4899', // Pink
+                '#14b8a6', // Teal
+                '#8b5cf6', // Violet
+                '#f97316', // Orange
+                '#06b6d4', // Cyan
+                '#84cc16', // Lime
+                '#6366f1', // Indigo
+            ];
+            return colors[index % colors.length];
         }
 
         // Render assets table
@@ -743,8 +818,8 @@
                 // Generate insight
                 generateInsight(dashboard, holdings);
 
-                // Render composition pie chart
-                renderCompositionChart(dashboard.categories);
+                // Render composition pie chart (stocks + real estate breakdown)
+                renderCompositionChart(holdings, dashboard.categories, dashboard.net_worth);
 
                 // Render assets table
                 renderAssetsTable(dashboard.categories);
@@ -1143,6 +1218,109 @@
 
         // Refresh every 60 seconds
         setInterval(loadDashboard, 60000);
+
+        // Country selection modal - show only if user hasn't set country yet
+        {% if user and not user.country %}
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('countryModal').style.display = 'flex';
+        });
+        {% endif %}
+
+        async function saveCountry() {
+            const select = document.getElementById('countrySelect');
+            const country = select.value;
+
+            if (!country) {
+                alert('Please select your country');
+                return;
+            }
+
+            const btn = document.getElementById('saveCountryBtn');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+
+            try {
+                const response = await fetch('/api/user/country', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ country: country })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('countryModal').style.display = 'none';
+                } else {
+                    alert('Error: ' + (data.error || 'Failed to save'));
+                    btn.disabled = false;
+                    btn.textContent = 'Continue';
+                }
+            } catch (error) {
+                console.error('Save country error:', error);
+                alert('Failed to save country');
+                btn.disabled = false;
+                btn.textContent = 'Continue';
+            }
+        }
     </script>
+
+    <!-- Country Selection Modal -->
+    {% if user and not user.country %}
+    <div id="countryModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;">
+        <div style="background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-xl); padding: var(--space-6); max-width: 420px; width: 90%; text-align: center;">
+            <div style="font-size: 48px; margin-bottom: var(--space-4);">🌍</div>
+            <h2 style="color: var(--text-primary); margin-bottom: var(--space-2); font-size: var(--text-xl);">Welcome to wealthOS!</h2>
+            <p style="color: var(--text-secondary); margin-bottom: var(--space-5); font-size: var(--text-sm); line-height: 1.5;">
+                To optimize your tax calculations and provide personalized financial products, please select your country of residence.
+            </p>
+
+            <select id="countrySelect" style="width: 100%; padding: var(--space-3); background: var(--bg-base); border: 1px solid var(--border-default); border-radius: var(--radius-md); color: var(--text-primary); font-size: var(--text-sm); margin-bottom: var(--space-4); cursor: pointer;">
+                <option value="">Select your country...</option>
+                <option value="US">🇺🇸 United States</option>
+                <option value="IL">🇮🇱 Israel</option>
+                <option value="GB">🇬🇧 United Kingdom</option>
+                <option value="DE">🇩🇪 Germany</option>
+                <option value="FR">🇫🇷 France</option>
+                <option value="CA">🇨🇦 Canada</option>
+                <option value="AU">🇦🇺 Australia</option>
+                <option value="NL">🇳🇱 Netherlands</option>
+                <option value="CH">🇨🇭 Switzerland</option>
+                <option value="SG">🇸🇬 Singapore</option>
+                <option value="JP">🇯🇵 Japan</option>
+                <option value="IN">🇮🇳 India</option>
+                <option value="BR">🇧🇷 Brazil</option>
+                <option value="ES">🇪🇸 Spain</option>
+                <option value="IT">🇮🇹 Italy</option>
+                <option value="SE">🇸🇪 Sweden</option>
+                <option value="NO">🇳🇴 Norway</option>
+                <option value="DK">🇩🇰 Denmark</option>
+                <option value="FI">🇫🇮 Finland</option>
+                <option value="IE">🇮🇪 Ireland</option>
+                <option value="NZ">🇳🇿 New Zealand</option>
+                <option value="AT">🇦🇹 Austria</option>
+                <option value="BE">🇧🇪 Belgium</option>
+                <option value="PT">🇵🇹 Portugal</option>
+                <option value="PL">🇵🇱 Poland</option>
+                <option value="CZ">🇨🇿 Czech Republic</option>
+                <option value="KR">🇰🇷 South Korea</option>
+                <option value="TW">🇹🇼 Taiwan</option>
+                <option value="HK">🇭🇰 Hong Kong</option>
+                <option value="AE">🇦🇪 United Arab Emirates</option>
+                <option value="MX">🇲🇽 Mexico</option>
+                <option value="AR">🇦🇷 Argentina</option>
+                <option value="ZA">🇿🇦 South Africa</option>
+                <option value="OTHER">🌐 Other</option>
+            </select>
+
+            <button id="saveCountryBtn" onclick="saveCountry()" style="width: 100%; padding: var(--space-3); background: var(--accent-primary); color: white; border: none; border-radius: var(--radius-md); font-size: var(--text-sm); font-weight: 500; cursor: pointer;">
+                Continue
+            </button>
+
+            <p style="color: var(--text-muted); font-size: var(--text-xs); margin-top: var(--space-4);">
+                You can change this later in your account settings.
+            </p>
+        </div>
+    </div>
+    {% endif %}
 </body>
 </html>

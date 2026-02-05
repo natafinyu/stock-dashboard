@@ -413,6 +413,7 @@ def migrate_db():
                 ('reset_expires', 'TIMESTAMP'),
                 ('last_login', 'TIMESTAMP'),
                 ('is_active', 'INTEGER DEFAULT 1'),
+                ('country', 'TEXT'),
             ]
             for col_name, col_type in auth_columns:
                 if not column_exists(conn, 'users', col_name):
@@ -941,7 +942,7 @@ def get_session_user(token: str) -> Optional[dict]:
         if USE_POSTGRES:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
-                       u.avatar_url, u.email_verified, u.is_active,
+                       u.avatar_url, u.email_verified, u.is_active, u.country,
                        e.id as environment_id
                 FROM sessions s
                 JOIN users u ON s.user_id = u.id
@@ -951,7 +952,7 @@ def get_session_user(token: str) -> Optional[dict]:
         else:
             row = conn.execute("""
                 SELECT u.id, u.username, u.email, u.display_name, u.role,
-                       u.avatar_url, u.email_verified, u.is_active,
+                       u.avatar_url, u.email_verified, u.is_active, u.country,
                        e.id as environment_id
                 FROM sessions s
                 JOIN users u ON s.user_id = u.id
@@ -2762,6 +2763,73 @@ async def clear_query_logs():
     return {"success": True, "message": "Query logs cleared"}
 
 
+@app.get("/api/admin/users")
+async def get_admin_users(request: Request, user: dict = Depends(require_admin)):
+    """Get all users with statistics for admin dashboard."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    with get_db() as conn:
+        # Get all users
+        users = conn.execute("""
+            SELECT id, username, email, display_name, role, country,
+                   email_verified, is_active, created_at, last_login, avatar_url
+            FROM users
+            ORDER BY created_at DESC
+        """).fetchall()
+
+        # Get signup counts by day (last 30 days)
+        if USE_POSTGRES:
+            signups_by_day = conn.execute("""
+                SELECT DATE(created_at) as signup_date, COUNT(*) as count
+                FROM users
+                WHERE created_at >= NOW() - INTERVAL '30 days'
+                GROUP BY DATE(created_at)
+                ORDER BY signup_date
+            """).fetchall()
+        else:
+            signups_by_day = conn.execute("""
+                SELECT DATE(created_at) as signup_date, COUNT(*) as count
+                FROM users
+                WHERE created_at >= datetime('now', '-30 days')
+                GROUP BY DATE(created_at)
+                ORDER BY signup_date
+            """).fetchall()
+
+    # Format user data
+    user_list = []
+    for u in users:
+        user_list.append({
+            "id": u["id"],
+            "username": u["username"],
+            "email": u["email"],
+            "display_name": u["display_name"],
+            "role": u["role"],
+            "country": u["country"],
+            "email_verified": bool(u["email_verified"]),
+            "is_active": bool(u["is_active"]),
+            "created_at": u["created_at"].isoformat() if hasattr(u["created_at"], 'isoformat') else str(u["created_at"]) if u["created_at"] else None,
+            "last_login": u["last_login"].isoformat() if hasattr(u["last_login"], 'isoformat') else str(u["last_login"]) if u["last_login"] else None,
+            "avatar_url": u["avatar_url"]
+        })
+
+    # Format signups by day
+    signups_data = []
+    for row in signups_by_day:
+        date_str = row["signup_date"].isoformat() if hasattr(row["signup_date"], 'isoformat') else str(row["signup_date"])
+        signups_data.append({
+            "date": date_str,
+            "count": row["count"]
+        })
+
+    return {
+        "users": user_list,
+        "total_users": len(user_list),
+        "active_users": sum(1 for u in user_list if u["is_active"]),
+        "verified_users": sum(1 for u in user_list if u["email_verified"]),
+        "signups_by_day": signups_data
+    }
+
+
 @app.get("/api/admin/fetcher-status")
 async def get_fetcher_status():
     """Get data fetcher status."""
@@ -3928,6 +3996,29 @@ async def create_user(request: Request):
 
             conn.commit()
         return {"success": True, "user_id": user_id}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/user/country")
+async def set_user_country(request: Request, user: dict = Depends(require_auth)):
+    """Set the user's country of residence for tax optimization."""
+    user_id = user['id']
+    body = await request.json()
+    country = body.get("country", "").strip()
+
+    if not country:
+        return {"success": False, "error": "Country is required"}
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    try:
+        with get_db() as conn:
+            conn.execute(f"""
+                UPDATE users SET country = {placeholder} WHERE id = {placeholder}
+            """, (country, user_id))
+            conn.commit()
+        return {"success": True, "country": country}
     except Exception as e:
         return {"success": False, "error": str(e)}
 

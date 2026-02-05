@@ -484,6 +484,138 @@
             color: var(--text-tertiary);
             margin-top: var(--space-1);
         }
+
+        /* User Tracker Styles */
+        .user-tracker-panel {
+            background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-5);
+            margin-bottom: var(--space-5);
+        }
+        .user-tracker-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-4);
+        }
+        .user-tracker-title {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+        }
+        .user-tracker-title h2 {
+            color: var(--semantic-up);
+            font-size: var(--text-lg);
+            margin: 0;
+        }
+        .user-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: var(--space-4);
+            margin-bottom: var(--space-5);
+        }
+        .user-stat-card {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+            text-align: center;
+        }
+        .user-stat-value {
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+            color: var(--accent-primary);
+        }
+        .user-stat-label {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+        }
+        .user-chart-container {
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+            margin-bottom: var(--space-4);
+            height: 200px;
+        }
+        .user-table-container {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+        }
+        .user-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: var(--text-sm);
+        }
+        .user-table th,
+        .user-table td {
+            padding: var(--space-3);
+            text-align: left;
+            border-bottom: 1px solid var(--border-subtle);
+            white-space: nowrap;
+        }
+        .user-table th {
+            background: var(--bg-elevated);
+            color: var(--text-tertiary);
+            font-weight: var(--font-semibold);
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+        .user-table tr:hover {
+            background: var(--bg-hover);
+        }
+        .user-avatar-small {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--accent-primary);
+            color: white;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: var(--text-xs);
+            font-weight: var(--font-semibold);
+            margin-right: var(--space-2);
+            vertical-align: middle;
+        }
+        .user-avatar-small img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: var(--space-1);
+        }
+        .status-dot.active { background: var(--semantic-up); }
+        .status-dot.inactive { background: var(--semantic-down); }
+        .role-badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: var(--radius-sm);
+            font-weight: var(--font-medium);
+        }
+        .role-badge.admin {
+            background: var(--semantic-warning);
+            color: var(--bg-base);
+        }
+        .role-badge.user {
+            background: var(--bg-elevated);
+            color: var(--text-tertiary);
+        }
+        .country-flag {
+            font-size: 16px;
+            margin-right: var(--space-1);
+        }
     </style>
 </head>
 <body>
@@ -734,6 +866,62 @@
                 </div>
             </div>
 
+            <!-- User Tracker Panel -->
+            <div class="user-tracker-panel">
+                <div class="user-tracker-header">
+                    <div class="user-tracker-title">
+                        <h2>👥 User Tracker</h2>
+                        <span class="api-badge connected" id="userCountBadge">0 users</span>
+                    </div>
+                    <button class="btn btn-secondary" onclick="loadUserStats()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">Refresh</button>
+                </div>
+
+                <!-- User Stats -->
+                <div class="user-stats-grid">
+                    <div class="user-stat-card">
+                        <div class="user-stat-value" id="totalUsersCount">-</div>
+                        <div class="user-stat-label">Total Users</div>
+                    </div>
+                    <div class="user-stat-card">
+                        <div class="user-stat-value" style="color: var(--semantic-up);" id="activeUsersCount">-</div>
+                        <div class="user-stat-label">Active Users</div>
+                    </div>
+                    <div class="user-stat-card">
+                        <div class="user-stat-value" style="color: var(--semantic-warning);" id="verifiedUsersCount">-</div>
+                        <div class="user-stat-label">Email Verified</div>
+                    </div>
+                    <div class="user-stat-card">
+                        <div class="user-stat-value" id="newUsersToday">-</div>
+                        <div class="user-stat-label">New Today</div>
+                    </div>
+                </div>
+
+                <!-- Signups Chart -->
+                <div class="user-chart-container">
+                    <canvas id="signupsChart"></canvas>
+                </div>
+
+                <!-- Users Table -->
+                <div class="user-table-container">
+                    <table class="user-table">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Email</th>
+                                <th>Country</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Joined</th>
+                                <th>Last Login</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody">
+                            <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: var(--space-6);">Loading users...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
             <div class="card" style="margin-bottom: var(--space-5);">
                 <div class="panel-header">SQL Query <kbd>Ctrl+Enter</kbd> to execute</div>
                 <textarea id="queryInput" class="query-area" placeholder="SELECT * FROM stock_history LIMIT 10;"></textarea>
@@ -811,10 +999,165 @@
         loadFinnhubStatus();
         loadFetcherStatus();
         loadQueryLogs();
+        loadUserStats();
         // Auto-refresh status every 2 seconds
         setInterval(loadFinnhubStatus, 5000);
         setInterval(loadFetcherStatus, 2000);
         setInterval(loadQueryLogs, 5000); // Refresh query logs every 5 seconds
+
+        // User Stats Functions
+        let signupsChart = null;
+
+        async function loadUserStats() {
+            try {
+                const response = await fetch('/api/admin/users');
+                const data = await response.json();
+
+                // Update stats
+                document.getElementById('totalUsersCount').textContent = data.total_users;
+                document.getElementById('activeUsersCount').textContent = data.active_users;
+                document.getElementById('verifiedUsersCount').textContent = data.verified_users;
+                document.getElementById('userCountBadge').textContent = data.total_users + ' users';
+
+                // Calculate new users today
+                const today = new Date().toISOString().split('T')[0];
+                const todaySignups = data.signups_by_day.find(d => d.date === today);
+                document.getElementById('newUsersToday').textContent = todaySignups ? todaySignups.count : 0;
+
+                // Render chart
+                renderSignupsChart(data.signups_by_day);
+
+                // Render table
+                renderUsersTable(data.users);
+
+            } catch (error) {
+                console.error('Failed to load user stats:', error);
+            }
+        }
+
+        function renderSignupsChart(signupsData) {
+            const ctx = document.getElementById('signupsChart').getContext('2d');
+
+            // Prepare data for last 30 days
+            const labels = [];
+            const values = [];
+            const dataMap = {};
+
+            signupsData.forEach(d => {
+                dataMap[d.date] = d.count;
+            });
+
+            // Fill in last 30 days
+            for (let i = 29; i >= 0; i--) {
+                const date = new Date();
+                date.setDate(date.getDate() - i);
+                const dateStr = date.toISOString().split('T')[0];
+                labels.push(date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+                values.push(dataMap[dateStr] || 0);
+            }
+
+            if (signupsChart) {
+                signupsChart.destroy();
+            }
+
+            signupsChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'New Users',
+                        data: values,
+                        backgroundColor: 'rgba(124, 92, 255, 0.6)',
+                        borderColor: 'rgba(124, 92, 255, 1)',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(17, 18, 20, 0.95)',
+                            titleColor: '#fff',
+                            bodyColor: '#fff',
+                            borderColor: 'rgba(255, 255, 255, 0.1)',
+                            borderWidth: 1,
+                            padding: 10
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                color: 'rgba(255, 255, 255, 0.5)',
+                                maxRotation: 45,
+                                minRotation: 45,
+                                font: { size: 10 }
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: {
+                                color: 'rgba(255, 255, 255, 0.5)',
+                                stepSize: 1
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderUsersTable(users) {
+            const tbody = document.getElementById('usersTableBody');
+
+            if (users.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: var(--space-6);">No users found</td></tr>';
+                return;
+            }
+
+            const countryFlags = {
+                'US': '🇺🇸', 'IL': '🇮🇱', 'GB': '🇬🇧', 'DE': '🇩🇪', 'FR': '🇫🇷',
+                'CA': '🇨🇦', 'AU': '🇦🇺', 'NL': '🇳🇱', 'CH': '🇨🇭', 'SG': '🇸🇬',
+                'JP': '🇯🇵', 'IN': '🇮🇳', 'BR': '🇧🇷', 'ES': '🇪🇸', 'IT': '🇮🇹',
+                'SE': '🇸🇪', 'NO': '🇳🇴', 'DK': '🇩🇰', 'FI': '🇫🇮', 'IE': '🇮🇪',
+                'NZ': '🇳🇿', 'AT': '🇦🇹', 'BE': '🇧🇪', 'PT': '🇵🇹', 'PL': '🇵🇱',
+                'CZ': '🇨🇿', 'KR': '🇰🇷', 'TW': '🇹🇼', 'HK': '🇭🇰', 'AE': '🇦🇪',
+                'MX': '🇲🇽', 'AR': '🇦🇷', 'ZA': '🇿🇦', 'OTHER': '🌐'
+            };
+
+            tbody.innerHTML = users.map(user => {
+                const avatar = user.avatar_url
+                    ? `<img src="${user.avatar_url}" alt="${user.display_name}">`
+                    : (user.display_name || 'U')[0].toUpperCase();
+
+                const countryFlag = user.country ? (countryFlags[user.country] || '🌐') : '';
+                const countryDisplay = user.country ? `<span class="country-flag">${countryFlag}</span>${user.country}` : '<span style="color: var(--text-muted);">-</span>';
+
+                const roleClass = user.role === 'admin' ? 'admin' : 'user';
+                const statusDot = user.is_active ? 'active' : 'inactive';
+
+                const joinedDate = user.created_at ? new Date(user.created_at).toLocaleDateString() : '-';
+                const lastLogin = user.last_login ? new Date(user.last_login).toLocaleDateString() : '<span style="color: var(--text-muted);">Never</span>';
+
+                return `
+                    <tr>
+                        <td>
+                            <span class="user-avatar-small">${avatar}</span>
+                            ${user.display_name || user.username}
+                        </td>
+                        <td>${user.email || '<span style="color: var(--text-muted);">-</span>'}</td>
+                        <td>${countryDisplay}</td>
+                        <td><span class="role-badge ${roleClass}">${user.role || 'user'}</span></td>
+                        <td><span class="status-dot ${statusDot}"></span>${user.is_active ? 'Active' : 'Inactive'}</td>
+                        <td>${joinedDate}</td>
+                        <td>${lastLogin}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
 
         // Keyboard shortcut: Ctrl+Enter to execute
         document.getElementById('queryInput').addEventListener('keydown', function(e) {
