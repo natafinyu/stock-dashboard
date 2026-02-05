@@ -1877,21 +1877,15 @@
 
         async function stopShadow() {
             try {
-                const response = await fetch('/api/admin/shadow/stop', {
+                await fetch('/api/admin/shadow/stop', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' }
+                    credentials: 'same-origin'
                 });
-
-                const result = await response.json();
-                if (result.success) {
-                    // Redirect back to admin page
-                    window.location.href = '/admin';
-                } else {
-                    alert('Failed to stop shadow mode: ' + (result.error || 'Unknown error'));
-                }
             } catch (error) {
-                alert('Error stopping shadow mode: ' + error.message);
+                console.error('Error stopping shadow mode:', error);
             }
+            // Always redirect to admin with cache-busting param
+            window.location.replace('/admin?t=' + Date.now());
         }
 
         // Check if in shadow mode and show banner

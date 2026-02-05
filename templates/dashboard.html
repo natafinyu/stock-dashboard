@@ -1375,17 +1375,16 @@
         document.querySelector('.app-layout').classList.add('shadow-mode-active');
         async function stopShadow() {
             try {
-                const response = await fetch('/api/admin/shadow/stop', {
+                await fetch('/api/admin/shadow/stop', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' }
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin'
                 });
-                const result = await response.json();
-                if (result.success) {
-                    window.location.href = '/admin';
-                }
             } catch (error) {
-                alert('Error stopping shadow mode: ' + error.message);
+                console.error('Error stopping shadow mode:', error);
             }
+            // Always redirect to admin, force reload to clear any cached state
+            window.location.replace('/admin?t=' + Date.now());
         }
     </script>
     {% endif %}

@@ -2936,10 +2936,15 @@ async def stop_shadow_mode(request: Request):
         "success": True,
         "message": "Shadow mode ended"
     })
-    # Delete cookie with matching parameters
-    response.delete_cookie(
+    # Delete cookie by setting it to empty with immediate expiry
+    # This is more reliable than delete_cookie across browsers
+    response.set_cookie(
         key=SHADOW_COOKIE_NAME,
+        value="",
+        max_age=0,
+        expires=0,
         path="/",
+        httponly=True,
         samesite="lax"
     )
     return response

@@ -930,8 +930,8 @@
     <script>
         document.querySelector('.app-layout').classList.add('shadow-mode-active');
         async function stopShadow() {
-            const response = await fetch('/api/admin/shadow/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-            if ((await response.json()).success) window.location.href = '/admin';
+            try { await fetch('/api/admin/shadow/stop', { method: 'POST', credentials: 'same-origin' }); } catch(e) {}
+            window.location.replace('/admin?t=' + Date.now());
         }
     </script>
     {% endif %}
