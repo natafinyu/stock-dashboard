@@ -2887,6 +2887,29 @@ async def get_admin_users(request: Request, user: dict = Depends(require_admin))
     }
 
 
+@app.post("/api/admin/shadow/stop")
+async def stop_shadow_mode(request: Request):
+    """Stop shadowing and return to admin view."""
+    # Simply clear the shadow cookie - no auth check needed
+    # Anyone with a shadow cookie should be able to clear it
+    response = JSONResponse(content={
+        "success": True,
+        "message": "Shadow mode ended"
+    })
+    # Delete cookie by setting it to empty with immediate expiry
+    # This is more reliable than delete_cookie across browsers
+    response.set_cookie(
+        key=SHADOW_COOKIE_NAME,
+        value="",
+        max_age=0,
+        expires=0,
+        path="/",
+        httponly=True,
+        samesite="lax"
+    )
+    return response
+
+
 @app.post("/api/admin/shadow/{user_id}")
 async def start_shadow_mode(request: Request, user_id: int, user: dict = Depends(require_admin)):
     """Start shadowing a user (admin only)."""
@@ -2923,29 +2946,6 @@ async def start_shadow_mode(request: Request, user_id: int, user: dict = Depends
         samesite="lax",
         path="/",
         max_age=86400  # 24 hours
-    )
-    return response
-
-
-@app.post("/api/admin/shadow/stop")
-async def stop_shadow_mode(request: Request):
-    """Stop shadowing and return to admin view."""
-    # Simply clear the shadow cookie - no auth check needed
-    # Anyone with a shadow cookie should be able to clear it
-    response = JSONResponse(content={
-        "success": True,
-        "message": "Shadow mode ended"
-    })
-    # Delete cookie by setting it to empty with immediate expiry
-    # This is more reliable than delete_cookie across browsers
-    response.set_cookie(
-        key=SHADOW_COOKIE_NAME,
-        value="",
-        max_age=0,
-        expires=0,
-        path="/",
-        httponly=True,
-        samesite="lax"
     )
     return response
 
