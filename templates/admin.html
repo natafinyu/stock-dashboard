@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin - wealthOS</title>
     <link rel="stylesheet" href="/static/styles/design-system.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         /* Admin-specific styles using design system variables */
         .stats-row {
@@ -616,6 +617,110 @@
             font-size: 16px;
             margin-right: var(--space-1);
         }
+
+        /* User Profile Modal */
+        .user-modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .user-modal-overlay.active {
+            display: flex;
+        }
+        .user-modal {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-xl);
+            padding: var(--space-6);
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .user-modal-header {
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+            margin-bottom: var(--space-5);
+            padding-bottom: var(--space-4);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .user-modal-avatar {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: var(--accent-primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: var(--text-2xl);
+            font-weight: var(--font-bold);
+        }
+        .user-modal-avatar img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        .user-modal-name {
+            font-size: var(--text-xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+        }
+        .user-modal-email {
+            color: var(--text-tertiary);
+            font-size: var(--text-sm);
+        }
+        .user-modal-close {
+            position: absolute;
+            top: var(--space-4);
+            right: var(--space-4);
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 24px;
+            cursor: pointer;
+            padding: var(--space-2);
+        }
+        .user-modal-close:hover {
+            color: var(--text-primary);
+        }
+        .user-profile-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--space-4);
+        }
+        .user-profile-item {
+            background: var(--bg-base);
+            padding: var(--space-4);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-subtle);
+        }
+        .user-profile-label {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            margin-bottom: var(--space-1);
+        }
+        .user-profile-value {
+            font-size: var(--text-sm);
+            color: var(--text-primary);
+            font-weight: var(--font-medium);
+        }
+        .user-table tr {
+            cursor: pointer;
+        }
+        .user-table tr:hover {
+            background: var(--bg-hover);
+        }
     </style>
 </head>
 <body>
@@ -1011,27 +1116,37 @@
         async function loadUserStats() {
             try {
                 const response = await fetch('/api/admin/users');
+
+                if (!response.ok) {
+                    throw new Error(response.status === 403 ? 'Admin access required' : 'Failed to load users');
+                }
+
                 const data = await response.json();
 
                 // Update stats
-                document.getElementById('totalUsersCount').textContent = data.total_users;
-                document.getElementById('activeUsersCount').textContent = data.active_users;
-                document.getElementById('verifiedUsersCount').textContent = data.verified_users;
-                document.getElementById('userCountBadge').textContent = data.total_users + ' users';
+                document.getElementById('totalUsersCount').textContent = data.total_users || 0;
+                document.getElementById('activeUsersCount').textContent = data.active_users || 0;
+                document.getElementById('verifiedUsersCount').textContent = data.verified_users || 0;
+                document.getElementById('userCountBadge').textContent = (data.total_users || 0) + ' users';
 
                 // Calculate new users today
                 const today = new Date().toISOString().split('T')[0];
-                const todaySignups = data.signups_by_day.find(d => d.date === today);
+                const todaySignups = (data.signups_by_day || []).find(d => d.date === today);
                 document.getElementById('newUsersToday').textContent = todaySignups ? todaySignups.count : 0;
 
                 // Render chart
-                renderSignupsChart(data.signups_by_day);
+                renderSignupsChart(data.signups_by_day || []);
 
                 // Render table
-                renderUsersTable(data.users);
+                renderUsersTable(data.users || []);
 
             } catch (error) {
                 console.error('Failed to load user stats:', error);
+                document.getElementById('usersTableBody').innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--semantic-down); padding: var(--space-6);">Error: ${error.message}</td></tr>`;
+                document.getElementById('totalUsersCount').textContent = '-';
+                document.getElementById('activeUsersCount').textContent = '-';
+                document.getElementById('verifiedUsersCount').textContent = '-';
+                document.getElementById('newUsersToday').textContent = '-';
             }
         }
 
@@ -1113,6 +1228,9 @@
         function renderUsersTable(users) {
             const tbody = document.getElementById('usersTableBody');
 
+            // Store users data for profile modal
+            allUsersData = users;
+
             if (users.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: var(--space-6);">No users found</td></tr>';
                 return;
@@ -1143,7 +1261,7 @@
                 const lastLogin = user.last_login ? new Date(user.last_login).toLocaleDateString() : '<span style="color: var(--text-muted);">Never</span>';
 
                 return `
-                    <tr>
+                    <tr onclick="showUserProfile(${user.id})" title="Click to view profile">
                         <td>
                             <span class="user-avatar-small">${avatar}</span>
                             ${user.display_name || user.username}
@@ -1564,6 +1682,110 @@
                 resultsContent.innerHTML = `<div class="error-msg">Request failed: ${error.message}</div>`;
             }
         }
+
+        // User Profile Modal Functions
+        let allUsersData = [];
+
+        function showUserProfile(userId) {
+            const user = allUsersData.find(u => u.id === userId);
+            if (!user) return;
+
+            const countryFlags = {
+                'US': '🇺🇸 United States', 'IL': '🇮🇱 Israel', 'GB': '🇬🇧 United Kingdom',
+                'DE': '🇩🇪 Germany', 'FR': '🇫🇷 France', 'CA': '🇨🇦 Canada',
+                'AU': '🇦🇺 Australia', 'NL': '🇳🇱 Netherlands', 'CH': '🇨🇭 Switzerland',
+                'SG': '🇸🇬 Singapore', 'JP': '🇯🇵 Japan', 'IN': '🇮🇳 India',
+                'BR': '🇧🇷 Brazil', 'ES': '🇪🇸 Spain', 'IT': '🇮🇹 Italy',
+                'SE': '🇸🇪 Sweden', 'NO': '🇳🇴 Norway', 'DK': '🇩🇰 Denmark',
+                'FI': '🇫🇮 Finland', 'IE': '🇮🇪 Ireland', 'NZ': '🇳🇿 New Zealand',
+                'AT': '🇦🇹 Austria', 'BE': '🇧🇪 Belgium', 'PT': '🇵🇹 Portugal',
+                'PL': '🇵🇱 Poland', 'CZ': '🇨🇿 Czech Republic', 'KR': '🇰🇷 South Korea',
+                'TW': '🇹🇼 Taiwan', 'HK': '🇭🇰 Hong Kong', 'AE': '🇦🇪 UAE',
+                'MX': '🇲🇽 Mexico', 'AR': '🇦🇷 Argentina', 'ZA': '🇿🇦 South Africa',
+                'OTHER': '🌐 Other'
+            };
+
+            const avatar = user.avatar_url
+                ? `<img src="${user.avatar_url}" alt="${user.display_name}">`
+                : (user.display_name || 'U')[0].toUpperCase();
+
+            const countryDisplay = user.country ? (countryFlags[user.country] || user.country) : 'Not set';
+            const joinedDate = user.created_at ? new Date(user.created_at).toLocaleString() : 'Unknown';
+            const lastLogin = user.last_login ? new Date(user.last_login).toLocaleString() : 'Never';
+
+            document.getElementById('userModalContent').innerHTML = `
+                <div class="user-modal-header">
+                    <div class="user-modal-avatar">${avatar}</div>
+                    <div>
+                        <div class="user-modal-name">${user.display_name || user.username}</div>
+                        <div class="user-modal-email">${user.email || 'No email'}</div>
+                    </div>
+                </div>
+                <div class="user-profile-grid">
+                    <div class="user-profile-item">
+                        <div class="user-profile-label">Username</div>
+                        <div class="user-profile-value">${user.username}</div>
+                    </div>
+                    <div class="user-profile-item">
+                        <div class="user-profile-label">Role</div>
+                        <div class="user-profile-value"><span class="role-badge ${user.role === 'admin' ? 'admin' : 'user'}">${user.role || 'user'}</span></div>
+                    </div>
+                    <div class="user-profile-item">
+                        <div class="user-profile-label">Country</div>
+                        <div class="user-profile-value">${countryDisplay}</div>
+                    </div>
+                    <div class="user-profile-item">
+                        <div class="user-profile-label">Status</div>
+                        <div class="user-profile-value"><span class="status-dot ${user.is_active ? 'active' : 'inactive'}"></span>${user.is_active ? 'Active' : 'Inactive'}</div>
+                    </div>
+                    <div class="user-profile-item">
+                        <div class="user-profile-label">Email Verified</div>
+                        <div class="user-profile-value">${user.email_verified ? '✅ Yes' : '❌ No'}</div>
+                    </div>
+                    <div class="user-profile-item">
+                        <div class="user-profile-label">User ID</div>
+                        <div class="user-profile-value">#${user.id}</div>
+                    </div>
+                    <div class="user-profile-item" style="grid-column: span 2;">
+                        <div class="user-profile-label">Joined</div>
+                        <div class="user-profile-value">${joinedDate}</div>
+                    </div>
+                    <div class="user-profile-item" style="grid-column: span 2;">
+                        <div class="user-profile-label">Last Login</div>
+                        <div class="user-profile-value">${lastLogin}</div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('userProfileModal').classList.add('active');
+        }
+
+        function closeUserModal() {
+            document.getElementById('userProfileModal').classList.remove('active');
+        }
+
+        // Close modal when clicking outside
+        document.addEventListener('click', function(e) {
+            const modal = document.getElementById('userProfileModal');
+            if (e.target === modal) {
+                closeUserModal();
+            }
+        });
+
+        // Close modal on Escape key
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeUserModal();
+            }
+        });
     </script>
+
+    <!-- User Profile Modal -->
+    <div class="user-modal-overlay" id="userProfileModal">
+        <div class="user-modal" style="position: relative;">
+            <button class="user-modal-close" onclick="closeUserModal()">&times;</button>
+            <div id="userModalContent"></div>
+        </div>
+    </div>
 </body>
 </html>
