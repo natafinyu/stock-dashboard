@@ -2395,6 +2395,8 @@ async def auth_logout(request: Request):
 
     response = RedirectResponse(url="/login", status_code=302)
     response.delete_cookie(SESSION_COOKIE_NAME)
+    # Also clear shadow cookie if present
+    response.delete_cookie(key=SHADOW_COOKIE_NAME, path="/", samesite="lax")
     return response
 
 
@@ -2928,20 +2930,8 @@ async def start_shadow_mode(request: Request, user_id: int, user: dict = Depends
 @app.post("/api/admin/shadow/stop")
 async def stop_shadow_mode(request: Request):
     """Stop shadowing and return to admin view."""
-    # Check if we're in shadow mode
-    shadow_user_id = request.cookies.get(SHADOW_COOKIE_NAME)
-    if not shadow_user_id:
-        return JSONResponse(content={"success": True, "message": "Not in shadow mode"})
-
-    # Get the actual admin user (from the original session, not the shadowed user)
-    token = request.cookies.get(SESSION_COOKIE_NAME)
-    if not token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-
-    admin_user = get_session_user(token)
-    if not admin_user or admin_user.get('role') != 'admin':
-        raise HTTPException(status_code=403, detail="Admin access required")
-
+    # Simply clear the shadow cookie - no auth check needed
+    # Anyone with a shadow cookie should be able to clear it
     response = JSONResponse(content={
         "success": True,
         "message": "Shadow mode ended"
