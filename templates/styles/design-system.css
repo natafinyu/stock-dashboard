@@ -319,7 +319,7 @@ body {
     padding: var(--space-2) var(--space-4);
     margin: 0 var(--space-2);
     border-radius: var(--radius-md);
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     text-decoration: none;
     font-size: var(--text-sm);
     font-weight: var(--font-medium);
@@ -328,11 +328,16 @@ body {
     cursor: pointer;
     width: calc(100% - var(--space-4));
     transition: all var(--transition-fast);
+    text-align: left;
 }
 
 .logout-btn:hover {
-    background: var(--semantic-down-subtle);
-    color: var(--semantic-down);
+    background: var(--accent-primary-subtle);
+    color: var(--accent-primary);
+}
+
+.logout-btn .nav-item-icon {
+    color: inherit;
 }
 
 /* ===== PAGE HEADER ===== */
