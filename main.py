@@ -34,6 +34,7 @@ app.mount("/static", StaticFiles(directory="templates"), name="static")
 FINNHUB_API_KEY = os.environ.get("FINNHUB_API_KEY", "")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
+ANALYST_AGENT_URL = os.environ.get("ANALYST_AGENT_URL", "http://localhost:8001")
 DB_PATH = os.path.join(os.path.dirname(__file__), "stocks.db")
 
 # Auth Configuration
@@ -4816,7 +4817,7 @@ async def proxy_analyst(request: Request, user: dict = Depends(require_auth)):
     try:
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                "http://localhost:8001/analyze",
+                f"{ANALYST_AGENT_URL}/analyze",
                 json=body,
                 timeout=60.0
             )
@@ -4865,7 +4866,7 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(
-                f"http://localhost:8001/analyze/{ticker}",
+                f"{ANALYST_AGENT_URL}/analyze/{ticker}",
                 timeout=120.0
             )
             analysis_html = response.text
