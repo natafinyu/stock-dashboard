@@ -391,6 +391,14 @@ def migrate_db():
                 print("Migrating portfolio: adding tax_exempt column...")
                 conn.execute("ALTER TABLE portfolio ADD COLUMN tax_exempt INTEGER DEFAULT 0")
                 conn.commit()
+            if not column_exists(conn, 'portfolio', 'pe_ratio'):
+                print("Migrating portfolio: adding pe_ratio column...")
+                conn.execute("ALTER TABLE portfolio ADD COLUMN pe_ratio REAL")
+                conn.commit()
+            if not column_exists(conn, 'portfolio', 'ps_ratio'):
+                print("Migrating portfolio: adding ps_ratio column...")
+                conn.execute("ALTER TABLE portfolio ADD COLUMN ps_ratio REAL")
+                conn.commit()
 
         # Add tax_exempt column to real_estate (default FALSE = taxable)
         if table_exists(conn, 'real_estate'):
@@ -609,6 +617,8 @@ def init_db():
                     category_id INTEGER,
                     custom_dividend_yield REAL,
                     tax_exempt INTEGER DEFAULT 0,
+                    pe_ratio REAL,
+                    ps_ratio REAL,
                     added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE(user_id, symbol, category_id)
                 )
@@ -760,6 +770,63 @@ def init_db():
             )
         """))
 
+        # ========== COMPANY MARKET DATA ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS company_market_data (
+                symbol TEXT PRIMARY KEY,
+                name TEXT,
+                current_price REAL,
+                market_cap REAL,
+                pe_ratio REAL,
+                forward_pe REAL,
+                ps_ratio REAL,
+                forward_ps REAL,
+                peg_ratio REAL,
+                price_to_book REAL,
+                dividend_yield REAL,
+                dividend_rate REAL,
+                beta REAL,
+                fifty_two_week_high REAL,
+                fifty_two_week_low REAL,
+                avg_volume REAL,
+                shares_outstanding REAL,
+                eps REAL,
+                revenue REAL,
+                profit_margin REAL,
+                operating_margin REAL,
+                sector TEXT,
+                industry TEXT,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+
+        # ========== APP CONFIGURATION ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS app_config (
+                key TEXT PRIMARY KEY,
+                value TEXT,
+                description TEXT,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+
+        # Insert default config values
+        default_configs = [
+            ('analyst_ai_enabled', '0', 'Enable/disable AI analysis in analyst agent (0=disabled, 1=enabled)'),
+        ]
+        for key, value, description in default_configs:
+            if USE_POSTGRES:
+                conn.execute("""
+                    INSERT INTO app_config (key, value, description)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (key) DO NOTHING
+                """, (key, value, description))
+            else:
+                conn.execute("""
+                    INSERT OR IGNORE INTO app_config (key, value, description)
+                    VALUES (?, ?, ?)
+                """, (key, value, description))
+
         # ========== JOURNAL ENTRIES ==========
         conn.execute(sql_for_db("""
             CREATE TABLE IF NOT EXISTS journal_entries (
@@ -798,6 +865,24 @@ def init_db():
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_analysis_history_page
             ON analysis_history(user_id, page_name, analysis_type, created_at DESC)
+        """)
+
+        # ========== STOCK ANALYSES CACHE ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS stock_analyses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                ticker TEXT NOT NULL,
+                analysis_html TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                UNIQUE(user_id, ticker)
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_stock_analyses_user_ticker
+            ON stock_analyses(user_id, ticker)
         """)
 
         # ========== EXPENSES ==========
@@ -2987,6 +3072,181 @@ async def get_schema():
             }
 
 
+@app.get("/api/config/{key}")
+async def get_config(key: str):
+    """Get a configuration value."""
+    with get_db() as conn:
+        result = conn.execute(
+            "SELECT value, description FROM app_config WHERE key = ?", (key,)
+        ).fetchone()
+        if result:
+            return {"key": key, "value": result[0], "description": result[1]}
+        return {"key": key, "value": None, "error": "Config key not found"}
+
+
+@app.put("/api/config/{key}")
+async def set_config(key: str, request: Request):
+    """Set a configuration value."""
+    body = await request.json()
+    value = body.get("value")
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE app_config SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?",
+            (str(value), key)
+        )
+        conn.commit()
+    return {"key": key, "value": value, "success": True}
+
+
+@app.get("/api/market-data/{symbol}")
+async def get_market_data(symbol: str):
+    """Get market data for a symbol from the database."""
+    with get_db() as conn:
+        result = conn.execute(
+            "SELECT * FROM company_market_data WHERE symbol = ?", (symbol.upper(),)
+        ).fetchone()
+        if result:
+            columns = ['symbol', 'name', 'current_price', 'market_cap', 'pe_ratio',
+                      'forward_pe', 'ps_ratio', 'forward_ps', 'peg_ratio', 'price_to_book',
+                      'dividend_yield', 'dividend_rate', 'beta', 'fifty_two_week_high',
+                      'fifty_two_week_low', 'avg_volume', 'shares_outstanding', 'eps',
+                      'revenue', 'profit_margin', 'operating_margin', 'sector', 'industry', 'updated_at']
+            return dict(zip(columns, result))
+        return {"symbol": symbol.upper(), "error": "No data found"}
+
+
+@app.post("/api/market-data/{symbol}/refresh")
+async def refresh_market_data(symbol: str):
+    """Refresh market data for a symbol using Finnhub and Yahoo Finance APIs."""
+    try:
+        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+        sym = symbol.upper()
+
+        # Get price data from Yahoo Finance v8 chart API (most reliable)
+        price_data = {}
+        try:
+            chart_url = f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range=1d'
+            chart_response = requests.get(chart_url, headers=headers, timeout=10)
+            if chart_response.status_code == 200:
+                chart_json = chart_response.json()
+                meta = chart_json.get('chart', {}).get('result', [{}])[0].get('meta', {})
+                price_data = {
+                    'price': meta.get('regularMarketPrice'),
+                    'fifty_two_week_high': meta.get('fiftyTwoWeekHigh'),
+                    'fifty_two_week_low': meta.get('fiftyTwoWeekLow'),
+                    'name': meta.get('longName') or meta.get('shortName') or sym,
+                }
+        except Exception as e:
+            print(f"Yahoo chart API error for {sym}: {e}")
+
+        # Get detailed metrics from Finnhub (P/E, P/S, Market Cap, etc.)
+        finnhub_data = {}
+        if FINNHUB_API_KEY:
+            try:
+                # Get basic metrics
+                metrics_url = f'https://finnhub.io/api/v1/stock/metric?symbol={sym}&metric=all&token={FINNHUB_API_KEY}'
+                metrics_response = requests.get(metrics_url, timeout=10)
+                if metrics_response.status_code == 200:
+                    metrics = metrics_response.json().get('metric', {})
+                    finnhub_data = {
+                        'pe_ratio': metrics.get('peBasicExclExtraTTM'),
+                        'forward_pe': metrics.get('peNormalizedAnnual'),
+                        'ps_ratio': metrics.get('psTTM'),
+                        'peg_ratio': metrics.get('pegAnnual'),
+                        'price_to_book': metrics.get('pbQuarterly'),
+                        'dividend_yield': metrics.get('dividendYieldIndicatedAnnual'),
+                        'beta': metrics.get('beta'),
+                        'eps': metrics.get('epsBasicExclExtraItemsTTM'),
+                        'market_cap': metrics.get('marketCapitalization'),  # In millions
+                        'revenue': metrics.get('revenueTTM'),  # In millions
+                        'profit_margin': metrics.get('netProfitMarginTTM'),
+                        'operating_margin': metrics.get('operatingMarginTTM'),
+                    }
+                    # Convert market cap from millions to actual value
+                    if finnhub_data.get('market_cap'):
+                        finnhub_data['market_cap'] = finnhub_data['market_cap'] * 1_000_000
+
+                # Get company profile for sector/industry
+                profile_url = f'https://finnhub.io/api/v1/stock/profile2?symbol={sym}&token={FINNHUB_API_KEY}'
+                profile_response = requests.get(profile_url, timeout=10)
+                if profile_response.status_code == 200:
+                    profile = profile_response.json()
+                    finnhub_data['name'] = profile.get('name') or finnhub_data.get('name')
+                    finnhub_data['sector'] = profile.get('finnhubIndustry')
+                    finnhub_data['industry'] = profile.get('finnhubIndustry')
+                    finnhub_data['shares_outstanding'] = profile.get('shareOutstanding')
+                    if finnhub_data.get('shares_outstanding'):
+                        finnhub_data['shares_outstanding'] = finnhub_data['shares_outstanding'] * 1_000_000
+            except Exception as e:
+                print(f"Finnhub API error for {sym}: {e}")
+
+        # Merge data (prefer Finnhub for metrics, Yahoo for price)
+        final_data = {
+            'symbol': sym,
+            'name': price_data.get('name') or finnhub_data.get('name') or sym,
+            'current_price': price_data.get('price'),
+            'market_cap': finnhub_data.get('market_cap'),
+            'pe_ratio': finnhub_data.get('pe_ratio'),
+            'forward_pe': finnhub_data.get('forward_pe'),
+            'ps_ratio': finnhub_data.get('ps_ratio'),
+            'peg_ratio': finnhub_data.get('peg_ratio'),
+            'price_to_book': finnhub_data.get('price_to_book'),
+            'dividend_yield': finnhub_data.get('dividend_yield'),
+            'beta': finnhub_data.get('beta'),
+            'fifty_two_week_high': price_data.get('fifty_two_week_high'),
+            'fifty_two_week_low': price_data.get('fifty_two_week_low'),
+            'shares_outstanding': finnhub_data.get('shares_outstanding'),
+            'eps': finnhub_data.get('eps'),
+            'revenue': finnhub_data.get('revenue'),
+            'profit_margin': finnhub_data.get('profit_margin'),
+            'operating_margin': finnhub_data.get('operating_margin'),
+            'sector': finnhub_data.get('sector'),
+            'industry': finnhub_data.get('industry'),
+        }
+
+        with get_db() as conn:
+            conn.execute("""
+                INSERT OR REPLACE INTO company_market_data (
+                    symbol, name, current_price, market_cap, pe_ratio, forward_pe,
+                    ps_ratio, forward_ps, peg_ratio, price_to_book, dividend_yield,
+                    dividend_rate, beta, fifty_two_week_high, fifty_two_week_low,
+                    avg_volume, shares_outstanding, eps, revenue, profit_margin,
+                    operating_margin, sector, industry, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """, (
+                final_data['symbol'],
+                final_data['name'],
+                final_data['current_price'],
+                final_data['market_cap'],
+                final_data['pe_ratio'],
+                final_data['forward_pe'],
+                final_data['ps_ratio'],
+                None,  # forward_ps
+                final_data['peg_ratio'],
+                final_data['price_to_book'],
+                final_data['dividend_yield'],
+                None,  # dividend_rate
+                final_data['beta'],
+                final_data['fifty_two_week_high'],
+                final_data['fifty_two_week_low'],
+                None,  # avg_volume
+                final_data['shares_outstanding'],
+                final_data['eps'],
+                final_data['revenue'],
+                final_data['profit_margin'],
+                final_data['operating_margin'],
+                final_data['sector'],
+                final_data['industry']
+            ))
+            conn.commit()
+
+        return {"symbol": sym, "success": True, "message": "Market data refreshed", "data": final_data}
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {"symbol": symbol.upper(), "success": False, "error": str(e)}
+
+
 @app.get("/api/admin/finnhub-status")
 async def get_finnhub_status():
     """Get Finnhub API rate limit status."""
@@ -4546,6 +4806,113 @@ Format your response using Markdown with:
     except Exception as e:
         print(f"Analysis error: {e}")
         return {"error": f"Analysis failed: {str(e)}"}
+
+
+@app.post("/api/analyst/analyze")
+async def proxy_analyst(request: Request, user: dict = Depends(require_auth)):
+    """Proxy to AnalystAgent service."""
+    body = await request.json()
+
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "http://localhost:8001/analyze",
+                json=body,
+                timeout=60.0
+            )
+            return response.json()
+    except httpx.ConnectError:
+        return {"error": "AnalystAgent service is not available. Please ensure it's running on port 8001."}
+    except httpx.TimeoutException:
+        return {"error": "Analysis request timed out. Please try again."}
+    except Exception as e:
+        print(f"Analyst proxy error: {e}")
+        return {"error": f"Analysis failed: {str(e)}"}
+
+
+@app.get("/api/analyst/analyze/{ticker}")
+async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Depends(require_auth)):
+    """Get stock analysis - returns cached version or fetches new one."""
+    from fastapi.responses import HTMLResponse
+
+    user_id = user.get("id", 1)
+    ticker = ticker.upper()
+
+    # Check for cached analysis (unless refresh requested)
+    if not refresh:
+        with get_db() as conn:
+            row = conn.execute("""
+                SELECT analysis_html, updated_at FROM stock_analyses
+                WHERE user_id = ? AND ticker = ?
+            """, (user_id, ticker)).fetchone()
+
+            if row:
+                # Return cached analysis with refresh button
+                cached_html = row["analysis_html"]
+                updated_at = row["updated_at"]
+                # Inject refresh button and timestamp into the cached HTML
+                refresh_banner = f'''
+                <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:12px 16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
+                    <span style="color:#9ca3af;font-size:14px;">Cached analysis from {updated_at}</span>
+                    <button onclick="window.parent.postMessage({{action:'refreshAnalysis',ticker:'{ticker}'}},'*')" style="background:#7C5CFF;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Refresh Analysis</button>
+                </div>
+                '''
+                # Insert after the header div
+                modified_html = cached_html.replace('</div>\n        \n        \n        <div class="card">', f'</div>\n        {refresh_banner}\n        <div class="card">', 1)
+                return HTMLResponse(content=modified_html, status_code=200)
+
+    # Fetch fresh analysis from analyst agent
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"http://localhost:8001/analyze/{ticker}",
+                timeout=120.0
+            )
+            analysis_html = response.text
+
+            # Cache the analysis
+            with get_db() as conn:
+                if USE_POSTGRES:
+                    conn.execute("""
+                        INSERT INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
+                        VALUES (%s, %s, %s, NOW())
+                        ON CONFLICT (user_id, ticker) DO UPDATE SET
+                            analysis_html = EXCLUDED.analysis_html,
+                            updated_at = NOW()
+                    """, (user_id, ticker, analysis_html))
+                else:
+                    conn.execute("""
+                        INSERT OR REPLACE INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
+                        VALUES (?, ?, ?, datetime('now'))
+                    """, (user_id, ticker, analysis_html))
+                conn.commit()
+
+            # Add refresh button to fresh analysis
+            refresh_banner = f'''
+            <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:12px 16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
+                <span style="color:#9ca3af;font-size:14px;">Analysis generated just now</span>
+                <button onclick="window.parent.postMessage({{action:'refreshAnalysis',ticker:'{ticker}'}},'*')" style="background:#7C5CFF;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Refresh Analysis</button>
+            </div>
+            '''
+            modified_html = analysis_html.replace('</div>\n        \n        \n        <div class="card">', f'</div>\n        {refresh_banner}\n        <div class="card">', 1)
+
+            return HTMLResponse(content=modified_html, status_code=response.status_code)
+    except httpx.ConnectError:
+        return HTMLResponse(
+            content="<html><body style='background:#0d1117;color:#e6edf3;font-family:system-ui;padding:40px;'><h1>Service Unavailable</h1><p>AnalystAgent service is not running. Please ensure it's started on port 8001.</p></body></html>",
+            status_code=503
+        )
+    except httpx.TimeoutException:
+        return HTMLResponse(
+            content="<html><body style='background:#0d1117;color:#e6edf3;font-family:system-ui;padding:40px;'><h1>Timeout</h1><p>Analysis request timed out. Please try again.</p></body></html>",
+            status_code=504
+        )
+    except Exception as e:
+        print(f"Analyst proxy error: {e}")
+        return HTMLResponse(
+            content=f"<html><body style='background:#0d1117;color:#e6edf3;font-family:system-ui;padding:40px;'><h1>Error</h1><p>Analysis failed: {str(e)}</p></body></html>",
+            status_code=500
+        )
 
 
 @app.post("/api/portfolio/bulk-normalize")

@@ -750,6 +750,49 @@
         }
         .modal-actions .btn { flex: 1; }
 
+        /* Analyst Modal */
+        .analyst-modal {
+            width: 90vw;
+            max-width: 1000px;
+            height: 85vh;
+            max-height: 900px;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .analyst-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: var(--space-4) var(--space-5);
+            border-bottom: 1px solid var(--border-default);
+        }
+        .analyst-modal-header h3 {
+            margin: 0;
+            color: var(--text-primary);
+        }
+        .btn-close-analyst {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 24px;
+            cursor: pointer;
+            padding: 4px 8px;
+            line-height: 1;
+        }
+        .btn-close-analyst:hover {
+            color: var(--text-primary);
+        }
+        .analyst-modal-body {
+            flex: 1;
+            overflow: hidden;
+        }
+        .analyst-modal-body iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
         /* Collapsible panel */
         .collapsible-header {
             display: flex;
@@ -1225,6 +1268,19 @@
         </div>
     </div>
 
+    <!-- Analyst Modal -->
+    <div class="modal-overlay" id="analystModal">
+        <div class="modal analyst-modal">
+            <div class="analyst-modal-header">
+                <h3>Stock Analysis: <span id="analystSymbol"></span></h3>
+                <button class="btn-close-analyst" onclick="closeAnalystModal()">&times;</button>
+            </div>
+            <div class="analyst-modal-body">
+                <iframe id="analystFrame" src="" frameborder="0"></iframe>
+            </div>
+        </div>
+    </div>
+
     <script>
         function toggleAddStock() {
             const header = document.querySelector('.collapsible-header');
@@ -1574,7 +1630,7 @@
                                         </td>
                                         <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
                                         <td class="actions-cell">
-                                            <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.quantity}, ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
+                                            <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
                                                 🤖 Analyze with AI
                                             </button>
                                             <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
@@ -1614,86 +1670,64 @@
             }
         }
 
-        async function analyzePosition(symbol, quantity, holdingId) {
-            const row = document.getElementById(`analysis-row-${holdingId}`);
-            const btn = document.getElementById(`expand-btn-${holdingId}`);
-            const contentEl = document.getElementById(`analysis-content-${holdingId}`);
+        let currentAnalysisTicker = null;
 
-            // If already expanded, close it
-            if (row.classList.contains('expanded')) {
-                closeAnalysis(holdingId);
-                return;
-            }
-
-            // Close any other open analysis rows
-            document.querySelectorAll('.analysis-row.expanded').forEach(r => {
-                r.classList.remove('expanded');
-            });
-            document.querySelectorAll('.btn-expand-analysis.expanded').forEach(b => {
-                b.classList.remove('expanded');
-                if (!analysisCache[b.id.replace('expand-btn-', '')]) {
-                    b.innerHTML = '🤖 Analyze with AI';
-                }
-            });
-
-            // Expand this row
-            row.classList.add('expanded');
-            btn.classList.add('expanded');
-
-            // Check if we have cached results
-            if (analysisCache[holdingId]) {
-                contentEl.innerHTML = analysisCache[holdingId];
-                btn.innerHTML = '✓ Analyzed';
-                return;
-            }
-
-            btn.innerHTML = '⏳ Analyzing...';
-
-            // Show loading state
-            contentEl.innerHTML = `
-                <div class="analysis-loading">
-                    <div class="spinner"></div>
-                    <span>Analyzing ${symbol}... This may take a moment.</span>
-                </div>
-            `;
-
-            try {
-                const response = await fetch('/api/portfolio/analyze', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ symbol, quantity })
-                });
-
-                const data = await response.json();
-
-                if (data.error) {
-                    contentEl.innerHTML = `<div class="analysis-error">❌ ${data.error}</div>`;
-                    btn.innerHTML = '🤖 Analyze with AI';
-                    btn.classList.remove('expanded');
-                    return;
-                }
-
-                // Render markdown response and cache it
-                const renderedHtml = renderMarkdown(data.analysis);
-                analysisCache[holdingId] = renderedHtml;
-                contentEl.innerHTML = renderedHtml;
-                btn.innerHTML = '✓ Analyzed';
-
-            } catch (error) {
-                console.error('Analysis failed:', error);
-                contentEl.innerHTML = `<div class="analysis-error">❌ Failed to analyze. Please try again.</div>`;
-                btn.innerHTML = '🤖 Analyze with AI';
-                btn.classList.remove('expanded');
-            }
+        function analyzePosition(ticker, holdingId) {
+            // Open the analyst modal with the ticker
+            openAnalystModal(ticker);
         }
 
-        function closeAnalysis(holdingId) {
-            const row = document.getElementById(`analysis-row-${holdingId}`);
-            const btn = document.getElementById(`expand-btn-${holdingId}`);
+        function openAnalystModal(ticker, refresh = false) {
+            const modal = document.getElementById('analystModal');
+            const symbolEl = document.getElementById('analystSymbol');
+            const iframe = document.getElementById('analystFrame');
 
-            row.classList.remove('expanded');
-            btn.classList.remove('expanded');
-            btn.innerHTML = '🤖 Analyze with AI';
+            if (!modal || !symbolEl || !iframe) {
+                console.error('Missing elements for analyst modal');
+                return;
+            }
+
+            currentAnalysisTicker = ticker;
+            symbolEl.textContent = ticker;
+
+            // Load via proxy endpoint (handles caching)
+            const url = `/api/analyst/analyze/${ticker}${refresh ? '?refresh=true' : ''}`;
+            iframe.src = url;
+            modal.classList.add('show');
+        }
+
+        function closeAnalystModal() {
+            const modal = document.getElementById('analystModal');
+            const iframe = document.getElementById('analystFrame');
+
+            modal.classList.remove('show');
+            iframe.src = ''; // Clear iframe to stop any loading
+            currentAnalysisTicker = null;
+        }
+
+        // Listen for refresh requests from iframe
+        window.addEventListener('message', (event) => {
+            if (event.data && event.data.action === 'refreshAnalysis' && event.data.ticker) {
+                openAnalystModal(event.data.ticker, true);
+            }
+        });
+
+        // Close analyst modal on Escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeAnalystModal();
+            }
+        });
+
+        // Close analyst modal when clicking on overlay
+        document.getElementById('analystModal').addEventListener('click', (e) => {
+            if (e.target.id === 'analystModal') {
+                closeAnalystModal();
+            }
+        });
+
+        function closeAnalysis(holdingId) {
+            // Legacy function - no longer used but kept for compatibility
         }
 
         function renderMarkdown(text) {
@@ -2127,7 +2161,7 @@
                                 </td>
                                 <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
                                 <td class="actions-cell">
-                                    <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.quantity}, ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
+                                    <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
                                         🤖 Analyze with AI
                                     </button>
                                     <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
