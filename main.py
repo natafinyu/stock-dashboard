@@ -3077,11 +3077,16 @@ async def get_schema():
 async def get_config(key: str):
     """Get a configuration value."""
     with get_db() as conn:
-        result = conn.execute(
-            "SELECT value, description FROM app_config WHERE key = ?", (key,)
-        ).fetchone()
+        if USE_POSTGRES:
+            result = conn.execute(
+                "SELECT value, description FROM app_config WHERE key = %s", (key,)
+            ).fetchone()
+        else:
+            result = conn.execute(
+                "SELECT value, description FROM app_config WHERE key = ?", (key,)
+            ).fetchone()
         if result:
-            return {"key": key, "value": result[0], "description": result[1]}
+            return {"key": key, "value": result["value"], "description": result["description"]}
         return {"key": key, "value": None, "error": "Config key not found"}
 
 
@@ -3091,10 +3096,16 @@ async def set_config(key: str, request: Request):
     body = await request.json()
     value = body.get("value")
     with get_db() as conn:
-        conn.execute(
-            "UPDATE app_config SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?",
-            (str(value), key)
-        )
+        if USE_POSTGRES:
+            conn.execute(
+                "UPDATE app_config SET value = %s, updated_at = NOW() WHERE key = %s",
+                (str(value), key)
+            )
+        else:
+            conn.execute(
+                "UPDATE app_config SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?",
+                (str(value), key)
+            )
         conn.commit()
     return {"key": key, "value": value, "success": True}
 
@@ -3103,16 +3114,41 @@ async def set_config(key: str, request: Request):
 async def get_market_data(symbol: str):
     """Get market data for a symbol from the database."""
     with get_db() as conn:
-        result = conn.execute(
-            "SELECT * FROM company_market_data WHERE symbol = ?", (symbol.upper(),)
-        ).fetchone()
+        if USE_POSTGRES:
+            result = conn.execute(
+                "SELECT * FROM company_market_data WHERE symbol = %s", (symbol.upper(),)
+            ).fetchone()
+        else:
+            result = conn.execute(
+                "SELECT * FROM company_market_data WHERE symbol = ?", (symbol.upper(),)
+            ).fetchone()
         if result:
-            columns = ['symbol', 'name', 'current_price', 'market_cap', 'pe_ratio',
-                      'forward_pe', 'ps_ratio', 'forward_ps', 'peg_ratio', 'price_to_book',
-                      'dividend_yield', 'dividend_rate', 'beta', 'fifty_two_week_high',
-                      'fifty_two_week_low', 'avg_volume', 'shares_outstanding', 'eps',
-                      'revenue', 'profit_margin', 'operating_margin', 'sector', 'industry', 'updated_at']
-            return dict(zip(columns, result))
+            return {
+                "symbol": result["symbol"],
+                "name": result["name"],
+                "current_price": result["current_price"],
+                "market_cap": result["market_cap"],
+                "pe_ratio": result["pe_ratio"],
+                "forward_pe": result["forward_pe"],
+                "ps_ratio": result["ps_ratio"],
+                "forward_ps": result["forward_ps"],
+                "peg_ratio": result["peg_ratio"],
+                "price_to_book": result["price_to_book"],
+                "dividend_yield": result["dividend_yield"],
+                "dividend_rate": result["dividend_rate"],
+                "beta": result["beta"],
+                "fifty_two_week_high": result["fifty_two_week_high"],
+                "fifty_two_week_low": result["fifty_two_week_low"],
+                "avg_volume": result["avg_volume"],
+                "shares_outstanding": result["shares_outstanding"],
+                "eps": result["eps"],
+                "revenue": result["revenue"],
+                "profit_margin": result["profit_margin"],
+                "operating_margin": result["operating_margin"],
+                "sector": result["sector"],
+                "industry": result["industry"],
+                "updated_at": str(result["updated_at"]) if result["updated_at"] else None
+            }
         return {"symbol": symbol.upper(), "error": "No data found"}
 
 
@@ -3206,39 +3242,98 @@ async def refresh_market_data(symbol: str):
         }
 
         with get_db() as conn:
-            conn.execute("""
-                INSERT OR REPLACE INTO company_market_data (
-                    symbol, name, current_price, market_cap, pe_ratio, forward_pe,
-                    ps_ratio, forward_ps, peg_ratio, price_to_book, dividend_yield,
-                    dividend_rate, beta, fifty_two_week_high, fifty_two_week_low,
-                    avg_volume, shares_outstanding, eps, revenue, profit_margin,
-                    operating_margin, sector, industry, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            """, (
-                final_data['symbol'],
-                final_data['name'],
-                final_data['current_price'],
-                final_data['market_cap'],
-                final_data['pe_ratio'],
-                final_data['forward_pe'],
-                final_data['ps_ratio'],
-                None,  # forward_ps
-                final_data['peg_ratio'],
-                final_data['price_to_book'],
-                final_data['dividend_yield'],
-                None,  # dividend_rate
-                final_data['beta'],
-                final_data['fifty_two_week_high'],
-                final_data['fifty_two_week_low'],
-                None,  # avg_volume
-                final_data['shares_outstanding'],
-                final_data['eps'],
-                final_data['revenue'],
-                final_data['profit_margin'],
-                final_data['operating_margin'],
-                final_data['sector'],
-                final_data['industry']
-            ))
+            if USE_POSTGRES:
+                conn.execute("""
+                    INSERT INTO company_market_data (
+                        symbol, name, current_price, market_cap, pe_ratio, forward_pe,
+                        ps_ratio, forward_ps, peg_ratio, price_to_book, dividend_yield,
+                        dividend_rate, beta, fifty_two_week_high, fifty_two_week_low,
+                        avg_volume, shares_outstanding, eps, revenue, profit_margin,
+                        operating_margin, sector, industry, updated_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                    ON CONFLICT (symbol) DO UPDATE SET
+                        name = EXCLUDED.name,
+                        current_price = EXCLUDED.current_price,
+                        market_cap = EXCLUDED.market_cap,
+                        pe_ratio = EXCLUDED.pe_ratio,
+                        forward_pe = EXCLUDED.forward_pe,
+                        ps_ratio = EXCLUDED.ps_ratio,
+                        forward_ps = EXCLUDED.forward_ps,
+                        peg_ratio = EXCLUDED.peg_ratio,
+                        price_to_book = EXCLUDED.price_to_book,
+                        dividend_yield = EXCLUDED.dividend_yield,
+                        dividend_rate = EXCLUDED.dividend_rate,
+                        beta = EXCLUDED.beta,
+                        fifty_two_week_high = EXCLUDED.fifty_two_week_high,
+                        fifty_two_week_low = EXCLUDED.fifty_two_week_low,
+                        avg_volume = EXCLUDED.avg_volume,
+                        shares_outstanding = EXCLUDED.shares_outstanding,
+                        eps = EXCLUDED.eps,
+                        revenue = EXCLUDED.revenue,
+                        profit_margin = EXCLUDED.profit_margin,
+                        operating_margin = EXCLUDED.operating_margin,
+                        sector = EXCLUDED.sector,
+                        industry = EXCLUDED.industry,
+                        updated_at = NOW()
+                """, (
+                    final_data['symbol'],
+                    final_data['name'],
+                    final_data['current_price'],
+                    final_data['market_cap'],
+                    final_data['pe_ratio'],
+                    final_data['forward_pe'],
+                    final_data['ps_ratio'],
+                    None,  # forward_ps
+                    final_data['peg_ratio'],
+                    final_data['price_to_book'],
+                    final_data['dividend_yield'],
+                    None,  # dividend_rate
+                    final_data['beta'],
+                    final_data['fifty_two_week_high'],
+                    final_data['fifty_two_week_low'],
+                    None,  # avg_volume
+                    final_data['shares_outstanding'],
+                    final_data['eps'],
+                    final_data['revenue'],
+                    final_data['profit_margin'],
+                    final_data['operating_margin'],
+                    final_data['sector'],
+                    final_data['industry']
+                ))
+            else:
+                conn.execute("""
+                    INSERT OR REPLACE INTO company_market_data (
+                        symbol, name, current_price, market_cap, pe_ratio, forward_pe,
+                        ps_ratio, forward_ps, peg_ratio, price_to_book, dividend_yield,
+                        dividend_rate, beta, fifty_two_week_high, fifty_two_week_low,
+                        avg_volume, shares_outstanding, eps, revenue, profit_margin,
+                        operating_margin, sector, industry, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """, (
+                    final_data['symbol'],
+                    final_data['name'],
+                    final_data['current_price'],
+                    final_data['market_cap'],
+                    final_data['pe_ratio'],
+                    final_data['forward_pe'],
+                    final_data['ps_ratio'],
+                    None,  # forward_ps
+                    final_data['peg_ratio'],
+                    final_data['price_to_book'],
+                    final_data['dividend_yield'],
+                    None,  # dividend_rate
+                    final_data['beta'],
+                    final_data['fifty_two_week_high'],
+                    final_data['fifty_two_week_low'],
+                    None,  # avg_volume
+                    final_data['shares_outstanding'],
+                    final_data['eps'],
+                    final_data['revenue'],
+                    final_data['profit_margin'],
+                    final_data['operating_margin'],
+                    final_data['sector'],
+                    final_data['industry']
+                ))
             conn.commit()
 
         return {"symbol": sym, "success": True, "message": "Market data refreshed", "data": final_data}
