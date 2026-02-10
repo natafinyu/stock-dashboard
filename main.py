@@ -5011,6 +5011,38 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
         )
 
 
+@app.get("/api/analyst/analyze/{ticker}/data")
+async def proxy_analyst_data(ticker: str, user: dict = Depends(require_auth)):
+    """Proxy the data endpoint for analyst agent loading page."""
+    from fastapi.responses import HTMLResponse
+
+    ticker = ticker.upper()
+
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"{ANALYST_AGENT_URL}/analyze/{ticker}/data",
+                timeout=120.0
+            )
+            return HTMLResponse(content=response.text, status_code=response.status_code)
+    except httpx.ConnectError:
+        return HTMLResponse(
+            content="<div class='card'><h2>Service Unavailable</h2><p>AnalystAgent service is not running.</p></div>",
+            status_code=503
+        )
+    except httpx.TimeoutException:
+        return HTMLResponse(
+            content="<div class='card'><h2>Timeout</h2><p>Analysis request timed out. Please try again.</p></div>",
+            status_code=504
+        )
+    except Exception as e:
+        print(f"Analyst data proxy error: {e}")
+        return HTMLResponse(
+            content=f"<div class='card'><h2>Error</h2><p>Analysis failed: {str(e)}</p></div>",
+            status_code=500
+        )
+
+
 @app.post("/api/portfolio/bulk-normalize")
 async def bulk_normalize_portfolio(request: Request, file: UploadFile = File(...), user: dict = Depends(require_auth)):
     """Upload a file and use Claude to normalize stock data."""

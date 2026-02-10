@@ -548,7 +548,7 @@ async def analyze_stock_get(ticker: str):
                 startStepAnimation();
 
                 try {{
-                    const response = await fetch('/analyze/{ticker}/data');
+                    const response = await fetch('/api/analyst/analyze/{ticker}/data');
                     clearInterval(stepInterval);
 
                     if (response.ok) {{
