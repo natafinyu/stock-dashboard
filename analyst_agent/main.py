@@ -189,16 +189,411 @@ async def health():
 
 @app.get("/analyze/{ticker}")
 async def analyze_stock_get(ticker: str):
-    """GET endpoint for browser viewing."""
+    """GET endpoint - returns loading page that fetches analysis asynchronously."""
+    from fastapi.responses import HTMLResponse
+
+    ticker = ticker.upper()
+    quarter_info = get_quarter_info()
+
+    # Return loading page immediately
+    loading_page = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>{ticker} Analysis - Loading</title>
+        <style>
+            * {{ box-sizing: border-box; }}
+            body {{
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                max-width: 900px;
+                margin: 0 auto;
+                padding: 40px 20px;
+                background: #0d1117;
+                color: #e6edf3;
+                line-height: 1.6;
+            }}
+            .header {{
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin-bottom: 30px;
+                padding-bottom: 20px;
+                border-bottom: 1px solid #30363d;
+            }}
+            .ticker-badge {{
+                background: #7C5CFF;
+                color: white;
+                padding: 12px 24px;
+                border-radius: 25px;
+                font-size: 28px;
+                font-weight: bold;
+            }}
+            .loading-container {{
+                background: #161b22;
+                border: 1px solid #30363d;
+                border-radius: 12px;
+                padding: 60px 40px;
+                text-align: center;
+                margin-top: 40px;
+            }}
+            .spinner {{
+                width: 60px;
+                height: 60px;
+                border: 4px solid #30363d;
+                border-top-color: #7C5CFF;
+                border-radius: 50%;
+                animation: spin 1s linear infinite;
+                margin: 0 auto 30px;
+            }}
+            @keyframes spin {{
+                to {{ transform: rotate(360deg); }}
+            }}
+            .status {{
+                font-size: 18px;
+                color: #58a6ff;
+                margin-bottom: 15px;
+                min-height: 27px;
+            }}
+            .status-detail {{
+                font-size: 14px;
+                color: #8b949e;
+                min-height: 21px;
+            }}
+            .progress-steps {{
+                margin-top: 40px;
+                text-align: left;
+                max-width: 400px;
+                margin-left: auto;
+                margin-right: auto;
+            }}
+            .step {{
+                display: flex;
+                align-items: center;
+                padding: 12px 0;
+                border-bottom: 1px solid #21262d;
+                opacity: 0.4;
+                transition: opacity 0.3s;
+            }}
+            .step.active {{
+                opacity: 1;
+            }}
+            .step.done {{
+                opacity: 0.7;
+            }}
+            .step-icon {{
+                width: 24px;
+                height: 24px;
+                border-radius: 50%;
+                background: #21262d;
+                margin-right: 12px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 12px;
+            }}
+            .step.active .step-icon {{
+                background: #7C5CFF;
+                animation: pulse 1.5s infinite;
+            }}
+            .step.done .step-icon {{
+                background: #238636;
+            }}
+            @keyframes pulse {{
+                0%, 100% {{ transform: scale(1); }}
+                50% {{ transform: scale(1.1); }}
+            }}
+            .step-text {{
+                flex: 1;
+            }}
+            .error-container {{
+                background: #2d1f1f;
+                border: 1px solid #f85149;
+                border-radius: 12px;
+                padding: 40px;
+                text-align: center;
+                display: none;
+            }}
+            /* Result content styles */
+            .card {{
+                background: #161b22;
+                border: 1px solid #30363d;
+                border-radius: 12px;
+                padding: 24px;
+                margin-bottom: 20px;
+            }}
+            .card h2 {{
+                color: #58a6ff;
+                margin: 0 0 16px 0;
+                font-size: 18px;
+                border-bottom: 1px solid #30363d;
+                padding-bottom: 10px;
+            }}
+            .direction-card {{
+                text-align: center;
+            }}
+            .direction-badge {{
+                display: inline-block;
+                padding: 20px 50px;
+                border-radius: 12px;
+                font-size: 32px;
+                font-weight: bold;
+                margin: 10px 0;
+            }}
+            .confidence {{
+                color: #8b949e;
+                font-size: 14px;
+            }}
+            table {{
+                width: 100%;
+                border-collapse: collapse;
+            }}
+            th, td {{
+                padding: 12px;
+                text-align: left;
+                border-bottom: 1px solid #30363d;
+            }}
+            th {{
+                color: #8b949e;
+                font-weight: 500;
+                font-size: 12px;
+                text-transform: uppercase;
+            }}
+            td {{
+                font-family: monospace;
+            }}
+            .growth-grid {{
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 16px;
+            }}
+            .growth-item {{
+                background: #0d1117;
+                padding: 16px;
+                border-radius: 8px;
+                text-align: center;
+            }}
+            .growth-label {{
+                display: block;
+                color: #8b949e;
+                font-size: 12px;
+                margin-bottom: 8px;
+            }}
+            .growth-value {{
+                font-size: 24px;
+                font-weight: bold;
+                color: #7ee787;
+            }}
+            .market-grid {{
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 16px;
+            }}
+            .market-item {{
+                background: #0d1117;
+                padding: 16px;
+                border-radius: 8px;
+                text-align: center;
+            }}
+            .market-label {{
+                display: block;
+                color: #8b949e;
+                font-size: 12px;
+                margin-bottom: 8px;
+            }}
+            .market-value {{
+                font-size: 20px;
+                font-weight: bold;
+                color: #58a6ff;
+            }}
+            ul {{
+                margin: 0;
+                padding-left: 20px;
+            }}
+            li {{
+                margin: 8px 0;
+            }}
+            ul.risks li {{
+                color: #f85149;
+            }}
+            ul.limitations li {{
+                color: #8b949e;
+            }}
+            ul.docs li {{
+                color: #58a6ff;
+            }}
+            a {{
+                color: #58a6ff;
+                text-decoration: none;
+            }}
+            a:hover {{
+                text-decoration: underline;
+            }}
+            .timestamp {{
+                color: #8b949e;
+                font-size: 12px;
+                text-align: center;
+                margin-top: 30px;
+                padding-top: 20px;
+                border-top: 1px solid #30363d;
+            }}
+            pre {{
+                background: #0d1117;
+                padding: 16px;
+                border-radius: 8px;
+                overflow-x: auto;
+                font-size: 12px;
+            }}
+            .error-container h2 {{
+                color: #f85149;
+                margin-bottom: 15px;
+            }}
+            .error-container p {{
+                color: #f0883e;
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <span class="ticker-badge">{ticker}</span>
+            <span style="color: #8b949e;">AnalystAgent Report</span>
+        </div>
+
+        <div class="loading-container" id="loadingContainer">
+            <div class="spinner"></div>
+            <div class="status" id="status">Initializing analysis...</div>
+            <div class="status-detail" id="statusDetail">Preparing to analyze {ticker}</div>
+
+            <div class="progress-steps">
+                <div class="step" id="step1">
+                    <div class="step-icon">1</div>
+                    <div class="step-text">Fetching market data from database</div>
+                </div>
+                <div class="step" id="step2">
+                    <div class="step-icon">2</div>
+                    <div class="step-text">Locating {ticker} Investor Relations website</div>
+                </div>
+                <div class="step" id="step3">
+                    <div class="step-icon">3</div>
+                    <div class="step-text">Searching for quarterly earnings press releases</div>
+                </div>
+                <div class="step" id="step4">
+                    <div class="step-icon">4</div>
+                    <div class="step-text">Extracting financial metrics (8 quarters)</div>
+                </div>
+                <div class="step" id="step5">
+                    <div class="step-icon">5</div>
+                    <div class="step-text">Calculating growth rates &amp; trends</div>
+                </div>
+                <div class="step" id="step6">
+                    <div class="step-icon">6</div>
+                    <div class="step-text">Generating direction assessment</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="error-container" id="errorContainer">
+            <h2>Analysis Failed</h2>
+            <p id="errorMessage"></p>
+        </div>
+
+        <div id="resultContainer"></div>
+
+        <script>
+            const ticker = "{ticker}";
+            const steps = [
+                {{ id: 'step1', status: 'Fetching market data...', detail: 'Checking database for {ticker} stock information' }},
+                {{ id: 'step2', status: 'Locating IR website...', detail: 'Finding official Investor Relations page for {ticker}' }},
+                {{ id: 'step3', status: 'Searching press releases...', detail: 'Looking for quarterly earnings announcements ({quarter_info["quarters_to_analyze"][0]} to {quarter_info["quarters_to_analyze"][-1]})' }},
+                {{ id: 'step4', status: 'Extracting financials...', detail: 'Reading revenue, net income, FCF, and CapEx from reports' }},
+                {{ id: 'step5', status: 'Calculating trends...', detail: 'Computing QoQ and YoY growth rates' }},
+                {{ id: 'step6', status: 'Generating assessment...', detail: 'Analyzing data to predict next quarter direction' }}
+            ];
+
+            let currentStep = 0;
+            let stepInterval;
+
+            function updateStep(index) {{
+                // Mark previous steps as done
+                for (let i = 0; i < index; i++) {{
+                    const el = document.getElementById(steps[i].id);
+                    el.classList.remove('active');
+                    el.classList.add('done');
+                    el.querySelector('.step-icon').textContent = '✓';
+                }}
+
+                // Mark current step as active
+                if (index < steps.length) {{
+                    const step = steps[index];
+                    const el = document.getElementById(step.id);
+                    el.classList.add('active');
+                    document.getElementById('status').textContent = step.status;
+                    document.getElementById('statusDetail').textContent = step.detail;
+                }}
+            }}
+
+            function startStepAnimation() {{
+                updateStep(0);
+                stepInterval = setInterval(() => {{
+                    currentStep++;
+                    if (currentStep < steps.length) {{
+                        updateStep(currentStep);
+                    }} else {{
+                        // Loop back or stay on last step
+                        currentStep = steps.length - 1;
+                    }}
+                }}, 8000); // Advance every 8 seconds
+            }}
+
+            async function fetchAnalysis() {{
+                startStepAnimation();
+
+                try {{
+                    const response = await fetch('/analyze/{ticker}/data');
+                    clearInterval(stepInterval);
+
+                    if (response.ok) {{
+                        const html = await response.text();
+                        document.getElementById('loadingContainer').style.display = 'none';
+                        document.getElementById('resultContainer').innerHTML = html;
+                    }} else {{
+                        const error = await response.text();
+                        showError(error || 'Analysis request failed');
+                    }}
+                }} catch (err) {{
+                    clearInterval(stepInterval);
+                    showError('Network error: ' + err.message);
+                }}
+            }}
+
+            function showError(message) {{
+                document.getElementById('loadingContainer').style.display = 'none';
+                document.getElementById('errorContainer').style.display = 'block';
+                document.getElementById('errorMessage').textContent = message;
+            }}
+
+            // Start fetching immediately
+            fetchAnalysis();
+        </script>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=loading_page)
+
+
+@app.get("/analyze/{ticker}/data")
+async def analyze_stock_data(ticker: str):
+    """Returns the actual analysis HTML content."""
     from fastapi.responses import HTMLResponse
     import json
     import re
+
+    ticker = ticker.upper()
 
     # Check if AI analysis is enabled
     ai_enabled = is_ai_enabled()
 
     # Fetch stock metadata (works even when AI is disabled)
-    stock_meta = fetch_stock_metadata(ticker.upper())
+    stock_meta = fetch_stock_metadata(ticker)
 
     data = None
     analysis = None
@@ -206,14 +601,14 @@ async def analyze_stock_get(ticker: str):
     if ai_enabled:
         api_key = os.environ.get("ANTHROPIC_API_KEY")
         if not api_key:
-            return HTMLResponse("<h1>Error: API key not configured</h1>")
+            return HTMLResponse("<div class='card'><h2>Error</h2><p>API key not configured</p></div>", status_code=500)
 
         template = load_prompt_template()
         quarter_info = get_quarter_info()
         quarters_list = "\n".join([f"- {q}" for q in quarter_info["quarters_to_analyze"]])
 
         prompt = (template
-            .replace("{ticker}", ticker.upper())
+            .replace("{ticker}", ticker)
             .replace("{today}", quarter_info["today"])
             .replace("{current_quarter}", quarter_info["current_quarter"])
             .replace("{most_recent_completed_quarter}", quarter_info["most_recent_completed_quarter"])
@@ -229,9 +624,9 @@ async def analyze_stock_get(ticker: str):
             )
             analysis = message.content[0].text
         except anthropic.BadRequestError as e:
-            return HTMLResponse(f"<h1>API Error</h1><p>{str(e)}</p><p>Please check your Anthropic API credits.</p>")
+            return HTMLResponse(f"<div class='card'><h2>API Error</h2><p>{str(e)}</p><p>Please check your Anthropic API credits.</p></div>", status_code=400)
         except Exception as e:
-            return HTMLResponse(f"<h1>Error calling API</h1><p>{str(e)}</p>")
+            return HTMLResponse(f"<div class='card'><h2>Error</h2><p>{str(e)}</p></div>", status_code=500)
 
         # Try to parse JSON from response
         try:
@@ -518,178 +913,9 @@ async def analyze_stock_get(ticker: str):
     if html_content is None:
         html_content = f"<div class='card'><pre>{analysis}</pre></div>"
 
-    page = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <title>{ticker.upper()} Analysis - AnalystAgent</title>
-        <style>
-            * {{ box-sizing: border-box; }}
-            body {{
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                max-width: 900px;
-                margin: 0 auto;
-                padding: 40px 20px;
-                background: #0d1117;
-                color: #e6edf3;
-                line-height: 1.6;
-            }}
-            .header {{
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-bottom: 30px;
-                padding-bottom: 20px;
-                border-bottom: 1px solid #30363d;
-            }}
-            .ticker-badge {{
-                background: #7C5CFF;
-                color: white;
-                padding: 12px 24px;
-                border-radius: 25px;
-                font-size: 28px;
-                font-weight: bold;
-            }}
-            .card {{
-                background: #161b22;
-                border: 1px solid #30363d;
-                border-radius: 12px;
-                padding: 24px;
-                margin-bottom: 20px;
-            }}
-            .card h2 {{
-                color: #58a6ff;
-                margin: 0 0 16px 0;
-                font-size: 18px;
-                border-bottom: 1px solid #30363d;
-                padding-bottom: 10px;
-            }}
-            .direction-card {{
-                text-align: center;
-            }}
-            .direction-badge {{
-                display: inline-block;
-                padding: 20px 50px;
-                border-radius: 12px;
-                font-size: 32px;
-                font-weight: bold;
-                margin: 10px 0;
-            }}
-            .confidence {{
-                color: #8b949e;
-                font-size: 14px;
-            }}
-            table {{
-                width: 100%;
-                border-collapse: collapse;
-            }}
-            th, td {{
-                padding: 12px;
-                text-align: left;
-                border-bottom: 1px solid #30363d;
-            }}
-            th {{
-                color: #8b949e;
-                font-weight: 500;
-                font-size: 12px;
-                text-transform: uppercase;
-            }}
-            td {{
-                font-family: monospace;
-            }}
-            .growth-grid {{
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 16px;
-            }}
-            .growth-item {{
-                background: #0d1117;
-                padding: 16px;
-                border-radius: 8px;
-                text-align: center;
-            }}
-            .growth-label {{
-                display: block;
-                color: #8b949e;
-                font-size: 12px;
-                margin-bottom: 8px;
-            }}
-            .growth-value {{
-                font-size: 24px;
-                font-weight: bold;
-                color: #7ee787;
-            }}
-            .market-grid {{
-                display: grid;
-                grid-template-columns: repeat(4, 1fr);
-                gap: 16px;
-            }}
-            .market-item {{
-                background: #0d1117;
-                padding: 16px;
-                border-radius: 8px;
-                text-align: center;
-            }}
-            .market-label {{
-                display: block;
-                color: #8b949e;
-                font-size: 12px;
-                margin-bottom: 8px;
-            }}
-            .market-value {{
-                font-size: 20px;
-                font-weight: bold;
-                color: #58a6ff;
-            }}
-            ul {{
-                margin: 0;
-                padding-left: 20px;
-            }}
-            li {{
-                margin: 8px 0;
-            }}
-            ul.risks li {{
-                color: #f85149;
-            }}
-            ul.limitations li {{
-                color: #8b949e;
-            }}
-            ul.docs li {{
-                color: #58a6ff;
-            }}
-            a {{
-                color: #58a6ff;
-                text-decoration: none;
-            }}
-            a:hover {{
-                text-decoration: underline;
-            }}
-            .timestamp {{
-                color: #8b949e;
-                font-size: 12px;
-                text-align: center;
-                margin-top: 30px;
-                padding-top: 20px;
-                border-top: 1px solid #30363d;
-            }}
-            pre {{
-                background: #0d1117;
-                padding: 16px;
-                border-radius: 8px;
-                overflow-x: auto;
-                font-size: 12px;
-            }}
-        </style>
-    </head>
-    <body>
-        <div class="header">
-            <span class="ticker-badge">{ticker.upper()}</span>
-            <span style="color: #8b949e;">AnalystAgent Report</span>
-        </div>
-        {html_content}
+    # Add timestamp at the end
+    html_content += f"""
         <div class="timestamp">Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Not investment advice</div>
-    </body>
-    </html>
     """
 
-    return HTMLResponse(content=page)
+    return HTMLResponse(content=html_content)
