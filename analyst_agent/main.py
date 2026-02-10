@@ -692,18 +692,31 @@ async def analyze_stock_data(ticker: str):
                     return None
                 return ((current - previous) / abs(previous)) * 100
 
-            def format_with_growth(val, unit, growth):
-                """Format value with QoQ growth in parentheses."""
+            def format_growth_badge(growth, label=""):
+                """Format a growth percentage as a colored badge."""
+                if growth is None:
+                    return ""
+                color = "#7ee787" if growth >= 0 else "#f85149"
+                sign = "+" if growth >= 0 else ""
+                return f'<span style="color: {color}; font-size: 11px;">{label}{sign}{growth:.1f}%</span>'
+
+            def format_with_growth(val, unit, qoq_growth, yoy_growth):
+                """Format value with QoQ and YoY growth."""
                 if val is None:
                     return "Report is not published yet"
                 try:
                     base = f"${val:,} {unit}"
                 except:
                     base = f"${val} {unit}"
-                if growth is not None:
-                    color = "#7ee787" if growth >= 0 else "#f85149"
-                    sign = "+" if growth >= 0 else ""
-                    return f'{base} <span style="color: {color};">({sign}{growth:.1f}%)</span>'
+
+                growth_parts = []
+                if qoq_growth is not None:
+                    growth_parts.append(format_growth_badge(qoq_growth, "QoQ: "))
+                if yoy_growth is not None:
+                    growth_parts.append(format_growth_badge(yoy_growth, "YoY: "))
+
+                if growth_parts:
+                    return f'{base}<br>{"  ".join(growth_parts)}'
                 return base
 
             metrics_html = ""
@@ -721,18 +734,23 @@ async def analyze_stock_data(ticker: str):
                 prev_capex = metrics[i + 1].get("capex", {}).get("value") if i + 1 < len(metrics) else None
 
                 # Calculate QoQ growth
-                rev_growth = calc_qoq_growth(rev.get("value"), prev_rev)
-                ni_growth = calc_qoq_growth(ni.get("value"), prev_ni)
-                fcf_growth = calc_qoq_growth(fcf.get("value"), prev_fcf)
-                capex_growth = calc_qoq_growth(capex.get("value"), prev_capex)
+                rev_qoq = calc_qoq_growth(rev.get("value"), prev_rev)
+                ni_qoq = calc_qoq_growth(ni.get("value"), prev_ni)
+                fcf_qoq = calc_qoq_growth(fcf.get("value"), prev_fcf)
+                capex_qoq = calc_qoq_growth(capex.get("value"), prev_capex)
+
+                # Get YoY growth from the report (extracted by AI)
+                rev_yoy = rev.get("yoy_growth_pct")
+                ni_yoy = ni.get("yoy_growth_pct")
+                fcf_yoy = fcf.get("yoy_growth_pct")
 
                 metrics_html += f"""
                 <tr>
                     <td>{q}</td>
-                    <td>{format_with_growth(rev.get('value'), rev.get('unit', ''), rev_growth)}</td>
-                    <td>{format_with_growth(ni.get('value'), ni.get('unit', ''), ni_growth)}</td>
-                    <td>{format_with_growth(fcf.get('value'), fcf.get('unit', ''), fcf_growth)}</td>
-                    <td>{format_with_growth(capex.get('value'), capex.get('unit', ''), capex_growth)}</td>
+                    <td>{format_with_growth(rev.get('value'), rev.get('unit', ''), rev_qoq, rev_yoy)}</td>
+                    <td>{format_with_growth(ni.get('value'), ni.get('unit', ''), ni_qoq, ni_yoy)}</td>
+                    <td>{format_with_growth(fcf.get('value'), fcf.get('unit', ''), fcf_qoq, fcf_yoy)}</td>
+                    <td>{format_with_growth(capex.get('value'), capex.get('unit', ''), capex_qoq, None)}</td>
                 </tr>
                 """
 

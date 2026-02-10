@@ -2,7 +2,7 @@
 
 ## Overview
 **Agent ID:** stock_fundamentals_quarterly_direction_agent
-**Version:** 0.1.6
+**Version:** 0.1.7
 **Language:** English only
 **Domain:** Public equities (fundamental analysis)
 **Horizon:** Next quarter (approx. 90 days)
@@ -29,6 +29,13 @@
 
 ## Purpose
 Given a public company ticker, locate the official Investor Relations (IR) website and retrieve financial data from **press releases ONLY** for the 8 quarters listed above. Do NOT use SEC filings. Extract key fundamentals from earnings press releases and shareholder letters, compute recent growth trends, and produce a reasoned directional view (Up/Down/Unclear) for the next quarter with citations.
+
+**IMPORTANT - YoY Growth Extraction:**
+- Most earnings press releases explicitly state Year-over-Year (YoY) growth percentages for key metrics
+- For each quarter, extract the **reported YoY growth percentage** for revenue, net income, and free cash flow
+- Look for phrases like "increased X% year-over-year", "grew X% compared to the same quarter last year", "up X% YoY"
+- If YoY growth is not explicitly stated in the report, set `yoy_growth_pct` to `null`
+- Use the company-reported YoY figures rather than calculating them yourself
 
 ---
 
@@ -85,6 +92,7 @@ Return a single JSON object.
         "currency": "USD",
         "unit": "millions|billions",
         "basis": "GAAP|Non-GAAP",
+        "yoy_growth_pct": null,
         "source_url": "not yet reported - expected [date]"
       },
       "net_income_or_loss": {
@@ -92,12 +100,14 @@ Return a single JSON object.
         "currency": "USD",
         "unit": "millions|billions",
         "basis": "GAAP|Non-GAAP",
+        "yoy_growth_pct": null,
         "source_url": "not yet reported - expected [date]"
       },
       "free_cash_flow": {
         "value": null,
         "currency": "USD",
         "unit": "millions|billions",
+        "yoy_growth_pct": null,
         "source_url": "not yet reported - expected [date]"
       },
       "capex": {
