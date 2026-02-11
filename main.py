@@ -5092,7 +5092,7 @@ async def proxy_analyst(request: Request, user: dict = Depends(require_auth)):
 
 @app.get("/api/analyst/analyze/{ticker}")
 async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Depends(require_auth)):
-    """Get stock analysis - returns cached version or fetches new one."""
+    """Get stock analysis - returns cached version or loading page for fresh analysis."""
     from fastapi.responses import HTMLResponse
 
     user_id = user.get("id", 1)
@@ -5101,10 +5101,16 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
     # Check for cached analysis (unless refresh requested)
     if not refresh:
         with get_db() as conn:
-            row = conn.execute("""
-                SELECT analysis_html, updated_at FROM stock_analyses
-                WHERE user_id = ? AND ticker = ?
-            """, (user_id, ticker)).fetchone()
+            if USE_POSTGRES:
+                row = conn.execute("""
+                    SELECT analysis_html, updated_at FROM stock_analyses
+                    WHERE user_id = %s AND ticker = %s
+                """, (user_id, ticker)).fetchone()
+            else:
+                row = conn.execute("""
+                    SELECT analysis_html, updated_at FROM stock_analyses
+                    WHERE user_id = ? AND ticker = ?
+                """, (user_id, ticker)).fetchone()
 
             if row:
                 # Return cached analysis with refresh button
@@ -5117,46 +5123,56 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
                     <button onclick="window.parent.postMessage({{action:'refreshAnalysis',ticker:'{ticker}'}},'*')" style="background:#7C5CFF;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Refresh Analysis</button>
                 </div>
                 '''
-                # Insert after the header div
-                modified_html = cached_html.replace('</div>\n        \n        \n        <div class="card">', f'</div>\n        {refresh_banner}\n        <div class="card">', 1)
+                # Insert after the header div - try different patterns
+                if '</div>\n        \n        \n        <div class="card">' in cached_html:
+                    modified_html = cached_html.replace('</div>\n        \n        \n        <div class="card">', f'</div>\n        {refresh_banner}\n        <div class="card">', 1)
+                elif '<div class="card">' in cached_html:
+                    # Insert before first card
+                    modified_html = cached_html.replace('<div class="card">', f'{refresh_banner}\n        <div class="card">', 1)
+                else:
+                    # Fallback: prepend to body
+                    modified_html = cached_html.replace('<body>', f'<body>\n{refresh_banner}', 1) if '<body>' in cached_html else refresh_banner + cached_html
+
+                # Wrap in full HTML if it's just a fragment
+                if not modified_html.strip().startswith('<!DOCTYPE') and not modified_html.strip().startswith('<html'):
+                    modified_html = f"""<!DOCTYPE html>
+<html>
+<head>
+    <title>{ticker} Analysis</title>
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 900px; margin: 0 auto; padding: 40px 20px; background: #0d1117; color: #e6edf3; line-height: 1.6; }}
+        .header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #30363d; }}
+        .ticker-badge {{ background: #7C5CFF; color: white; padding: 12px 24px; border-radius: 25px; font-size: 28px; font-weight: bold; }}
+        .card {{ background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 24px; margin-bottom: 20px; }}
+        .card h2 {{ color: #58a6ff; margin: 0 0 16px 0; font-size: 18px; border-bottom: 1px solid #30363d; padding-bottom: 10px; }}
+        table {{ width: 100%; border-collapse: collapse; }}
+        th, td {{ padding: 12px; text-align: left; border-bottom: 1px solid #30363d; }}
+        th {{ color: #8b949e; font-weight: 500; font-size: 12px; text-transform: uppercase; }}
+        td {{ font-family: monospace; }}
+        ul {{ margin: 0; padding-left: 20px; }}
+        li {{ margin: 8px 0; }}
+        a {{ color: #58a6ff; text-decoration: none; }}
+    </style>
+</head>
+<body>
+    <div class="header">
+        <span class="ticker-badge">{ticker}</span>
+        <span style="color: #8b949e;">AnalystAgent Report</span>
+    </div>
+    {refresh_banner}
+    {modified_html}
+</body>
+</html>"""
                 return HTMLResponse(content=modified_html, status_code=200)
 
-    # Fetch fresh analysis from analyst agent
+    # No cache or refresh requested - return loading page that will fetch fresh data
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(
                 f"{ANALYST_AGENT_URL}/analyze/{ticker}",
-                timeout=120.0
+                timeout=10.0  # Quick timeout since this just returns the loading page
             )
-            analysis_html = response.text
-
-            # Cache the analysis
-            with get_db() as conn:
-                if USE_POSTGRES:
-                    conn.execute("""
-                        INSERT INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
-                        VALUES (%s, %s, %s, NOW())
-                        ON CONFLICT (user_id, ticker) DO UPDATE SET
-                            analysis_html = EXCLUDED.analysis_html,
-                            updated_at = NOW()
-                    """, (user_id, ticker, analysis_html))
-                else:
-                    conn.execute("""
-                        INSERT OR REPLACE INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
-                        VALUES (?, ?, ?, datetime('now'))
-                    """, (user_id, ticker, analysis_html))
-                conn.commit()
-
-            # Add refresh button to fresh analysis
-            refresh_banner = f'''
-            <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:12px 16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
-                <span style="color:#9ca3af;font-size:14px;">Analysis generated just now</span>
-                <button onclick="window.parent.postMessage({{action:'refreshAnalysis',ticker:'{ticker}'}},'*')" style="background:#7C5CFF;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Refresh Analysis</button>
-            </div>
-            '''
-            modified_html = analysis_html.replace('</div>\n        \n        \n        <div class="card">', f'</div>\n        {refresh_banner}\n        <div class="card">', 1)
-
-            return HTMLResponse(content=modified_html, status_code=response.status_code)
+            return HTMLResponse(content=response.text, status_code=response.status_code)
     except httpx.ConnectError:
         return HTMLResponse(
             content="<html><body style='background:#0d1117;color:#e6edf3;font-family:system-ui;padding:40px;'><h1>Service Unavailable</h1><p>AnalystAgent service is not running. Please ensure it's started on port 8001.</p></body></html>",
@@ -5164,7 +5180,7 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
         )
     except httpx.TimeoutException:
         return HTMLResponse(
-            content="<html><body style='background:#0d1117;color:#e6edf3;font-family:system-ui;padding:40px;'><h1>Timeout</h1><p>Analysis request timed out. Please try again.</p></body></html>",
+            content="<html><body style='background:#0d1117;color:#e6edf3;font-family:system-ui;padding:40px;'><h1>Timeout</h1><p>Could not reach AnalystAgent service. Please try again.</p></body></html>",
             status_code=504
         )
     except Exception as e:
@@ -5177,9 +5193,10 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
 
 @app.get("/api/analyst/analyze/{ticker}/data")
 async def proxy_analyst_data(ticker: str, user: dict = Depends(require_auth)):
-    """Proxy the data endpoint for analyst agent loading page."""
+    """Proxy the data endpoint for analyst agent loading page. Caches the result."""
     from fastapi.responses import HTMLResponse
 
+    user_id = user.get("id", 1)
     ticker = ticker.upper()
 
     try:
@@ -5188,6 +5205,28 @@ async def proxy_analyst_data(ticker: str, user: dict = Depends(require_auth)):
                 f"{ANALYST_AGENT_URL}/analyze/{ticker}/data",
                 timeout=120.0
             )
+
+            if response.status_code == 200:
+                analysis_html = response.text
+
+                # Cache the analysis result
+                with get_db() as conn:
+                    if USE_POSTGRES:
+                        conn.execute("""
+                            INSERT INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
+                            VALUES (%s, %s, %s, NOW())
+                            ON CONFLICT (user_id, ticker) DO UPDATE SET
+                                analysis_html = EXCLUDED.analysis_html,
+                                updated_at = NOW()
+                        """, (user_id, ticker, analysis_html))
+                    else:
+                        conn.execute("""
+                            INSERT OR REPLACE INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
+                            VALUES (?, ?, ?, datetime('now'))
+                        """, (user_id, ticker, analysis_html))
+                    conn.commit()
+                print(f"Cached analysis for {ticker}")
+
             return HTMLResponse(content=response.text, status_code=response.status_code)
     except httpx.ConnectError:
         return HTMLResponse(

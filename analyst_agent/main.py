@@ -548,7 +548,10 @@ async def analyze_stock_get(ticker: str):
                 startStepAnimation();
 
                 try {{
-                    const response = await fetch('/api/analyst/analyze/{ticker}/data');
+                    // Use credentials to include auth cookie, and use origin to ensure we go through main app
+                    const response = await fetch(window.location.origin + '/api/analyst/analyze/{ticker}/data', {{
+                        credentials: 'include'
+                    }});
                     clearInterval(stepInterval);
 
                     if (response.ok) {{
