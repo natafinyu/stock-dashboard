@@ -46,6 +46,9 @@
         .summary-card .sub-value.positive { color: #4ADE80 !important; }
         .summary-card .sub-value.negative { color: #FB7185 !important; }
 
+        /* Text colors */
+        .text-warning { color: #f59e0b !important; }
+
         /* Tax badge */
         .tax-badge {
             display: inline-block;
@@ -1469,6 +1472,40 @@
             }
         }
 
+        // Helper function to format earnings date
+        function formatEarningsDate(dateStr) {
+            if (!dateStr) return '-';
+            const date = new Date(dateStr + 'T00:00:00');
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const diffDays = Math.ceil((date - today) / (1000 * 60 * 60 * 24));
+
+            const month = date.toLocaleString('en-US', { month: 'short' });
+            const day = date.getDate();
+
+            if (diffDays === 0) {
+                return `<span style="color: #f59e0b; font-weight: 600;">Today</span>`;
+            } else if (diffDays === 1) {
+                return `<span style="color: #f59e0b; font-weight: 600;">Tomorrow</span>`;
+            } else if (diffDays > 0 && diffDays <= 7) {
+                return `<span style="color: #f59e0b;">${month} ${day}</span><br><span style="font-size:10px;color:#f59e0b;">(${diffDays}d)</span>`;
+            } else if (diffDays > 7 && diffDays <= 30) {
+                return `${month} ${day}<br><span style="font-size:10px;color:var(--text-muted);">(${diffDays}d)</span>`;
+            } else {
+                return `${month} ${day}`;
+            }
+        }
+
+        // Helper function to check if earnings are within 7 days
+        function isEarningsSoon(dateStr) {
+            if (!dateStr) return false;
+            const date = new Date(dateStr + 'T00:00:00');
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const diffDays = Math.ceil((date - today) / (1000 * 60 * 60 * 24));
+            return diffDays >= 0 && diffDays <= 7;
+        }
+
         async function loadPortfolio() {
             try {
                 const response = await fetch('/api/portfolio');
@@ -1591,6 +1628,7 @@
                                     <th>Today</th>
                                     <th>Gain</th>
                                     <th>Analyst</th>
+                                    <th>Earnings</th>
                                     <th>Tax</th>
                                     <th>Div</th>
                                     <th></th>
@@ -1625,6 +1663,9 @@
                                                 font-weight: 500;
                                             ">${h.analyst_rating}</span>` : '<span style="color: var(--text-muted);">-</span>'}
                                         </td>
+                                        <td class="${h.next_earnings_date ? (isEarningsSoon(h.next_earnings_date) ? 'text-warning' : '') : 'text-muted'}">
+                                            ${h.next_earnings_date ? formatEarningsDate(h.next_earnings_date) : '-'}
+                                        </td>
                                         <td class="${h.tax_exempt ? 'text-muted' : (h.estimated_tax > 0 ? 'text-down' : 'text-muted')}">
                                             ${h.tax_exempt ? 'Exempt' : (h.estimated_tax > 0 ? '-$' + h.estimated_tax.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) : '-')}
                                         </td>
@@ -1638,7 +1679,7 @@
                                         </td>
                                     </tr>
                                     <tr class="analysis-row" id="analysis-row-${h.id}">
-                                        <td colspan="10">
+                                        <td colspan="11">
                                             <div class="analysis-container">
                                                 <div class="analysis-header">
                                                     <h4>🤖 AI Analysis for ${h.symbol}</h4>
@@ -2101,6 +2142,11 @@
                         aVal = a.dividend_yield || 0;
                         bVal = b.dividend_yield || 0;
                         break;
+                    case 'next_earnings':
+                        // Sort by date string, treating null/empty as far future
+                        aVal = a.next_earnings_date || '9999-12-31';
+                        bVal = b.next_earnings_date || '9999-12-31';
+                        return sortDirection === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
                     default:
                         aVal = a.market_value || 0;
                         bVal = b.market_value || 0;
@@ -2125,6 +2171,7 @@
                             <th class="${getSortClass('daily_change')}" onclick="sortTable('daily_change')">Today</th>
                             <th class="${getSortClass('gain_loss')}" onclick="sortTable('gain_loss')">Gain</th>
                             <th>Analyst</th>
+                            <th class="${getSortClass('next_earnings')}" onclick="sortTable('next_earnings')">Earnings</th>
                             <th class="${getSortClass('dividend_yield')}" onclick="sortTable('dividend_yield')">Div</th>
                             <th></th>
                         </tr>
@@ -2159,6 +2206,9 @@
                                         font-weight: 500;
                                     ">${h.analyst_rating}</span>` : '<span style="color: var(--text-muted);">-</span>'}
                                 </td>
+                                <td class="${h.next_earnings_date ? (isEarningsSoon(h.next_earnings_date) ? 'text-warning' : '') : 'text-muted'}">
+                                    ${h.next_earnings_date ? formatEarningsDate(h.next_earnings_date) : '-'}
+                                </td>
                                 <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
                                 <td class="actions-cell">
                                     <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
@@ -2169,7 +2219,7 @@
                                 </td>
                             </tr>
                             <tr class="analysis-row" id="analysis-row-${h.id}">
-                                <td colspan="10">
+                                <td colspan="11">
                                     <div class="analysis-container">
                                         <div class="analysis-header">
                                             <h4>🤖 AI Analysis for ${h.symbol}</h4>

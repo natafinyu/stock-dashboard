@@ -4100,6 +4100,29 @@ def update_earnings_date_in_db(symbol, earnings_date):
         conn.commit()
 
 
+def get_cached_earnings_dates(symbols):
+    """Get cached next earnings dates for multiple symbols."""
+    if not symbols:
+        return {}
+
+    with get_db() as conn:
+        placeholders = ','.join(['%s' if USE_POSTGRES else '?' for _ in symbols])
+        if USE_POSTGRES:
+            rows = conn.execute(f"""
+                SELECT symbol, next_earnings_date
+                FROM company_market_data
+                WHERE symbol IN ({placeholders}) AND next_earnings_date IS NOT NULL
+            """, tuple(symbols)).fetchall()
+        else:
+            rows = conn.execute(f"""
+                SELECT symbol, next_earnings_date
+                FROM company_market_data
+                WHERE symbol IN ({placeholders}) AND next_earnings_date IS NOT NULL
+            """, symbols).fetchall()
+
+    return {row["symbol"]: row["next_earnings_date"] for row in rows}
+
+
 def cache_symbols(exchange_code, symbols):
     """Cache stock symbols in the database."""
     with get_db() as conn:
@@ -4465,6 +4488,9 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
     dividend_data = get_cached_dividends(symbols, fetch_missing=True)
     dividend_cache = {sym: data.get("dividend_yield", 0) for sym, data in dividend_data.items() if data.get("dividend_yield")}
 
+    # Get cached earnings dates
+    earnings_dates = get_cached_earnings_dates(symbols)
+
     # Group by category for summary
     category_totals = {}
 
@@ -4582,6 +4608,9 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
             item["analyst_rating_color"] = None
             item["analyst_score"] = None
             item["analyst_count"] = None
+
+        # Add next earnings date
+        item["next_earnings_date"] = earnings_dates.get(item["symbol"])
 
         portfolio.append(item)
 
