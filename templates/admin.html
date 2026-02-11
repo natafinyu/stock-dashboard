@@ -1027,6 +1027,93 @@
                 </div>
             </div>
 
+            <!-- AI Token Usage Panel -->
+            <div class="api-status-panel" style="border-color: #7C5CFF;">
+                <div class="api-status-header">
+                    <div class="api-status-title">
+                        <h2 style="color: #7C5CFF;">🤖 AI Token Usage (Analyst Agent)</h2>
+                        <span class="api-badge" id="aiBadge">Loading...</span>
+                    </div>
+                    <button class="btn btn-secondary" onclick="loadAIUsage()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">Refresh</button>
+                </div>
+
+                <!-- Usage Stats -->
+                <div class="rate-limit-container">
+                    <div class="rate-limit-card">
+                        <div class="rate-limit-value" style="color: #7C5CFF;" id="aiTotalCost">$0.00</div>
+                        <div class="rate-limit-label">Total Cost</div>
+                    </div>
+                    <div class="rate-limit-card">
+                        <div class="rate-limit-value" style="color: var(--semantic-warning);" id="aiHourCost">$0.00</div>
+                        <div class="rate-limit-label">Last Hour</div>
+                    </div>
+                    <div class="rate-limit-card">
+                        <div class="rate-limit-value" style="color: var(--semantic-up);" id="aiDayCost">$0.00</div>
+                        <div class="rate-limit-label">Last 24h</div>
+                    </div>
+                    <div class="rate-limit-card">
+                        <div class="rate-limit-value" id="aiRequests">0</div>
+                        <div class="rate-limit-label">Total Requests</div>
+                    </div>
+                </div>
+
+                <!-- Token Breakdown -->
+                <div class="api-stats-row">
+                    <div class="api-stat">Input Tokens: <span id="aiInputTokens">0</span></div>
+                    <div class="api-stat">Output Tokens: <span id="aiOutputTokens">0</span></div>
+                    <div class="api-stat">Model: <span id="aiCurrentModel">-</span></div>
+                    <div class="api-stat">Max Cost/Request: <span id="aiMaxCost">$0.00</span></div>
+                </div>
+
+                <!-- Configuration Controls -->
+                <div style="margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-default);">
+                    <div class="panel-header" style="margin-bottom: var(--space-3);">Configuration</div>
+                    <div class="fetcher-controls">
+                        <div class="control-group">
+                            <label>Model:</label>
+                            <select id="aiModelSelect" class="interval-input" style="width: 200px;">
+                                <option value="claude-sonnet-4-20250514">Sonnet 4 ($3/$15 per 1M)</option>
+                                <option value="claude-haiku-3-20240307">Haiku 3 ($0.25/$1.25 per 1M)</option>
+                                <option value="claude-opus-4-20250514">Opus 4 ($15/$75 per 1M)</option>
+                            </select>
+                        </div>
+                        <div class="control-group">
+                            <label>Max Cost/Request: $</label>
+                            <input type="number" id="aiMaxCostInput" class="interval-input" step="0.5" min="0.5" max="50" value="2.00" style="width: 80px;">
+                        </div>
+                        <div class="control-group">
+                            <label>Max Tokens:</label>
+                            <input type="number" id="aiMaxTokensInput" class="interval-input" min="1000" max="100000" value="16000" style="width: 100px;">
+                        </div>
+                        <button class="btn btn-primary" onclick="updateAIConfig()" style="font-size: var(--text-xs); padding: var(--space-2) var(--space-3);">
+                            Save Config
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Recent Requests Table -->
+                <div style="margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-default);">
+                    <div class="panel-header" style="margin-bottom: var(--space-3);">Recent Requests</div>
+                    <div class="user-table-container" style="max-height: 200px;">
+                        <table class="user-table" style="font-size: var(--text-xs);">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Ticker</th>
+                                    <th>Input</th>
+                                    <th>Output</th>
+                                    <th>Cost</th>
+                                    <th>Model</th>
+                                </tr>
+                            </thead>
+                            <tbody id="aiRequestsTableBody">
+                                <tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: var(--space-4);">No requests yet</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
             <!-- User Tracker Panel -->
             <div class="user-tracker-panel">
                 <div class="user-tracker-header">
@@ -1162,10 +1249,125 @@
         loadFetcherStatus();
         loadQueryLogs();
         loadUserStats();
+        loadAIUsage();
         // Auto-refresh status every 2 seconds
         setInterval(loadFinnhubStatus, 5000);
         setInterval(loadFetcherStatus, 2000);
         setInterval(loadQueryLogs, 5000); // Refresh query logs every 5 seconds
+        setInterval(loadAIUsage, 10000); // Refresh AI usage every 10 seconds
+
+        // AI Usage Functions
+        async function loadAIUsage() {
+            try {
+                // Load both usage stats and config
+                const [usageRes, configRes] = await Promise.all([
+                    fetch('/api/admin/ai-usage'),
+                    fetch('/api/admin/ai-config')
+                ]);
+
+                const usage = await usageRes.json();
+                const config = await configRes.json();
+
+                // Update badge
+                const badge = document.getElementById('aiBadge');
+                if (usage.error) {
+                    badge.textContent = 'Offline';
+                    badge.className = 'api-badge disconnected';
+                } else {
+                    badge.textContent = 'Active';
+                    badge.className = 'api-badge connected';
+                }
+
+                // Update cost stats
+                document.getElementById('aiTotalCost').textContent = '$' + (usage.total_cost || 0).toFixed(4);
+                document.getElementById('aiHourCost').textContent = '$' + (usage.cost_last_hour || 0).toFixed(4);
+                document.getElementById('aiDayCost').textContent = '$' + (usage.cost_last_day || 0).toFixed(4);
+                document.getElementById('aiRequests').textContent = (usage.total_requests || 0).toLocaleString();
+
+                // Update token stats
+                document.getElementById('aiInputTokens').textContent = (usage.total_input_tokens || 0).toLocaleString();
+                document.getElementById('aiOutputTokens').textContent = (usage.total_output_tokens || 0).toLocaleString();
+                document.getElementById('aiCurrentModel').textContent = config.model || usage.current_model || '-';
+                document.getElementById('aiMaxCost').textContent = '$' + (config.max_cost_per_request || usage.max_cost_per_request || 2).toFixed(2);
+
+                // Update config inputs
+                if (config.model) {
+                    document.getElementById('aiModelSelect').value = config.model;
+                }
+                if (config.max_cost_per_request) {
+                    document.getElementById('aiMaxCostInput').value = config.max_cost_per_request;
+                }
+                if (config.max_tokens) {
+                    document.getElementById('aiMaxTokensInput').value = config.max_tokens;
+                }
+
+                // Update recent requests table
+                renderAIRequestsTable(usage.recent_requests || []);
+
+            } catch (error) {
+                console.error('Failed to load AI usage:', error);
+                document.getElementById('aiBadge').textContent = 'Error';
+                document.getElementById('aiBadge').className = 'api-badge disconnected';
+            }
+        }
+
+        function renderAIRequestsTable(requests) {
+            const tbody = document.getElementById('aiRequestsTableBody');
+
+            if (!requests || requests.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: var(--space-4);">No requests yet</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = requests.reverse().map(req => {
+                const time = new Date(req.timestamp).toLocaleTimeString();
+                const costColor = req.cost > 1 ? 'var(--semantic-down)' : req.cost > 0.1 ? 'var(--semantic-warning)' : 'var(--semantic-up)';
+
+                return `
+                    <tr>
+                        <td>${time}</td>
+                        <td style="color: #7C5CFF; font-weight: var(--font-semibold);">${req.ticker}</td>
+                        <td>${req.input_tokens.toLocaleString()}</td>
+                        <td>${req.output_tokens.toLocaleString()}</td>
+                        <td style="color: ${costColor}; font-weight: var(--font-semibold);">$${req.cost.toFixed(4)}</td>
+                        <td style="color: var(--text-tertiary);">${req.model.split('-').slice(-2).join('-')}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function updateAIConfig() {
+            const model = document.getElementById('aiModelSelect').value;
+            const maxCost = parseFloat(document.getElementById('aiMaxCostInput').value);
+            const maxTokens = parseInt(document.getElementById('aiMaxTokensInput').value);
+
+            if (isNaN(maxCost) || maxCost < 0.5) {
+                alert('Max cost must be at least $0.50');
+                return;
+            }
+            if (isNaN(maxTokens) || maxTokens < 1000) {
+                alert('Max tokens must be at least 1000');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/admin/ai-config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model, max_cost: maxCost, max_tokens: maxTokens })
+                });
+
+                const result = await response.json();
+                if (result.error) {
+                    alert('Failed to update config: ' + result.error);
+                } else {
+                    alert('AI configuration updated successfully!');
+                    loadAIUsage();
+                }
+            } catch (error) {
+                alert('Error updating config: ' + error.message);
+            }
+        }
 
         // User Stats Functions
         let signupsChart = null;

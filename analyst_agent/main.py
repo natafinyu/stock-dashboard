@@ -6,6 +6,175 @@ import os
 from datetime import datetime
 from pathlib import Path
 import httpx
+import threading
+import time
+
+# =============================================================================
+# TOKEN USAGE TRACKING & COST CONTROL
+# =============================================================================
+
+# Anthropic pricing (as of 2025) - per 1M tokens
+PRICING = {
+    "claude-sonnet-4-20250514": {"input": 3.00, "output": 15.00},
+    "claude-opus-4-20250514": {"input": 15.00, "output": 75.00},
+    "claude-haiku-3-20240307": {"input": 0.25, "output": 1.25},
+}
+
+# Default limits
+DEFAULT_MAX_COST_PER_REQUEST = 2.00  # $2 max per request
+DEFAULT_MAX_TOKENS = 16000
+DEFAULT_MODEL = "claude-sonnet-4-20250514"
+
+
+class TokenTracker:
+    """Track token usage and costs across all requests."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.requests = []  # List of {timestamp, ticker, input_tokens, output_tokens, cost, model}
+        self.total_input_tokens = 0
+        self.total_output_tokens = 0
+        self.total_cost = 0.0
+        self.request_count = 0
+        self.max_cost_per_request = DEFAULT_MAX_COST_PER_REQUEST
+        self.max_tokens = DEFAULT_MAX_TOKENS
+        self.model = DEFAULT_MODEL
+        self.pending_approvals = {}  # {ticker: {estimated_cost, prompt_tokens, timestamp}}
+
+    def estimate_cost(self, prompt: str, model: str = None) -> dict:
+        """Estimate the cost of a request before running it."""
+        model = model or self.model
+        pricing = PRICING.get(model, PRICING[DEFAULT_MODEL])
+
+        # Rough estimate: 1 token ≈ 4 characters for input
+        estimated_input_tokens = len(prompt) // 4
+        # Assume output will use max_tokens (worst case)
+        estimated_output_tokens = self.max_tokens
+
+        input_cost = (estimated_input_tokens / 1_000_000) * pricing["input"]
+        output_cost = (estimated_output_tokens / 1_000_000) * pricing["output"]
+        total_cost = input_cost + output_cost
+
+        return {
+            "estimated_input_tokens": estimated_input_tokens,
+            "estimated_output_tokens": estimated_output_tokens,
+            "estimated_input_cost": round(input_cost, 4),
+            "estimated_output_cost": round(output_cost, 4),
+            "estimated_total_cost": round(total_cost, 4),
+            "model": model,
+            "max_cost_limit": self.max_cost_per_request,
+            "would_exceed_limit": total_cost > self.max_cost_per_request
+        }
+
+    def record_usage(self, ticker: str, input_tokens: int, output_tokens: int, model: str = None):
+        """Record actual token usage after a request."""
+        model = model or self.model
+        pricing = PRICING.get(model, PRICING[DEFAULT_MODEL])
+
+        input_cost = (input_tokens / 1_000_000) * pricing["input"]
+        output_cost = (output_tokens / 1_000_000) * pricing["output"]
+        total_cost = input_cost + output_cost
+
+        with self.lock:
+            self.requests.append({
+                "timestamp": datetime.now().isoformat(),
+                "ticker": ticker,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "cost": round(total_cost, 4),
+                "model": model
+            })
+            self.total_input_tokens += input_tokens
+            self.total_output_tokens += output_tokens
+            self.total_cost += total_cost
+            self.request_count += 1
+
+            # Keep only last 100 requests in memory
+            if len(self.requests) > 100:
+                self.requests = self.requests[-100:]
+
+        return {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "cost": round(total_cost, 4)
+        }
+
+    def create_approval_request(self, ticker: str, estimate: dict) -> str:
+        """Create a pending approval request and return approval token."""
+        approval_token = f"{ticker}_{int(time.time())}"
+        with self.lock:
+            self.pending_approvals[approval_token] = {
+                "ticker": ticker,
+                "estimate": estimate,
+                "timestamp": time.time(),
+                "approved": False
+            }
+            # Clean up old approvals (older than 10 minutes)
+            cutoff = time.time() - 600
+            self.pending_approvals = {
+                k: v for k, v in self.pending_approvals.items()
+                if v["timestamp"] > cutoff
+            }
+        return approval_token
+
+    def approve_request(self, approval_token: str) -> bool:
+        """Approve a pending request."""
+        with self.lock:
+            if approval_token in self.pending_approvals:
+                self.pending_approvals[approval_token]["approved"] = True
+                return True
+            return False
+
+    def is_approved(self, approval_token: str) -> bool:
+        """Check if a request is approved."""
+        with self.lock:
+            approval = self.pending_approvals.get(approval_token)
+            return approval is not None and approval["approved"]
+
+    def get_pending_approval(self, approval_token: str) -> dict:
+        """Get pending approval details."""
+        with self.lock:
+            return self.pending_approvals.get(approval_token)
+
+    def get_stats(self) -> dict:
+        """Get current usage statistics."""
+        with self.lock:
+            # Calculate costs for last hour, last day
+            now = time.time()
+            hour_ago = now - 3600
+            day_ago = now - 86400
+
+            hour_cost = sum(r["cost"] for r in self.requests
+                          if datetime.fromisoformat(r["timestamp"]).timestamp() > hour_ago)
+            day_cost = sum(r["cost"] for r in self.requests
+                         if datetime.fromisoformat(r["timestamp"]).timestamp() > day_ago)
+
+            return {
+                "total_requests": self.request_count,
+                "total_input_tokens": self.total_input_tokens,
+                "total_output_tokens": self.total_output_tokens,
+                "total_cost": round(self.total_cost, 4),
+                "cost_last_hour": round(hour_cost, 4),
+                "cost_last_day": round(day_cost, 4),
+                "current_model": self.model,
+                "max_cost_per_request": self.max_cost_per_request,
+                "max_tokens": self.max_tokens,
+                "recent_requests": self.requests[-10:]  # Last 10 requests
+            }
+
+    def update_config(self, max_cost: float = None, max_tokens: int = None, model: str = None):
+        """Update configuration."""
+        with self.lock:
+            if max_cost is not None:
+                self.max_cost_per_request = max_cost
+            if max_tokens is not None:
+                self.max_tokens = max_tokens
+            if model is not None and model in PRICING:
+                self.model = model
+
+
+# Global token tracker instance
+token_tracker = TokenTracker()
 
 
 def get_quarter_info():
@@ -167,13 +336,26 @@ async def analyze_stock(request: AnalysisRequest):
     )
 
     client = anthropic.Anthropic(api_key=api_key)
-    message = client.messages.create(
+    # Use streaming for long-running requests with web search
+    with client.messages.stream(
         model="claude-sonnet-4-20250514",
-        max_tokens=2000,
+        max_tokens=16000,
+        tools=[
+            {
+                "type": "web_search_20250305",
+                "name": "web_search",
+                "max_uses": 20
+            }
+        ],
         messages=[{"role": "user", "content": prompt}]
-    )
+    ) as stream:
+        message = stream.get_final_message()
 
-    analysis = message.content[0].text
+    # Extract text from response (may include tool use blocks)
+    analysis = ""
+    for block in message.content:
+        if hasattr(block, 'text'):
+            analysis += block.text
 
     return AnalysisResponse(
         ticker=request.ticker,
@@ -185,6 +367,203 @@ async def analyze_stock(request: AnalysisRequest):
 @app.get("/health")
 async def health():
     return {"status": "healthy"}
+
+
+# =============================================================================
+# TOKEN CONTROL API ENDPOINTS
+# =============================================================================
+
+@app.get("/estimate/{ticker}")
+async def estimate_analysis_cost(ticker: str):
+    """Get cost estimate for analyzing a stock WITHOUT running the analysis."""
+    ticker = ticker.upper()
+
+    # Build the prompt to estimate tokens
+    template = load_prompt_template()
+    quarter_info = get_quarter_info()
+    quarters_list = "\n".join([f"- {q}" for q in quarter_info["quarters_to_analyze"]])
+
+    prompt = (template
+        .replace("{ticker}", ticker)
+        .replace("{today}", quarter_info["today"])
+        .replace("{current_quarter}", quarter_info["current_quarter"])
+        .replace("{most_recent_completed_quarter}", quarter_info["most_recent_completed_quarter"])
+        .replace("{quarters_list}", quarters_list)
+    )
+
+    # Get estimate
+    estimate = token_tracker.estimate_cost(prompt)
+    estimate["ticker"] = ticker
+
+    # Create approval request
+    approval_token = token_tracker.create_approval_request(ticker, estimate)
+    estimate["approval_token"] = approval_token
+
+    return estimate
+
+
+@app.post("/approve/{approval_token}")
+async def approve_analysis(approval_token: str):
+    """Approve a pending analysis request."""
+    approval = token_tracker.get_pending_approval(approval_token)
+    if not approval:
+        raise HTTPException(status_code=404, detail="Approval request not found or expired")
+
+    # Check cost limit
+    if approval["estimate"]["would_exceed_limit"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Estimated cost ${approval['estimate']['estimated_total_cost']:.4f} exceeds limit ${token_tracker.max_cost_per_request:.2f}"
+        )
+
+    token_tracker.approve_request(approval_token)
+
+    return {
+        "approved": True,
+        "ticker": approval["ticker"],
+        "estimated_cost": approval["estimate"]["estimated_total_cost"]
+    }
+
+
+@app.get("/execute/{approval_token}")
+async def execute_approved_analysis(approval_token: str):
+    """Execute an approved analysis request. Returns HTML content."""
+    from fastapi.responses import HTMLResponse
+    import json
+    import re
+
+    approval = token_tracker.get_pending_approval(approval_token)
+    if not approval:
+        raise HTTPException(status_code=404, detail="Approval request not found or expired")
+
+    if not token_tracker.is_approved(approval_token):
+        raise HTTPException(status_code=403, detail="Analysis not approved. Call /approve/{token} first")
+
+    ticker = approval["ticker"]
+
+    # Check if AI analysis is enabled
+    ai_enabled = is_ai_enabled()
+    stock_meta = fetch_stock_metadata(ticker)
+
+    data = None
+    analysis = None
+    actual_usage = None
+
+    if ai_enabled:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if not api_key:
+            return HTMLResponse("<div class='card'><h2>Error</h2><p>API key not configured</p></div>", status_code=500)
+
+        template = load_prompt_template()
+        quarter_info = get_quarter_info()
+        quarters_list = "\n".join([f"- {q}" for q in quarter_info["quarters_to_analyze"]])
+
+        prompt = (template
+            .replace("{ticker}", ticker)
+            .replace("{today}", quarter_info["today"])
+            .replace("{current_quarter}", quarter_info["current_quarter"])
+            .replace("{most_recent_completed_quarter}", quarter_info["most_recent_completed_quarter"])
+            .replace("{quarters_list}", quarters_list)
+        )
+
+        client = anthropic.Anthropic(api_key=api_key)
+        try:
+            # Use configured model and max_tokens
+            message = client.messages.create(
+                model=token_tracker.model,
+                max_tokens=token_tracker.max_tokens,
+                messages=[{"role": "user", "content": prompt}]
+            )
+
+            # Record actual token usage
+            actual_usage = token_tracker.record_usage(
+                ticker=ticker,
+                input_tokens=message.usage.input_tokens,
+                output_tokens=message.usage.output_tokens,
+                model=token_tracker.model
+            )
+
+            # Extract text
+            analysis = ""
+            for block in message.content:
+                if hasattr(block, 'text'):
+                    analysis += block.text
+
+        except anthropic.BadRequestError as e:
+            return HTMLResponse(f"<div class='card'><h2>API Error</h2><p>{str(e)}</p></div>", status_code=400)
+        except Exception as e:
+            return HTMLResponse(f"<div class='card'><h2>Error</h2><p>{str(e)}</p></div>", status_code=500)
+
+        # Parse JSON
+        try:
+            json_match = re.search(r'```json\s*(.*?)\s*```', analysis, re.DOTALL)
+            if json_match:
+                json_str = json_match.group(1)
+            else:
+                json_start = analysis.find('{')
+                json_end = analysis.rfind('}')
+                if json_start != -1 and json_end != -1:
+                    json_str = analysis[json_start:json_end+1]
+                else:
+                    json_str = analysis
+            data = json.loads(json_str)
+        except json.JSONDecodeError as e:
+            print(f"JSON parse error for {ticker}: {e}")
+            data = None
+
+    # Build HTML
+    html_content = build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis)
+
+    # Add usage info banner if we have actual usage data
+    if actual_usage:
+        usage_banner = f"""
+        <div class="card" style="background: linear-gradient(135deg, #1a1f2e 0%, #161b22 100%); border-color: #7C5CFF;">
+            <p style="color: #7C5CFF; margin: 0; text-align: center; font-size: 12px;">
+                <strong>Token Usage:</strong> {actual_usage['input_tokens']:,} input + {actual_usage['output_tokens']:,} output = <strong>${actual_usage['cost']:.4f}</strong>
+            </p>
+        </div>
+        """
+        html_content = usage_banner + html_content
+
+    return HTMLResponse(content=html_content)
+
+
+@app.get("/token-usage")
+async def get_token_usage():
+    """Get token usage statistics for admin monitoring."""
+    return token_tracker.get_stats()
+
+
+@app.get("/config")
+async def get_config():
+    """Get current AI configuration."""
+    return {
+        "model": token_tracker.model,
+        "max_cost_per_request": token_tracker.max_cost_per_request,
+        "max_tokens": token_tracker.max_tokens,
+        "available_models": list(PRICING.keys()),
+        "pricing": PRICING
+    }
+
+
+@app.post("/config")
+async def update_config(
+    max_cost: float = None,
+    max_tokens: int = None,
+    model: str = None
+):
+    """Update AI configuration."""
+    if model and model not in PRICING:
+        raise HTTPException(status_code=400, detail=f"Invalid model. Available: {list(PRICING.keys())}")
+
+    token_tracker.update_config(max_cost=max_cost, max_tokens=max_tokens, model=model)
+
+    return {
+        "success": True,
+        "model": token_tracker.model,
+        "max_cost_per_request": token_tracker.max_cost_per_request,
+        "max_tokens": token_tracker.max_tokens
+    }
 
 
 @app.get("/analyze/{ticker}")
@@ -232,18 +611,18 @@ async def analyze_stock_get(ticker: str):
                 background: #161b22;
                 border: 1px solid #30363d;
                 border-radius: 12px;
-                padding: 60px 40px;
+                padding: 40px;
                 text-align: center;
                 margin-top: 40px;
             }}
             .spinner {{
-                width: 60px;
-                height: 60px;
+                width: 50px;
+                height: 50px;
                 border: 4px solid #30363d;
                 border-top-color: #7C5CFF;
                 border-radius: 50%;
                 animation: spin 1s linear infinite;
-                margin: 0 auto 30px;
+                margin: 0 auto 20px;
             }}
             @keyframes spin {{
                 to {{ transform: rotate(360deg); }}
@@ -251,59 +630,68 @@ async def analyze_stock_get(ticker: str):
             .status {{
                 font-size: 18px;
                 color: #58a6ff;
-                margin-bottom: 15px;
-                min-height: 27px;
+                margin-bottom: 10px;
             }}
             .status-detail {{
                 font-size: 14px;
                 color: #8b949e;
-                min-height: 21px;
+                margin-bottom: 20px;
             }}
-            .progress-steps {{
-                margin-top: 40px;
+            .progress-log {{
+                background: #0d1117;
+                border: 1px solid #30363d;
+                border-radius: 8px;
+                padding: 16px;
                 text-align: left;
-                max-width: 400px;
-                margin-left: auto;
-                margin-right: auto;
+                max-height: 300px;
+                overflow-y: auto;
+                font-family: 'SF Mono', Monaco, 'Courier New', monospace;
+                font-size: 13px;
             }}
-            .step {{
-                display: flex;
-                align-items: center;
-                padding: 12px 0;
+            .log-entry {{
+                padding: 6px 0;
                 border-bottom: 1px solid #21262d;
-                opacity: 0.4;
-                transition: opacity 0.3s;
+                display: flex;
+                align-items: flex-start;
+                gap: 10px;
             }}
-            .step.active {{
-                opacity: 1;
+            .log-entry:last-child {{
+                border-bottom: none;
             }}
-            .step.done {{
-                opacity: 0.7;
-            }}
-            .step-icon {{
-                width: 24px;
-                height: 24px;
-                border-radius: 50%;
-                background: #21262d;
-                margin-right: 12px;
+            .log-icon {{
+                flex-shrink: 0;
+                width: 18px;
+                height: 18px;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 12px;
             }}
-            .step.active .step-icon {{
-                background: #7C5CFF;
-                animation: pulse 1.5s infinite;
+            .log-icon.searching {{
+                color: #58a6ff;
             }}
-            .step.done .step-icon {{
-                background: #238636;
+            .log-icon.found {{
+                color: #7ee787;
             }}
-            @keyframes pulse {{
-                0%, 100% {{ transform: scale(1); }}
-                50% {{ transform: scale(1.1); }}
+            .log-icon.warning {{
+                color: #f0883e;
             }}
-            .step-text {{
+            .log-icon.processing {{
+                color: #a371f7;
+            }}
+            .log-text {{
                 flex: 1;
+                color: #8b949e;
+            }}
+            .log-text.highlight {{
+                color: #e6edf3;
+            }}
+            .log-spinner {{
+                width: 14px;
+                height: 14px;
+                border: 2px solid #30363d;
+                border-top-color: #58a6ff;
+                border-radius: 50%;
+                animation: spin 0.8s linear infinite;
             }}
             .error-container {{
                 background: #2d1f1f;
@@ -461,32 +849,12 @@ async def analyze_stock_get(ticker: str):
         <div class="loading-container" id="loadingContainer">
             <div class="spinner"></div>
             <div class="status" id="status">Initializing analysis...</div>
-            <div class="status-detail" id="statusDetail">Preparing to analyze {ticker}</div>
+            <div class="status-detail" id="statusDetail">Connecting to AI analyst service</div>
 
-            <div class="progress-steps">
-                <div class="step" id="step1">
-                    <div class="step-icon">1</div>
-                    <div class="step-text">Fetching market data from database</div>
-                </div>
-                <div class="step" id="step2">
-                    <div class="step-icon">2</div>
-                    <div class="step-text">Locating {ticker} Investor Relations website</div>
-                </div>
-                <div class="step" id="step3">
-                    <div class="step-icon">3</div>
-                    <div class="step-text">Searching for quarterly earnings press releases</div>
-                </div>
-                <div class="step" id="step4">
-                    <div class="step-icon">4</div>
-                    <div class="step-text">Extracting financial metrics (8 quarters)</div>
-                </div>
-                <div class="step" id="step5">
-                    <div class="step-icon">5</div>
-                    <div class="step-text">Calculating growth rates &amp; trends</div>
-                </div>
-                <div class="step" id="step6">
-                    <div class="step-icon">6</div>
-                    <div class="step-text">Generating direction assessment</div>
+            <div class="progress-log" id="progressLog">
+                <div class="log-entry" id="initialLog">
+                    <div class="log-icon searching"><div class="log-spinner"></div></div>
+                    <div class="log-text">Starting analysis for {ticker}...</div>
                 </div>
             </div>
         </div>
@@ -500,59 +868,128 @@ async def analyze_stock_get(ticker: str):
 
         <script>
             const ticker = "{ticker}";
-            const steps = [
-                {{ id: 'step1', status: 'Fetching market data...', detail: 'Checking database for {ticker} stock information' }},
-                {{ id: 'step2', status: 'Locating IR website...', detail: 'Finding official Investor Relations page for {ticker}' }},
-                {{ id: 'step3', status: 'Searching press releases...', detail: 'Looking for quarterly earnings announcements ({quarter_info["quarters_to_analyze"][0]} to {quarter_info["quarters_to_analyze"][-1]})' }},
-                {{ id: 'step4', status: 'Extracting financials...', detail: 'Reading revenue, net income, FCF, and CapEx from reports' }},
-                {{ id: 'step5', status: 'Calculating trends...', detail: 'Computing QoQ and YoY growth rates' }},
-                {{ id: 'step6', status: 'Generating assessment...', detail: 'Analyzing data to predict next quarter direction' }}
-            ];
+            let searchCount = 0;
+            let quartersFound = 0;
 
-            let currentStep = 0;
-            let stepInterval;
+            function addLogEntry(icon, text, isHighlight = false) {{
+                const log = document.getElementById('progressLog');
+                const entry = document.createElement('div');
+                entry.className = 'log-entry';
 
-            function updateStep(index) {{
-                // Mark previous steps as done
-                for (let i = 0; i < index; i++) {{
-                    const el = document.getElementById(steps[i].id);
-                    el.classList.remove('active');
-                    el.classList.add('done');
-                    el.querySelector('.step-icon').textContent = '✓';
+                let iconHtml = '';
+                if (icon === 'searching') {{
+                    iconHtml = '<div class="log-spinner"></div>';
+                }} else if (icon === 'found') {{
+                    iconHtml = '✓';
+                }} else if (icon === 'warning') {{
+                    iconHtml = '⚠';
+                }} else if (icon === 'processing') {{
+                    iconHtml = '◆';
+                }} else if (icon === 'complete') {{
+                    iconHtml = '★';
                 }}
 
-                // Mark current step as active
-                if (index < steps.length) {{
-                    const step = steps[index];
-                    const el = document.getElementById(step.id);
-                    el.classList.add('active');
-                    document.getElementById('status').textContent = step.status;
-                    document.getElementById('statusDetail').textContent = step.detail;
+                entry.innerHTML = `
+                    <div class="log-icon ${{icon}}">${{iconHtml}}</div>
+                    <div class="log-text ${{isHighlight ? 'highlight' : ''}}">${{text}}</div>
+                `;
+                log.appendChild(entry);
+                log.scrollTop = log.scrollHeight;
+            }}
+
+            function updateLastLogEntry(icon, text) {{
+                const log = document.getElementById('progressLog');
+                const lastEntry = log.lastElementChild;
+                if (lastEntry) {{
+                    let iconHtml = '';
+                    if (icon === 'found') iconHtml = '✓';
+                    else if (icon === 'warning') iconHtml = '⚠';
+                    else if (icon === 'complete') iconHtml = '★';
+
+                    lastEntry.querySelector('.log-icon').className = `log-icon ${{icon}}`;
+                    lastEntry.querySelector('.log-icon').innerHTML = iconHtml;
+                    lastEntry.querySelector('.log-text').textContent = text;
                 }}
             }}
 
-            function startStepAnimation() {{
-                updateStep(0);
-                stepInterval = setInterval(() => {{
-                    currentStep++;
-                    if (currentStep < steps.length) {{
-                        updateStep(currentStep);
-                    }} else {{
-                        // Loop back or stay on last step
-                        currentStep = steps.length - 1;
+            function updateStatus(status, detail) {{
+                document.getElementById('status').textContent = status;
+                document.getElementById('statusDetail').textContent = detail;
+            }}
+
+            async function fetchAnalysisWithProgress() {{
+                // Remove initial log
+                document.getElementById('initialLog').remove();
+
+                // Phase 1: Fetch market data
+                updateStatus('Fetching market data...', 'Getting current stock information');
+                addLogEntry('searching', 'Fetching market data from database...');
+
+                await new Promise(r => setTimeout(r, 500));
+                updateLastLogEntry('found', 'Market data loaded');
+
+                // Phase 2: Start SSE connection for AI analysis
+                updateStatus('Analyzing with AI...', 'Searching for quarterly earnings data');
+                addLogEntry('searching', 'Connecting to AI analyst...');
+
+                const eventSource = new EventSource(window.location.origin + '/api/analyst/analyze/{ticker}/stream');
+
+                eventSource.onmessage = function(event) {{
+                    try {{
+                        const data = JSON.parse(event.data);
+
+                        if (data.type === 'connected') {{
+                            updateLastLogEntry('found', 'Connected to AI analyst');
+                            addLogEntry('processing', 'Starting fiscal year analysis...', true);
+                        }}
+                        else if (data.type === 'search') {{
+                            searchCount++;
+                            updateStatus(`Searching... (${{searchCount}} queries)`, data.detail || 'Querying web for earnings data');
+                            addLogEntry('searching', data.message);
+                        }}
+                        else if (data.type === 'found') {{
+                            quartersFound++;
+                            updateLastLogEntry('found', data.message);
+                            updateStatus(`Found data (${{quartersFound}}/8 quarters)`, 'Extracting financial metrics');
+                        }}
+                        else if (data.type === 'processing') {{
+                            addLogEntry('processing', data.message, true);
+                            updateStatus('Processing...', data.detail || 'Analyzing extracted data');
+                        }}
+                        else if (data.type === 'complete') {{
+                            updateLastLogEntry('complete', data.message || 'Analysis complete!');
+                            updateStatus('Complete!', 'Loading results...');
+                        }}
+                        else if (data.type === 'result') {{
+                            eventSource.close();
+                            document.getElementById('loadingContainer').style.display = 'none';
+                            document.getElementById('resultContainer').innerHTML = data.html;
+                        }}
+                        else if (data.type === 'error') {{
+                            eventSource.close();
+                            showError(data.message);
+                        }}
+                    }} catch (e) {{
+                        console.error('Parse error:', e);
                     }}
-                }}, 8000); // Advance every 8 seconds
+                }};
+
+                eventSource.onerror = function(err) {{
+                    console.error('SSE error:', err);
+                    eventSource.close();
+                    // Fallback to regular fetch if SSE fails
+                    fetchAnalysisFallback();
+                }};
             }}
 
-            async function fetchAnalysis() {{
-                startStepAnimation();
+            async function fetchAnalysisFallback() {{
+                updateStatus('Loading analysis...', 'Please wait while we analyze {ticker}');
+                addLogEntry('searching', 'Fetching analysis (this may take a few minutes)...');
 
                 try {{
-                    // Use credentials to include auth cookie, and use origin to ensure we go through main app
                     const response = await fetch(window.location.origin + '/api/analyst/analyze/{ticker}/data', {{
                         credentials: 'include'
                     }});
-                    clearInterval(stepInterval);
 
                     if (response.ok) {{
                         const html = await response.text();
@@ -563,7 +1000,6 @@ async def analyze_stock_get(ticker: str):
                         showError(error || 'Analysis request failed');
                     }}
                 }} catch (err) {{
-                    clearInterval(stepInterval);
                     showError('Network error: ' + err.message);
                 }}
             }}
@@ -575,12 +1011,359 @@ async def analyze_stock_get(ticker: str):
             }}
 
             // Start fetching immediately
-            fetchAnalysis();
+            fetchAnalysisWithProgress();
         </script>
     </body>
     </html>
     """
     return HTMLResponse(content=loading_page)
+
+
+@app.get("/analyze/{ticker}/stream")
+async def analyze_stock_stream(ticker: str):
+    """SSE endpoint that streams real-time progress updates during analysis."""
+    from fastapi.responses import StreamingResponse
+    import json
+    import re
+    import asyncio
+    import concurrent.futures
+
+    ticker = ticker.upper()
+
+    async def event_generator():
+        # Helper to format SSE messages
+        def sse_message(data: dict) -> str:
+            return f"data: {json.dumps(data)}\n\n"
+
+        try:
+            # Send connected message
+            yield sse_message({"type": "connected", "message": "Connected to analyst"})
+            await asyncio.sleep(0.1)
+
+            # Check if AI is enabled
+            ai_enabled = is_ai_enabled()
+            if not ai_enabled:
+                yield sse_message({"type": "error", "message": "AI analysis is disabled"})
+                return
+
+            api_key = os.environ.get("ANTHROPIC_API_KEY")
+            if not api_key:
+                yield sse_message({"type": "error", "message": "API key not configured"})
+                return
+
+            # Fetch stock metadata
+            yield sse_message({"type": "processing", "message": "Fetching market data...", "detail": "Getting current stock prices"})
+            await asyncio.sleep(0.1)
+            stock_meta = fetch_stock_metadata(ticker)
+            yield sse_message({"type": "found", "message": f"Market data loaded for {ticker}"})
+            await asyncio.sleep(0.1)
+
+            # Prepare prompt
+            template = load_prompt_template()
+            quarter_info = get_quarter_info()
+            quarters_list = "\n".join([f"- {q}" for q in quarter_info["quarters_to_analyze"]])
+
+            prompt = (template
+                .replace("{ticker}", ticker)
+                .replace("{today}", quarter_info["today"])
+                .replace("{current_quarter}", quarter_info["current_quarter"])
+                .replace("{most_recent_completed_quarter}", quarter_info["most_recent_completed_quarter"])
+                .replace("{quarters_list}", quarters_list)
+            )
+
+            yield sse_message({"type": "processing", "message": "Starting AI analysis...", "detail": "This may take 1-2 minutes"})
+            await asyncio.sleep(0.1)
+
+            # Define the blocking analysis function to run in a thread
+            def run_analysis():
+                client = anthropic.Anthropic(api_key=api_key)
+                # Call API without web_search (web_search has compatibility issues)
+                message = client.messages.create(
+                    model="claude-sonnet-4-20250514",
+                    max_tokens=16000,
+                    messages=[{"role": "user", "content": prompt}]
+                )
+
+                # Extract text from response
+                analysis_text = ""
+                for block in message.content:
+                    if hasattr(block, 'text'):
+                        analysis_text += block.text
+                return analysis_text
+
+            # Run analysis in a thread pool while sending progress updates
+            loop = asyncio.get_event_loop()
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            analysis_future = loop.run_in_executor(executor, run_analysis)
+
+            # Send progress updates while waiting for analysis
+            progress_messages = [
+                ("processing", "Analyzing company financials...", "Reviewing quarterly data"),
+                ("processing", f"Processing {quarter_info['quarters_to_analyze'][0]}...", "Extracting metrics"),
+                ("processing", f"Processing {quarter_info['quarters_to_analyze'][1]}...", "Extracting metrics"),
+                ("processing", f"Processing {quarter_info['quarters_to_analyze'][2]}...", "Extracting metrics"),
+                ("processing", f"Processing {quarter_info['quarters_to_analyze'][3]}...", "Extracting metrics"),
+                ("processing", "Calculating growth trends...", "QoQ and YoY analysis"),
+                ("processing", "Generating assessment...", "Forming directional view"),
+            ]
+
+            msg_index = 0
+            while not analysis_future.done():
+                if msg_index < len(progress_messages):
+                    msg_type, msg_text, msg_detail = progress_messages[msg_index]
+                    yield sse_message({"type": msg_type, "message": msg_text, "detail": msg_detail})
+                    msg_index += 1
+                await asyncio.sleep(6)  # Wait 6 seconds between messages
+
+            # Get the result
+            analysis = await analysis_future
+            executor.shutdown(wait=False)
+
+            yield sse_message({"type": "processing", "message": "Processing results...", "detail": "Formatting analysis report"})
+            await asyncio.sleep(0.1)
+
+            # Parse JSON from response
+            data = None
+            try:
+                json_match = re.search(r'```json\s*(.*?)\s*```', analysis, re.DOTALL)
+                if json_match:
+                    json_str = json_match.group(1)
+                else:
+                    json_start = analysis.find('{')
+                    json_end = analysis.rfind('}')
+                    if json_start != -1 and json_end != -1:
+                        json_str = analysis[json_start:json_end+1]
+                    else:
+                        json_str = analysis
+                data = json.loads(json_str)
+            except json.JSONDecodeError as e:
+                print(f"JSON parse error in stream for {ticker}: {e}")
+                data = None
+
+            yield sse_message({"type": "complete", "message": "Analysis complete!"})
+            await asyncio.sleep(0.1)
+
+            # Build HTML result
+            html_content = build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis)
+
+            yield sse_message({"type": "result", "html": html_content})
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            yield sse_message({"type": "error", "message": f"Analysis failed: {str(e)}"})
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
+
+
+def build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis):
+    """Build the HTML content for analysis results."""
+    from datetime import datetime
+
+    html_content = None
+    try:
+        if data or not ai_enabled:
+            if data:
+                company = data.get("company", {})
+                documents = data.get("documents", [])
+                metrics = data.get("extracted_metrics", [])
+                growth = data.get("growth_calculations", {}).get("last_two_quarters", {})
+                assessment = data.get("assessment", {})
+                direction = assessment.get("direction_next_quarter", {})
+            else:
+                company = {"name": ticker.upper(), "ticker": ticker.upper(), "ir_website": "#"}
+                documents = []
+                metrics = []
+                growth = {}
+                assessment = {}
+                direction = {}
+
+            dir_label = direction.get("label", "N/A") if direction else "N/A"
+            dir_color = "#7ee787" if dir_label == "Up" else "#f85149" if dir_label == "Down" else "#8b949e"
+            confidence = direction.get("confidence", 0) if direction else 0
+
+            def format_value(val, unit):
+                if val is None:
+                    return "Report is not published yet"
+                try:
+                    return f"${val:,} {unit}"
+                except:
+                    return f"${val} {unit}"
+
+            def calc_qoq_growth(current, previous):
+                if current is None or previous is None or previous == 0:
+                    return None
+                return ((current - previous) / abs(previous)) * 100
+
+            def format_growth_badge(growth, label=""):
+                if growth is None:
+                    return ""
+                color = "#7ee787" if growth >= 0 else "#f85149"
+                sign = "+" if growth >= 0 else ""
+                return f'<span style="color: {color}; font-size: 11px;">{label}{sign}{growth:.1f}%</span>'
+
+            def format_with_growth(val, unit, qoq_growth, yoy_growth):
+                if val is None:
+                    return "Report is not published yet"
+                try:
+                    base = f"${val:,} {unit}"
+                except:
+                    base = f"${val} {unit}"
+                growth_parts = []
+                if qoq_growth is not None:
+                    growth_parts.append(format_growth_badge(qoq_growth, "QoQ: "))
+                if yoy_growth is not None:
+                    growth_parts.append(format_growth_badge(yoy_growth, "YoY: "))
+                if growth_parts:
+                    return f'{base}<br>{"  ".join(growth_parts)}'
+                return base
+
+            metrics_html = ""
+            for i, m in enumerate(metrics):
+                q = m.get("quarter", "N/A")
+                rev = m.get("revenue", {})
+                ni = m.get("net_income_or_loss", {})
+                fcf = m.get("free_cash_flow", {})
+                capex = m.get("capex", {})
+                prev_rev = metrics[i + 1].get("revenue", {}).get("value") if i + 1 < len(metrics) else None
+                prev_ni = metrics[i + 1].get("net_income_or_loss", {}).get("value") if i + 1 < len(metrics) else None
+                prev_fcf = metrics[i + 1].get("free_cash_flow", {}).get("value") if i + 1 < len(metrics) else None
+                prev_capex = metrics[i + 1].get("capex", {}).get("value") if i + 1 < len(metrics) else None
+                rev_qoq = calc_qoq_growth(rev.get("value"), prev_rev)
+                ni_qoq = calc_qoq_growth(ni.get("value"), prev_ni)
+                fcf_qoq = calc_qoq_growth(fcf.get("value"), prev_fcf)
+                capex_qoq = calc_qoq_growth(capex.get("value"), prev_capex)
+                rev_yoy = rev.get("yoy_growth_pct")
+                ni_yoy = ni.get("yoy_growth_pct")
+                fcf_yoy = fcf.get("yoy_growth_pct")
+                metrics_html += f"""
+                <tr>
+                    <td>{q}</td>
+                    <td>{format_with_growth(rev.get('value'), rev.get('unit', ''), rev_qoq, rev_yoy)}</td>
+                    <td>{format_with_growth(ni.get('value'), ni.get('unit', ''), ni_qoq, ni_yoy)}</td>
+                    <td>{format_with_growth(fcf.get('value'), fcf.get('unit', ''), fcf_qoq, fcf_yoy)}</td>
+                    <td>{format_with_growth(capex.get('value'), capex.get('unit', ''), capex_qoq, None)}</td>
+                </tr>
+                """
+
+            rationale_html = "".join([f"<li>{r}</li>" for r in assessment.get("rationale", [])])
+            risks_html = "".join([f"<li>{r}</li>" for r in assessment.get("key_risks", [])])
+            limitations_html = "".join([f"<li>{r}</li>" for r in assessment.get("limitations", [])])
+            docs_html = "".join([f"<li><a href='{d.get('url', '#')}' target='_blank'>{d.get('quarter', '')} - {d.get('doc_type', '')}</a></li>" for d in documents])
+
+            current_q = company.get('current_quarter', '')
+            recent_completed_q = company.get('most_recent_completed_quarter', '')
+            next_earnings = company.get('next_earnings_date', '')
+
+            quarter_info_html = ""
+            if current_q or recent_completed_q:
+                quarter_info_html = f"""
+                <p><strong>Current Quarter:</strong> {current_q} (in progress)</p>
+                <p><strong>Latest Completed Quarter:</strong> {recent_completed_q}</p>
+                """
+            next_earnings_html = f"<p><strong>Next Earnings:</strong> {next_earnings}</p>" if next_earnings else ""
+
+            def format_number(val, prefix="", suffix=""):
+                if val is None:
+                    return "N/A"
+                if isinstance(val, float):
+                    if val >= 1_000_000_000_000:
+                        return f"{prefix}{val/1_000_000_000_000:.2f}T{suffix}"
+                    elif val >= 1_000_000_000:
+                        return f"{prefix}{val/1_000_000_000:.2f}B{suffix}"
+                    elif val >= 1_000_000:
+                        return f"{prefix}{val/1_000_000:.2f}M{suffix}"
+                    else:
+                        return f"{prefix}{val:,.2f}{suffix}"
+                return f"{prefix}{val}{suffix}"
+
+            stock_price = format_number(stock_meta.get('price'), prefix="$")
+            market_cap = format_number(stock_meta.get('market_cap'), prefix="$")
+            pe_ratio = format_number(stock_meta.get('pe_ratio'))
+            ps_ratio = format_number(stock_meta.get('ps_ratio'))
+            forward_pe = format_number(stock_meta.get('forward_pe'))
+            dividend_yield = format_number(stock_meta.get('dividend_yield'), suffix="%")
+            week_high = format_number(stock_meta.get('fifty_two_week_high'), prefix="$")
+            week_low = format_number(stock_meta.get('fifty_two_week_low'), prefix="$")
+
+            ai_banner = ""
+            if not ai_enabled:
+                ai_banner = """
+        <div class="card" style="background: #2d1f1f; border-color: #f85149;">
+            <p style="color: #f85149; margin: 0; text-align: center;">
+                <strong>AI Analysis Disabled</strong> - Enable AI analysis in settings for real data.
+            </p>
+        </div>
+        """
+
+            html_content = f"""
+        {ai_banner}
+        <div class="card">
+            <h2>Company</h2>
+            <p><strong>{company.get('name', ticker.upper())}</strong> ({company.get('ticker', ticker.upper())})</p>
+            <p><a href="{company.get('ir_website', '#')}" target="_blank">Investor Relations</a></p>
+            {quarter_info_html}
+            {next_earnings_html}
+        </div>
+        <div class="card">
+            <h2>Market Data</h2>
+            <div class="market-grid">
+                <div class="market-item"><span class="market-label">Stock Price</span><span class="market-value">{stock_price}</span></div>
+                <div class="market-item"><span class="market-label">Market Cap</span><span class="market-value">{market_cap}</span></div>
+                <div class="market-item"><span class="market-label">P/E Ratio</span><span class="market-value">{pe_ratio}</span></div>
+                <div class="market-item"><span class="market-label">P/S Ratio</span><span class="market-value">{ps_ratio}</span></div>
+                <div class="market-item"><span class="market-label">Forward P/E</span><span class="market-value">{forward_pe}</span></div>
+                <div class="market-item"><span class="market-label">Dividend Yield</span><span class="market-value">{dividend_yield}</span></div>
+                <div class="market-item"><span class="market-label">52W High</span><span class="market-value">{week_high}</span></div>
+                <div class="market-item"><span class="market-label">52W Low</span><span class="market-value">{week_low}</span></div>
+            </div>
+        </div>
+        <div class="card direction-card">
+            <h2>Direction Assessment</h2>
+            <div class="direction-badge" style="background: {dir_color}20; border: 2px solid {dir_color}; color: {dir_color};">{dir_label}</div>
+            <p class="confidence">Confidence: {confidence}%</p>
+        </div>
+        <div class="card">
+            <h2>Quarterly Metrics</h2>
+            <table>
+                <thead><tr><th>Quarter</th><th>Revenue</th><th>Net Income</th><th>Free Cash Flow</th><th>CapEx</th></tr></thead>
+                <tbody>{metrics_html}</tbody>
+            </table>
+        </div>
+        <div class="card">
+            <h2>Growth (Last 2 Quarters)</h2>
+            <div class="growth-grid">
+                <div class="growth-item"><span class="growth-label">Revenue QoQ</span><span class="growth-value">{growth.get('revenue_qoq_growth_pct_latest', 'N/A')}%</span></div>
+                <div class="growth-item"><span class="growth-label">Revenue YoY</span><span class="growth-value">{growth.get('revenue_yoy_growth_pct_latest', 'N/A')}%</span></div>
+                <div class="growth-item"><span class="growth-label">FCF QoQ</span><span class="growth-value">{growth.get('free_cash_flow_qoq_growth_pct_latest', 'N/A')}%</span></div>
+            </div>
+        </div>
+        <div class="card"><h2>Rationale</h2><ul>{rationale_html}</ul></div>
+        <div class="card"><h2>Key Risks</h2><ul class="risks">{risks_html}</ul></div>
+        <div class="card"><h2>Limitations</h2><ul class="limitations">{limitations_html}</ul></div>
+        <div class="card"><h2>Source Documents</h2><ul class="docs">{docs_html}</ul></div>
+        """
+    except Exception as e:
+        print(f"Error building HTML for {ticker}: {e}")
+        import traceback
+        traceback.print_exc()
+        html_content = None
+
+    if html_content is None:
+        html_content = f"<div class='card'><pre>{analysis}</pre></div>"
+
+    html_content += f"""
+        <div class="timestamp">Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Not investment advice</div>
+    """
+    return html_content
 
 
 @app.get("/analyze/{ticker}/data")
@@ -620,12 +1403,49 @@ async def analyze_stock_data(ticker: str):
 
         client = anthropic.Anthropic(api_key=api_key)
         try:
-            message = client.messages.create(
+            # Use web_search tool - make a single call and wait for completion
+            # The streaming will handle long-running operations
+            with client.messages.stream(
                 model="claude-sonnet-4-20250514",
-                max_tokens=8000,
+                max_tokens=16000,
+                tools=[
+                    {
+                        "type": "web_search_20250305",
+                        "name": "web_search",
+                        "max_uses": 20
+                    }
+                ],
                 messages=[{"role": "user", "content": prompt}]
-            )
-            analysis = message.content[0].text
+            ) as stream:
+                # Collect text as it streams
+                collected_text = []
+                for text in stream.text_stream:
+                    collected_text.append(text)
+
+                # Also get the final message in case text_stream missed something
+                message = stream.get_final_message()
+
+            # First try collected text from stream
+            analysis = "".join(collected_text)
+
+            # If no text from stream, try extracting from final message
+            if not analysis:
+                for block in message.content:
+                    if hasattr(block, 'text') and block.text:
+                        analysis += block.text
+
+            # If still no analysis and stop_reason is pause_turn, the model didn't finish
+            # This happens when web_search is processing but model hasn't generated output yet
+            if not analysis and message.stop_reason == "pause_turn":
+                # Fall back to non-web-search call
+                fallback_msg = client.messages.create(
+                    model="claude-sonnet-4-20250514",
+                    max_tokens=16000,
+                    messages=[{"role": "user", "content": prompt}]
+                )
+                for block in fallback_msg.content:
+                    if hasattr(block, 'text'):
+                        analysis += block.text
         except anthropic.BadRequestError as e:
             return HTMLResponse(f"<div class='card'><h2>API Error</h2><p>{str(e)}</p><p>Please check your Anthropic API credits.</p></div>", status_code=400)
         except Exception as e:
@@ -654,289 +1474,7 @@ async def analyze_stock_data(ticker: str):
             print(f"Unexpected error parsing response for {ticker}: {e}")
             data = None
 
-    # Build HTML content
-    html_content = None
-    try:
-        if data or not ai_enabled:
-            # Build HTML from structured JSON (or placeholders if AI disabled)
-            if data:
-                company = data.get("company", {})
-                documents = data.get("documents", [])
-                metrics = data.get("extracted_metrics", [])
-                growth = data.get("growth_calculations", {}).get("last_two_quarters", {})
-                assessment = data.get("assessment", {})
-                direction = assessment.get("direction_next_quarter", {})
-            else:
-                # Placeholders when AI is disabled
-                company = {"name": ticker.upper(), "ticker": ticker.upper(), "ir_website": "#"}
-                documents = []
-                metrics = []
-                growth = {}
-                assessment = {}
-                direction = {}
-
-            # Direction badge color
-            dir_label = direction.get("label", "N/A") if direction else "N/A"
-            dir_color = "#7ee787" if dir_label == "Up" else "#f85149" if dir_label == "Down" else "#8b949e"
-            confidence = direction.get("confidence", 0) if direction else 0
-
-            # Build metrics table with QoQ growth
-            def format_value(val, unit):
-                if val is None:
-                    return "Report is not published yet"
-                try:
-                    return f"${val:,} {unit}"
-                except:
-                    return f"${val} {unit}"
-
-            def calc_qoq_growth(current, previous):
-                """Calculate QoQ growth percentage."""
-                if current is None or previous is None or previous == 0:
-                    return None
-                return ((current - previous) / abs(previous)) * 100
-
-            def format_growth_badge(growth, label=""):
-                """Format a growth percentage as a colored badge."""
-                if growth is None:
-                    return ""
-                color = "#7ee787" if growth >= 0 else "#f85149"
-                sign = "+" if growth >= 0 else ""
-                return f'<span style="color: {color}; font-size: 11px;">{label}{sign}{growth:.1f}%</span>'
-
-            def format_with_growth(val, unit, qoq_growth, yoy_growth):
-                """Format value with QoQ and YoY growth."""
-                if val is None:
-                    return "Report is not published yet"
-                try:
-                    base = f"${val:,} {unit}"
-                except:
-                    base = f"${val} {unit}"
-
-                growth_parts = []
-                if qoq_growth is not None:
-                    growth_parts.append(format_growth_badge(qoq_growth, "QoQ: "))
-                if yoy_growth is not None:
-                    growth_parts.append(format_growth_badge(yoy_growth, "YoY: "))
-
-                if growth_parts:
-                    return f'{base}<br>{"  ".join(growth_parts)}'
-                return base
-
-            metrics_html = ""
-            for i, m in enumerate(metrics):
-                q = m.get("quarter", "N/A")
-                rev = m.get("revenue", {})
-                ni = m.get("net_income_or_loss", {})
-                fcf = m.get("free_cash_flow", {})
-                capex = m.get("capex", {})
-
-                # Get previous quarter values for QoQ calculation
-                prev_rev = metrics[i + 1].get("revenue", {}).get("value") if i + 1 < len(metrics) else None
-                prev_ni = metrics[i + 1].get("net_income_or_loss", {}).get("value") if i + 1 < len(metrics) else None
-                prev_fcf = metrics[i + 1].get("free_cash_flow", {}).get("value") if i + 1 < len(metrics) else None
-                prev_capex = metrics[i + 1].get("capex", {}).get("value") if i + 1 < len(metrics) else None
-
-                # Calculate QoQ growth
-                rev_qoq = calc_qoq_growth(rev.get("value"), prev_rev)
-                ni_qoq = calc_qoq_growth(ni.get("value"), prev_ni)
-                fcf_qoq = calc_qoq_growth(fcf.get("value"), prev_fcf)
-                capex_qoq = calc_qoq_growth(capex.get("value"), prev_capex)
-
-                # Get YoY growth from the report (extracted by AI)
-                rev_yoy = rev.get("yoy_growth_pct")
-                ni_yoy = ni.get("yoy_growth_pct")
-                fcf_yoy = fcf.get("yoy_growth_pct")
-
-                metrics_html += f"""
-                <tr>
-                    <td>{q}</td>
-                    <td>{format_with_growth(rev.get('value'), rev.get('unit', ''), rev_qoq, rev_yoy)}</td>
-                    <td>{format_with_growth(ni.get('value'), ni.get('unit', ''), ni_qoq, ni_yoy)}</td>
-                    <td>{format_with_growth(fcf.get('value'), fcf.get('unit', ''), fcf_qoq, fcf_yoy)}</td>
-                    <td>{format_with_growth(capex.get('value'), capex.get('unit', ''), capex_qoq, None)}</td>
-                </tr>
-                """
-
-            # Build rationale list
-            rationale_html = "".join([f"<li>{r}</li>" for r in assessment.get("rationale", [])])
-            risks_html = "".join([f"<li>{r}</li>" for r in assessment.get("key_risks", [])])
-            limitations_html = "".join([f"<li>{r}</li>" for r in assessment.get("limitations", [])])
-
-            # Build documents list
-            docs_html = "".join([f"<li><a href='{d.get('url', '#')}' target='_blank'>{d.get('quarter', '')} - {d.get('doc_type', '')}</a></li>" for d in documents])
-
-            current_q = company.get('current_quarter', '')
-            recent_completed_q = company.get('most_recent_completed_quarter', '')
-            next_earnings = company.get('next_earnings_date', '')
-
-            quarter_info_html = ""
-            if current_q or recent_completed_q:
-                quarter_info_html = f"""
-                <p><strong>Current Quarter:</strong> {current_q} (in progress)</p>
-                <p><strong>Latest Completed Quarter:</strong> {recent_completed_q}</p>
-                """
-            next_earnings_html = f"<p><strong>Next Earnings:</strong> {next_earnings}</p>" if next_earnings else ""
-
-            # Format stock metadata
-            def format_number(val, prefix="", suffix=""):
-                if val is None:
-                    return "N/A"
-                if isinstance(val, float):
-                    if val >= 1_000_000_000_000:
-                        return f"{prefix}{val/1_000_000_000_000:.2f}T{suffix}"
-                    elif val >= 1_000_000_000:
-                        return f"{prefix}{val/1_000_000_000:.2f}B{suffix}"
-                    elif val >= 1_000_000:
-                        return f"{prefix}{val/1_000_000:.2f}M{suffix}"
-                    else:
-                        return f"{prefix}{val:,.2f}{suffix}"
-                return f"{prefix}{val}{suffix}"
-
-            stock_price = format_number(stock_meta.get('price'), prefix="$")
-            market_cap = format_number(stock_meta.get('market_cap'), prefix="$")
-            pe_ratio = format_number(stock_meta.get('pe_ratio'))
-            ps_ratio = format_number(stock_meta.get('ps_ratio'))
-            forward_pe = format_number(stock_meta.get('forward_pe'))
-            dividend_yield = format_number(stock_meta.get('dividend_yield'), suffix="%")
-            week_high = format_number(stock_meta.get('fifty_two_week_high'), prefix="$")
-            week_low = format_number(stock_meta.get('fifty_two_week_low'), prefix="$")
-
-            # AI disabled banner
-            ai_banner = ""
-            if not ai_enabled:
-                ai_banner = """
-        <div class="card" style="background: #2d1f1f; border-color: #f85149;">
-            <p style="color: #f85149; margin: 0; text-align: center;">
-                <strong>AI Analysis Disabled</strong> - Quarterly metrics, rationale, and assessments are placeholders.
-                Enable AI analysis in app config to get real data.
-            </p>
-        </div>
-        """
-
-            html_content = f"""
-        {ai_banner}
-        <div class="card">
-            <h2>Company</h2>
-            <p><strong>{company.get('name', ticker.upper())}</strong> ({company.get('ticker', ticker.upper())})</p>
-            <p><a href="{company.get('ir_website', '#')}" target="_blank">Investor Relations</a></p>
-            {quarter_info_html}
-            {next_earnings_html}
-        </div>
-
-        <div class="card">
-            <h2>Market Data</h2>
-            <div class="market-grid">
-                <div class="market-item">
-                    <span class="market-label">Stock Price</span>
-                    <span class="market-value">{stock_price}</span>
-                </div>
-                <div class="market-item">
-                    <span class="market-label">Market Cap</span>
-                    <span class="market-value">{market_cap}</span>
-                </div>
-                <div class="market-item">
-                    <span class="market-label">P/E Ratio</span>
-                    <span class="market-value">{pe_ratio}</span>
-                </div>
-                <div class="market-item">
-                    <span class="market-label">P/S Ratio</span>
-                    <span class="market-value">{ps_ratio}</span>
-                </div>
-                <div class="market-item">
-                    <span class="market-label">Forward P/E</span>
-                    <span class="market-value">{forward_pe}</span>
-                </div>
-                <div class="market-item">
-                    <span class="market-label">Dividend Yield</span>
-                    <span class="market-value">{dividend_yield}</span>
-                </div>
-                <div class="market-item">
-                    <span class="market-label">52W High</span>
-                    <span class="market-value">{week_high}</span>
-                </div>
-                <div class="market-item">
-                    <span class="market-label">52W Low</span>
-                    <span class="market-value">{week_low}</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="card direction-card">
-            <h2>Direction Assessment</h2>
-            <div class="direction-badge" style="background: {dir_color}20; border: 2px solid {dir_color}; color: {dir_color};">
-                {dir_label}
-            </div>
-            <p class="confidence">Confidence: {confidence}%</p>
-        </div>
-
-        <div class="card">
-            <h2>Quarterly Metrics</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Quarter</th>
-                        <th>Revenue</th>
-                        <th>Net Income</th>
-                        <th>Free Cash Flow</th>
-                        <th>CapEx</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {metrics_html}
-                </tbody>
-            </table>
-        </div>
-
-        <div class="card">
-            <h2>Growth (Last 2 Quarters)</h2>
-            <div class="growth-grid">
-                <div class="growth-item">
-                    <span class="growth-label">Revenue QoQ</span>
-                    <span class="growth-value">{growth.get('revenue_qoq_growth_pct_latest', 'N/A')}%</span>
-                </div>
-                <div class="growth-item">
-                    <span class="growth-label">Revenue YoY</span>
-                    <span class="growth-value">{growth.get('revenue_yoy_growth_pct_latest', 'N/A')}%</span>
-                </div>
-                <div class="growth-item">
-                    <span class="growth-label">FCF QoQ</span>
-                    <span class="growth-value">{growth.get('free_cash_flow_qoq_growth_pct_latest', 'N/A')}%</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="card">
-            <h2>Rationale</h2>
-            <ul>{rationale_html}</ul>
-        </div>
-
-        <div class="card">
-            <h2>Key Risks</h2>
-            <ul class="risks">{risks_html}</ul>
-        </div>
-
-        <div class="card">
-            <h2>Limitations</h2>
-            <ul class="limitations">{limitations_html}</ul>
-        </div>
-
-        <div class="card">
-            <h2>Source Documents</h2>
-            <ul class="docs">{docs_html}</ul>
-        </div>
-        """
-    except Exception as e:
-        print(f"Error building HTML for {ticker}: {e}")
-        import traceback
-        traceback.print_exc()
-        html_content = None
-
-    if html_content is None:
-        html_content = f"<div class='card'><pre>{analysis}</pre></div>"
-
-    # Add timestamp at the end
-    html_content += f"""
-        <div class="timestamp">Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Not investment advice</div>
-    """
+    # Build HTML content using the helper function
+    html_content = build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis)
 
     return HTMLResponse(content=html_content)

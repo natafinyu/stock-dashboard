@@ -5509,6 +5509,232 @@ async def proxy_analyst_data(ticker: str, user: dict = Depends(require_auth)):
         )
 
 
+@app.get("/api/analyst/analyze/{ticker}/stream")
+async def proxy_analyst_stream(ticker: str, user: dict = Depends(require_auth)):
+    """Proxy the SSE streaming endpoint for real-time analysis progress."""
+    from fastapi.responses import StreamingResponse
+
+    ticker = ticker.upper()
+    user_id = user.get("id", 1)
+
+    async def event_proxy():
+        try:
+            async with httpx.AsyncClient() as client:
+                async with client.stream(
+                    "GET",
+                    f"{ANALYST_AGENT_URL}/analyze/{ticker}/stream",
+                    timeout=httpx.Timeout(600.0, connect=10.0)
+                ) as response:
+                    async for chunk in response.aiter_bytes():
+                        yield chunk
+
+                        # Check if this is the final result to cache it
+                        chunk_str = chunk.decode('utf-8', errors='ignore')
+                        if '"type": "result"' in chunk_str or '"type":"result"' in chunk_str:
+                            # Extract HTML from the result and cache it
+                            try:
+                                import json
+                                import re
+                                # Find the JSON data in the SSE message
+                                match = re.search(r'data:\s*(\{.*"type":\s*"result".*\})', chunk_str, re.DOTALL)
+                                if match:
+                                    result_data = json.loads(match.group(1))
+                                    if 'html' in result_data:
+                                        analysis_html = result_data['html']
+                                        # Cache the analysis
+                                        with get_db() as conn:
+                                            if USE_POSTGRES:
+                                                conn.execute("""
+                                                    INSERT INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
+                                                    VALUES (%s, %s, %s, NOW())
+                                                    ON CONFLICT (user_id, ticker) DO UPDATE SET
+                                                        analysis_html = EXCLUDED.analysis_html,
+                                                        updated_at = NOW()
+                                                """, (user_id, ticker, analysis_html))
+                                            else:
+                                                conn.execute("""
+                                                    INSERT OR REPLACE INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
+                                                    VALUES (?, ?, ?, datetime('now'))
+                                                """, (user_id, ticker, analysis_html))
+                                            conn.commit()
+                                        print(f"Cached streaming analysis for {ticker}")
+                            except Exception as cache_err:
+                                print(f"Failed to cache streaming result: {cache_err}")
+        except httpx.ConnectError:
+            yield b'data: {"type": "error", "message": "AnalystAgent service is not available"}\n\n'
+        except httpx.TimeoutException:
+            yield b'data: {"type": "error", "message": "Analysis request timed out"}\n\n'
+        except Exception as e:
+            yield f'data: {{"type": "error", "message": "Analysis failed: {str(e)}"}}\n\n'.encode()
+
+    return StreamingResponse(
+        event_proxy(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
+
+
+# =============================================================================
+# AI TOKEN CONTROL ENDPOINTS
+# =============================================================================
+
+@app.get("/api/analyst/estimate/{ticker}")
+async def proxy_analyst_estimate(ticker: str, user: dict = Depends(require_auth)):
+    """Get cost estimate for analyzing a stock - requires user approval before running."""
+    ticker = ticker.upper()
+
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"{ANALYST_AGENT_URL}/estimate/{ticker}",
+                timeout=10.0
+            )
+            return response.json()
+    except httpx.ConnectError:
+        return {"error": "AnalystAgent service is not available"}
+    except Exception as e:
+        return {"error": f"Estimate failed: {str(e)}"}
+
+
+@app.post("/api/analyst/approve/{approval_token}")
+async def proxy_analyst_approve(approval_token: str, user: dict = Depends(require_auth)):
+    """Approve a pending analysis request after reviewing the cost estimate."""
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                f"{ANALYST_AGENT_URL}/approve/{approval_token}",
+                timeout=10.0
+            )
+            if response.status_code == 200:
+                return response.json()
+            else:
+                return {"error": response.json().get("detail", "Approval failed")}
+    except httpx.ConnectError:
+        return {"error": "AnalystAgent service is not available"}
+    except Exception as e:
+        return {"error": f"Approval failed: {str(e)}"}
+
+
+@app.get("/api/analyst/execute/{approval_token}")
+async def proxy_analyst_execute(approval_token: str, user: dict = Depends(require_auth)):
+    """Execute an approved analysis request and cache the result."""
+    from fastapi.responses import HTMLResponse
+
+    user_id = user.get("id", 1)
+
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"{ANALYST_AGENT_URL}/execute/{approval_token}",
+                timeout=300.0  # 5 minute timeout for analysis
+            )
+
+            if response.status_code == 200:
+                analysis_html = response.text
+
+                # Extract ticker from response (look for ticker badge)
+                import re
+                ticker_match = re.search(r'class="ticker-badge">(\w+)</span>', analysis_html)
+                if ticker_match:
+                    ticker = ticker_match.group(1)
+                    # Cache the analysis result
+                    with get_db() as conn:
+                        if USE_POSTGRES:
+                            conn.execute("""
+                                INSERT INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
+                                VALUES (%s, %s, %s, NOW())
+                                ON CONFLICT (user_id, ticker) DO UPDATE SET
+                                    analysis_html = EXCLUDED.analysis_html,
+                                    updated_at = NOW()
+                            """, (user_id, ticker, analysis_html))
+                        else:
+                            conn.execute("""
+                                INSERT OR REPLACE INTO stock_analyses (user_id, ticker, analysis_html, updated_at)
+                                VALUES (?, ?, ?, datetime('now'))
+                            """, (user_id, ticker, analysis_html))
+                        conn.commit()
+                    print(f"Cached approved analysis for {ticker}")
+
+            return HTMLResponse(content=response.text, status_code=response.status_code)
+    except httpx.ConnectError:
+        return HTMLResponse("<div class='card'><h2>Error</h2><p>AnalystAgent service is not available</p></div>", status_code=503)
+    except httpx.TimeoutException:
+        return HTMLResponse("<div class='card'><h2>Timeout</h2><p>Analysis request timed out</p></div>", status_code=504)
+    except Exception as e:
+        return HTMLResponse(f"<div class='card'><h2>Error</h2><p>Analysis failed: {str(e)}</p></div>", status_code=500)
+
+
+@app.get("/api/admin/ai-usage")
+async def get_ai_usage(user: dict = Depends(require_auth)):
+    """Get AI token usage statistics for admin monitoring."""
+    # Check admin role
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"{ANALYST_AGENT_URL}/token-usage",
+                timeout=10.0
+            )
+            return response.json()
+    except httpx.ConnectError:
+        return {"error": "AnalystAgent service is not available", "total_cost": 0, "total_requests": 0}
+    except Exception as e:
+        return {"error": f"Failed to get usage: {str(e)}"}
+
+
+@app.get("/api/admin/ai-config")
+async def get_ai_config(user: dict = Depends(require_auth)):
+    """Get current AI configuration."""
+    # Check admin role
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"{ANALYST_AGENT_URL}/config",
+                timeout=10.0
+            )
+            return response.json()
+    except httpx.ConnectError:
+        return {"error": "AnalystAgent service is not available"}
+    except Exception as e:
+        return {"error": f"Failed to get config: {str(e)}"}
+
+
+@app.post("/api/admin/ai-config")
+async def update_ai_config(request: Request, user: dict = Depends(require_auth)):
+    """Update AI configuration (model, cost limits, etc.)."""
+    # Check admin role
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    data = await request.json()
+
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                f"{ANALYST_AGENT_URL}/config",
+                params={
+                    "max_cost": data.get("max_cost"),
+                    "max_tokens": data.get("max_tokens"),
+                    "model": data.get("model")
+                },
+                timeout=10.0
+            )
+            return response.json()
+    except httpx.ConnectError:
+        return {"error": "AnalystAgent service is not available"}
+    except Exception as e:
+        return {"error": f"Failed to update config: {str(e)}"}
+
+
 @app.post("/api/portfolio/bulk-normalize")
 async def bulk_normalize_portfolio(request: Request, file: UploadFile = File(...), user: dict = Depends(require_auth)):
     """Upload a file and use Claude to normalize stock data."""
