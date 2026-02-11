@@ -450,6 +450,13 @@ def migrate_db():
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN environment_id INTEGER DEFAULT 1")
                     conn.commit()
 
+        # Add next_earnings_date to company_market_data
+        if table_exists(conn, 'company_market_data'):
+            if not column_exists(conn, 'company_market_data', 'next_earnings_date'):
+                print("Migrating company_market_data: adding next_earnings_date column...")
+                conn.execute("ALTER TABLE company_market_data ADD COLUMN next_earnings_date TEXT")
+                conn.commit()
+
 
 def sql_for_db(sql):
     """Convert SQLite SQL to PostgreSQL if needed."""
@@ -797,6 +804,7 @@ def init_db():
                 operating_margin REAL,
                 sector TEXT,
                 industry TEXT,
+                next_earnings_date TEXT,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """))
@@ -3147,6 +3155,7 @@ async def get_market_data(symbol: str):
                 "operating_margin": result["operating_margin"],
                 "sector": result["sector"],
                 "industry": result["industry"],
+                "next_earnings_date": result["next_earnings_date"] if "next_earnings_date" in result.keys() else None,
                 "updated_at": str(result["updated_at"]) if result["updated_at"] else None
             }
         return {"symbol": symbol.upper(), "error": "No data found"}
@@ -3336,11 +3345,83 @@ async def refresh_market_data(symbol: str):
                 ))
             conn.commit()
 
+        # Also fetch and update next earnings date
+        earnings_date = fetch_next_earnings_date(sym)
+        if earnings_date:
+            update_earnings_date_in_db(sym, earnings_date)
+            final_data['next_earnings_date'] = earnings_date
+
         return {"symbol": sym, "success": True, "message": "Market data refreshed", "data": final_data}
     except Exception as e:
         import traceback
         traceback.print_exc()
         return {"symbol": symbol.upper(), "success": False, "error": str(e)}
+
+
+@app.post("/api/earnings-calendar/refresh")
+async def refresh_all_earnings_dates(user: dict = Depends(require_auth)):
+    """Refresh next earnings dates for all symbols in portfolio."""
+    results = {"updated": [], "failed": [], "skipped": []}
+
+    with get_db() as conn:
+        # Get all unique symbols from portfolio
+        rows = conn.execute("SELECT DISTINCT symbol FROM portfolio").fetchall()
+        symbols = [row["symbol"] for row in rows]
+
+    for symbol in symbols:
+        # Skip crypto and TLV stocks
+        if symbol.endswith("-USD") or symbol.endswith(".TA"):
+            results["skipped"].append({"symbol": symbol, "reason": "Not supported"})
+            continue
+
+        try:
+            earnings_date = fetch_next_earnings_date(symbol)
+            if earnings_date:
+                update_earnings_date_in_db(symbol, earnings_date)
+                results["updated"].append({"symbol": symbol, "next_earnings_date": earnings_date})
+            else:
+                results["skipped"].append({"symbol": symbol, "reason": "No upcoming earnings found"})
+        except Exception as e:
+            results["failed"].append({"symbol": symbol, "error": str(e)})
+
+    return {
+        "success": True,
+        "total_symbols": len(symbols),
+        "updated_count": len(results["updated"]),
+        "results": results
+    }
+
+
+@app.get("/api/earnings-calendar")
+async def get_earnings_calendar(user: dict = Depends(require_auth)):
+    """Get next earnings dates for all symbols with data."""
+    with get_db() as conn:
+        if USE_POSTGRES:
+            rows = conn.execute("""
+                SELECT symbol, name, next_earnings_date, updated_at
+                FROM company_market_data
+                WHERE next_earnings_date IS NOT NULL
+                ORDER BY next_earnings_date ASC
+            """).fetchall()
+        else:
+            rows = conn.execute("""
+                SELECT symbol, name, next_earnings_date, updated_at
+                FROM company_market_data
+                WHERE next_earnings_date IS NOT NULL
+                ORDER BY next_earnings_date ASC
+            """).fetchall()
+
+    return {
+        "earnings": [
+            {
+                "symbol": row["symbol"],
+                "name": row["name"],
+                "next_earnings_date": row["next_earnings_date"],
+                "updated_at": row["updated_at"]
+            }
+            for row in rows
+        ]
+    }
 
 
 @app.get("/api/admin/finnhub-status")
@@ -3963,6 +4044,60 @@ def load_exchange_symbols(exchange_code):
         print(f"Error loading symbols for {exchange_code}: {e}")
 
     return []
+
+
+def fetch_next_earnings_date(symbol):
+    """Fetch next earnings date for a symbol from Finnhub earnings calendar."""
+    if not FINNHUB_API_KEY:
+        return None
+
+    # Skip crypto and TLV stocks
+    if symbol.endswith("-USD") or symbol.endswith(".TA"):
+        return None
+
+    try:
+        # Get earnings calendar for the next 90 days
+        from_date = datetime.now().strftime("%Y-%m-%d")
+        to_date = (datetime.now() + timedelta(days=90)).strftime("%Y-%m-%d")
+
+        url = f"https://finnhub.io/api/v1/calendar/earnings?symbol={symbol}&from={from_date}&to={to_date}&token={FINNHUB_API_KEY}"
+        response = requests.get(url, timeout=10)
+        finnhub_tracker.record_call(success=response.ok)
+
+        if response.status_code == 200:
+            data = response.json()
+            earnings = data.get("earningsCalendar", [])
+
+            if earnings:
+                # Return the earliest upcoming earnings date
+                # Sort by date to get the next one
+                sorted_earnings = sorted(earnings, key=lambda x: x.get("date", "9999-99-99"))
+                next_earning = sorted_earnings[0]
+                return next_earning.get("date")
+
+        return None
+    except Exception as e:
+        finnhub_tracker.record_call(success=False)
+        print(f"Error fetching earnings date for {symbol}: {e}")
+        return None
+
+
+def update_earnings_date_in_db(symbol, earnings_date):
+    """Update the next_earnings_date for a symbol in the database."""
+    with get_db() as conn:
+        if USE_POSTGRES:
+            conn.execute("""
+                UPDATE company_market_data
+                SET next_earnings_date = %s, updated_at = NOW()
+                WHERE symbol = %s
+            """, (earnings_date, symbol))
+        else:
+            conn.execute("""
+                UPDATE company_market_data
+                SET next_earnings_date = ?, updated_at = datetime('now')
+                WHERE symbol = ?
+            """, (earnings_date, symbol))
+        conn.commit()
 
 
 def cache_symbols(exchange_code, symbols):
