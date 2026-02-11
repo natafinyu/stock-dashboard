@@ -300,6 +300,95 @@
         .btn-secondary:hover {
             background: var(--bg-hover);
         }
+
+        /* Reset Categories Checkboxes */
+        .reset-categories {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-2);
+            margin-bottom: var(--space-3);
+        }
+        .reset-category-item {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+            padding: var(--space-2) var(--space-3);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .reset-category-item:hover {
+            border-color: var(--border-default);
+            background: var(--bg-surface);
+        }
+        .reset-category-item input[type="checkbox"] {
+            display: none;
+        }
+        .reset-category-check {
+            width: 18px;
+            height: 18px;
+            border: 2px solid var(--border-default);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+        .reset-category-item input:checked + .reset-category-check {
+            background: var(--semantic-down);
+            border-color: var(--semantic-down);
+        }
+        .reset-category-item input:checked + .reset-category-check::after {
+            content: '';
+            width: 6px;
+            height: 10px;
+            border: solid white;
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+            margin-bottom: 2px;
+        }
+        .reset-category-label {
+            color: var(--text-primary);
+            font-size: var(--text-sm);
+        }
+        .reset-category-item:has(input:checked) {
+            border-color: var(--semantic-down);
+            background: rgba(244, 67, 54, 0.05);
+        }
+        .reset-select-all {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            margin-bottom: var(--space-4);
+        }
+        .btn-link {
+            background: none;
+            border: none;
+            color: var(--accent-primary);
+            font-size: var(--text-sm);
+            cursor: pointer;
+            padding: 0;
+        }
+        .btn-link:hover {
+            text-decoration: underline;
+        }
+        .reset-select-all .separator {
+            color: var(--text-muted);
+        }
+        .reset-confirmation-section {
+            padding-top: var(--space-3);
+            border-top: 1px solid var(--border-subtle);
+        }
+        .reset-confirmation-section p {
+            margin-bottom: var(--space-2);
+        }
+        #confirmResetBtn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
     </style>
 </head>
 <body>
@@ -572,32 +661,74 @@
 
     <!-- Reset Data Modal -->
     <div class="modal-overlay" id="resetModal">
-        <div class="modal-container">
+        <div class="modal-container" style="max-width: 500px;">
             <div class="modal-header">
-                <div class="modal-title">Reset All Data</div>
+                <div class="modal-title">Reset Account Data</div>
                 <button class="modal-close" onclick="hideResetModal()">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="warning">
                     This action is permanent and cannot be undone!
                 </div>
-                <p>This will permanently delete all your data including:</p>
-                <ul>
-                    <li>Portfolio holdings</li>
-                    <li>Real estate properties</li>
-                    <li>Liabilities and debts</li>
-                    <li>Income sources</li>
-                    <li>Expenses</li>
-                    <li>Journal entries</li>
-                    <li>RSU grants and stock options</li>
-                    <li>Portfolio snapshots and history</li>
-                </ul>
-                <p>To confirm, please type <strong>DELETE ALL MY DATA</strong> below:</p>
-                <input type="text" class="modal-input" id="resetConfirmation" placeholder="Type confirmation text here" autocomplete="off">
+                <p style="margin-bottom: var(--space-3);">Select which data you want to delete:</p>
+
+                <div class="reset-categories">
+                    <label class="reset-category-item">
+                        <input type="checkbox" id="reset-portfolio" value="portfolio" onchange="updateResetSelection()">
+                        <span class="reset-category-check"></span>
+                        <span class="reset-category-label">Portfolio holdings</span>
+                    </label>
+                    <label class="reset-category-item">
+                        <input type="checkbox" id="reset-real-estate" value="real_estate" onchange="updateResetSelection()">
+                        <span class="reset-category-check"></span>
+                        <span class="reset-category-label">Real estate properties</span>
+                    </label>
+                    <label class="reset-category-item">
+                        <input type="checkbox" id="reset-liabilities" value="liabilities" onchange="updateResetSelection()">
+                        <span class="reset-category-check"></span>
+                        <span class="reset-category-label">Liabilities and debts</span>
+                    </label>
+                    <label class="reset-category-item">
+                        <input type="checkbox" id="reset-income" value="income_sources" onchange="updateResetSelection()">
+                        <span class="reset-category-check"></span>
+                        <span class="reset-category-label">Income sources</span>
+                    </label>
+                    <label class="reset-category-item">
+                        <input type="checkbox" id="reset-expenses" value="expenses" onchange="updateResetSelection()">
+                        <span class="reset-category-check"></span>
+                        <span class="reset-category-label">Expenses</span>
+                    </label>
+                    <label class="reset-category-item">
+                        <input type="checkbox" id="reset-journal" value="journal_entries" onchange="updateResetSelection()">
+                        <span class="reset-category-check"></span>
+                        <span class="reset-category-label">Journal entries</span>
+                    </label>
+                    <label class="reset-category-item">
+                        <input type="checkbox" id="reset-rsu" value="rsu_stock_options" onchange="updateResetSelection()">
+                        <span class="reset-category-check"></span>
+                        <span class="reset-category-label">RSU grants and stock options</span>
+                    </label>
+                    <label class="reset-category-item">
+                        <input type="checkbox" id="reset-snapshots" value="portfolio_snapshots" onchange="updateResetSelection()">
+                        <span class="reset-category-check"></span>
+                        <span class="reset-category-label">Portfolio snapshots and history</span>
+                    </label>
+                </div>
+
+                <div class="reset-select-all">
+                    <button class="btn-link" onclick="selectAllCategories(true)">Select All</button>
+                    <span class="separator">|</span>
+                    <button class="btn-link" onclick="selectAllCategories(false)">Deselect All</button>
+                </div>
+
+                <div class="reset-confirmation-section" id="resetConfirmationSection" style="display: none;">
+                    <p>To confirm deletion of <strong id="selectedCategoriesCount">0</strong> categories, type <strong>CONFIRM DELETE</strong> below:</p>
+                    <input type="text" class="modal-input" id="resetConfirmation" placeholder="Type CONFIRM DELETE here" autocomplete="off">
+                </div>
             </div>
             <div class="modal-footer">
                 <button class="btn-secondary" onclick="hideResetModal()">Cancel</button>
-                <button class="btn-danger" onclick="confirmResetData()" id="confirmResetBtn">Delete Everything</button>
+                <button class="btn-danger" onclick="confirmResetData()" id="confirmResetBtn" disabled>Delete Selected Data</button>
             </div>
         </div>
     </div>
@@ -657,6 +788,11 @@
         function showResetModal() {
             document.getElementById('resetModal').classList.add('show');
             document.getElementById('resetConfirmation').value = '';
+            // Reset all checkboxes
+            document.querySelectorAll('.reset-categories input[type="checkbox"]').forEach(cb => {
+                cb.checked = false;
+            });
+            updateResetSelection();
         }
 
         function hideResetModal() {
@@ -664,26 +800,71 @@
             document.getElementById('resetConfirmation').value = '';
         }
 
+        function getSelectedCategories() {
+            const checkboxes = document.querySelectorAll('.reset-categories input[type="checkbox"]:checked');
+            return Array.from(checkboxes).map(cb => cb.value);
+        }
+
+        function updateResetSelection() {
+            const selectedCategories = getSelectedCategories();
+            const count = selectedCategories.length;
+            const confirmSection = document.getElementById('resetConfirmationSection');
+            const confirmBtn = document.getElementById('confirmResetBtn');
+            const countEl = document.getElementById('selectedCategoriesCount');
+
+            if (count > 0) {
+                confirmSection.style.display = 'block';
+                countEl.textContent = count;
+                // Enable button only if confirmation text is correct
+                const confirmText = document.getElementById('resetConfirmation').value.trim();
+                confirmBtn.disabled = confirmText !== 'CONFIRM DELETE';
+            } else {
+                confirmSection.style.display = 'none';
+                confirmBtn.disabled = true;
+            }
+        }
+
+        function selectAllCategories(selectAll) {
+            document.querySelectorAll('.reset-categories input[type="checkbox"]').forEach(cb => {
+                cb.checked = selectAll;
+            });
+            updateResetSelection();
+        }
+
+        // Listen for confirmation input changes
+        document.getElementById('resetConfirmation').addEventListener('input', updateResetSelection);
+
         async function confirmResetData() {
             const confirmation = document.getElementById('resetConfirmation').value.trim();
+            const selectedCategories = getSelectedCategories();
 
-            if (confirmation !== 'DELETE ALL MY DATA') {
-                alert('Please type "DELETE ALL MY DATA" exactly to confirm');
+            if (selectedCategories.length === 0) {
+                alert('Please select at least one category to delete');
+                return;
+            }
+
+            if (confirmation !== 'CONFIRM DELETE') {
+                alert('Please type "CONFIRM DELETE" exactly to confirm');
                 return;
             }
 
             try {
-                const response = await fetch('/api/user/reset-all-data', {
+                const response = await fetch('/api/user/reset-data', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ confirmation })
+                    body: JSON.stringify({
+                        confirmation,
+                        categories: selectedCategories
+                    })
                 });
 
                 const result = await response.json();
 
                 if (result.success) {
                     hideResetModal();
-                    window.location.href = '/onboarding';
+                    alert(`Successfully deleted: ${result.deleted_categories.join(', ')}`);
+                    // Reload the page to reflect changes
+                    window.location.reload();
                 } else {
                     alert(result.error || 'Failed to reset data');
                 }

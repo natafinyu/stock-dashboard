@@ -147,6 +147,36 @@
         .chart-tooltip.visible {
             display: block;
         }
+        .chart-hover-dot {
+            display: none;
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--accent-primary);
+            border: 3px solid #fff;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+            pointer-events: none;
+            z-index: 99;
+            transform: translate(-50%, -50%);
+        }
+        .chart-hover-dot.visible {
+            display: block;
+        }
+        .chart-peak-indicator {
+            font-size: 11px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin-top: var(--space-1);
+        }
+        .chart-peak-indicator.at-peak {
+            background: rgba(74, 222, 128, 0.15);
+            color: #4ADE80;
+        }
+        .chart-peak-indicator.below-peak {
+            background: rgba(251, 113, 133, 0.15);
+            color: #FB7185;
+        }
         .chart-tooltip-header {
             display: flex;
             justify-content: space-between;
@@ -352,6 +382,421 @@
         }
         .copy-success {
             color: var(--semantic-up) !important;
+        }
+
+        /* Refresh Button */
+        .btn-refresh {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            padding: var(--space-2) var(--space-3);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            color: var(--text-secondary);
+            font-size: var(--text-sm);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-refresh:hover {
+            background: var(--bg-surface);
+            border-color: var(--accent-primary);
+            color: var(--accent-primary);
+        }
+        .btn-refresh:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        .btn-refresh.refreshing .refresh-icon {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .refresh-icon {
+            flex-shrink: 0;
+        }
+
+        /* Symbol Search Box */
+        .symbol-search-container {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .symbol-search-input {
+            padding: var(--space-2) var(--space-3);
+            padding-left: 32px;
+            padding-right: 28px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-size: var(--text-sm);
+            width: 160px;
+            transition: all 0.2s ease;
+        }
+        .symbol-search-input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 2px rgba(124, 92, 255, 0.2);
+            width: 200px;
+        }
+        .symbol-search-input::placeholder {
+            color: var(--text-muted);
+        }
+        .symbol-search-container .search-icon {
+            position: absolute;
+            left: 10px;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+        .search-clear-btn {
+            position: absolute;
+            right: 6px;
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: all 0.2s ease;
+        }
+        .search-clear-btn:hover {
+            background: var(--bg-surface);
+            color: var(--text-primary);
+        }
+
+        /* Toast Notification */
+        .toast-notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: var(--space-3) var(--space-4);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-lg);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+            z-index: 9999;
+            max-width: 400px;
+            animation: slideIn 0.3s ease;
+        }
+        .toast-notification.error {
+            border-color: var(--semantic-down);
+            background: rgba(244, 67, 54, 0.1);
+        }
+        .toast-notification.success {
+            border-color: var(--semantic-up);
+            background: rgba(76, 175, 80, 0.1);
+        }
+        .toast-title {
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: var(--space-1);
+        }
+        .toast-message {
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+        }
+        .toast-markets {
+            margin-top: var(--space-2);
+            padding-top: var(--space-2);
+            border-top: 1px solid var(--border-subtle);
+            font-size: var(--text-xs);
+            color: var(--text-muted);
+        }
+        .toast-market-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 2px 0;
+        }
+        .toast-market-status {
+            font-weight: 500;
+        }
+        .toast-market-status.open {
+            color: var(--semantic-up);
+        }
+        .toast-market-status.closed {
+            color: var(--semantic-down);
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* Popup Trigger Cells */
+        .popup-trigger {
+            cursor: help;
+        }
+        .popup-trigger:hover {
+            text-decoration: underline dotted;
+            text-underline-offset: 3px;
+        }
+
+        /* Stock Details Hover Popup */
+        .stock-details-popup {
+            display: none;
+            position: fixed;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-3) var(--space-4);
+            min-width: 280px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            pointer-events: none;
+            backdrop-filter: blur(8px);
+        }
+        .stock-details-popup.visible {
+            display: block;
+        }
+        .stock-popup-header {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            margin-bottom: var(--space-3);
+            padding-bottom: var(--space-2);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .stock-popup-symbol {
+            background: var(--accent-primary);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-weight: var(--font-bold);
+            font-size: var(--text-sm);
+        }
+        .stock-popup-category {
+            font-size: var(--text-xs);
+            padding: 3px 8px;
+            border-radius: 8px;
+            font-weight: var(--font-medium);
+        }
+        .stock-popup-section {
+            margin-bottom: var(--space-3);
+        }
+        .stock-popup-section:last-child {
+            margin-bottom: 0;
+        }
+        .stock-popup-title {
+            font-size: 10px;
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            margin-bottom: var(--space-2);
+        }
+        .stock-popup-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--space-2);
+        }
+        .stock-popup-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: var(--text-sm);
+        }
+        .stock-popup-item .label {
+            color: var(--text-muted);
+        }
+        .stock-popup-item .value {
+            color: var(--text-primary);
+            font-weight: var(--font-medium);
+            font-family: var(--font-mono);
+        }
+        .stock-popup-analyst {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+        }
+        .stock-popup-analyst-badge {
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        .stock-popup-analyst-count {
+            font-size: var(--text-xs);
+            color: var(--text-muted);
+        }
+        tr.hoverable-row {
+            cursor: pointer;
+        }
+        tr.hoverable-row:hover {
+            background: rgba(124, 92, 255, 0.05);
+        }
+
+        /* Comparison Mode Styles */
+        .comparison-controls {
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        .comparison-toggle {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            cursor: pointer;
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+        }
+        .comparison-toggle input {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+        .comparison-checkbox {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: var(--accent-primary);
+        }
+        .comparison-checkbox:disabled {
+            cursor: not-allowed;
+            opacity: 0.4;
+        }
+        .compare-floating-btn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: linear-gradient(135deg, var(--accent-primary) 0%, #9B7CFF 100%);
+            color: white;
+            border: none;
+            padding: 16px 28px;
+            border-radius: 50px;
+            font-size: var(--text-base);
+            font-weight: var(--font-bold);
+            cursor: pointer;
+            box-shadow: 0 8px 32px rgba(124, 92, 255, 0.4);
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            gap: var(--space-2);
+            transition: all 0.2s;
+        }
+        .compare-floating-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 40px rgba(124, 92, 255, 0.5);
+        }
+        .compare-floating-btn.visible {
+            display: flex;
+        }
+        .selected-stocks-badge {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: var(--text-sm);
+        }
+        .row-selected {
+            background: rgba(124, 92, 255, 0.1) !important;
+        }
+
+        /* Comparison Modal */
+        .comparison-modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 2000;
+            overflow-y: auto;
+            padding: 20px;
+        }
+        .comparison-modal-overlay.show {
+            display: block;
+        }
+        .comparison-modal {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: var(--bg-base);
+            border-radius: var(--radius-xl);
+            border: 1px solid var(--border-default);
+        }
+        .comparison-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: var(--space-4) var(--space-6);
+            border-bottom: 1px solid var(--border-subtle);
+            background: var(--bg-surface);
+            border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+        }
+        .comparison-header h2 {
+            margin: 0;
+            color: var(--text-primary);
+            font-size: var(--text-xl);
+        }
+        .comparison-header .close-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 24px;
+            cursor: pointer;
+            padding: 8px;
+            line-height: 1;
+        }
+        .comparison-header .close-btn:hover {
+            color: var(--text-primary);
+        }
+        .comparison-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0;
+        }
+        .comparison-panel {
+            padding: var(--space-4);
+            border-right: 1px solid var(--border-subtle);
+            min-height: 500px;
+        }
+        .comparison-panel:last-child {
+            border-right: none;
+        }
+        .comparison-panel-header {
+            display: flex;
+            align-items: center;
+            gap: var(--space-3);
+            margin-bottom: var(--space-4);
+            padding-bottom: var(--space-3);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .comparison-ticker {
+            background: var(--accent-primary);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: var(--font-bold);
+            font-size: var(--text-lg);
+        }
+        .comparison-panel iframe {
+            width: 100%;
+            height: 600px;
+            border: none;
+            border-radius: var(--radius-md);
+            background: var(--bg-surface);
+        }
+        .comparison-loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 400px;
+            color: var(--text-secondary);
+        }
+        .comparison-loading .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--border-default);
+            border-top-color: var(--accent-primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: var(--space-3);
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
         }
 
         /* Bulk Upload Wizard Styles */
@@ -1071,6 +1516,7 @@
                 </div>
                 <div class="chart-wrapper" style="position: relative; height: 280px;">
                     <canvas id="historyChart"></canvas>
+                    <div id="chartHoverDot" class="chart-hover-dot"></div>
                     <div id="chartTooltip" class="chart-tooltip"></div>
                 </div>
                 <div id="chartTimeline" class="chart-timeline"></div>
@@ -1219,11 +1665,40 @@
                 <!-- Holdings -->
                 <div class="card">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
-                        <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin: 0;">Holdings</h2>
-                        <label style="display: flex; align-items: center; gap: var(--space-2); cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary);">
-                            <input type="checkbox" id="flatViewToggle" onchange="toggleFlatView()" style="width: 16px; height: 16px; cursor: pointer;" checked>
-                            <span>Flat View</span>
-                        </label>
+                        <div style="display: flex; align-items: center; gap: var(--space-3);">
+                            <h2 style="font-size: var(--text-lg); color: var(--text-primary); margin: 0;">Holdings</h2>
+                            <div class="symbol-search-container">
+                                <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="11" cy="11" r="8"></circle>
+                                    <path d="m21 21-4.35-4.35"></path>
+                                </svg>
+                                <input type="text" id="symbolSearchInput" class="symbol-search-input" placeholder="Filter by symbol..." oninput="filterBySymbol(this.value)">
+                                <button class="search-clear-btn" id="searchClearBtn" onclick="clearSymbolSearch()" style="display: none;">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M18 6 6 18"></path>
+                                        <path d="m6 6 12 12"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="comparison-controls">
+                            <button class="btn-refresh" id="refreshQuotesBtn" onclick="refreshPortfolioQuotes()" title="Refresh stock prices">
+                                <svg class="refresh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="23 4 23 10 17 10"></polyline>
+                                    <polyline points="1 20 1 14 7 14"></polyline>
+                                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                                </svg>
+                                <span>Refresh</span>
+                            </button>
+                            <label class="comparison-toggle" id="comparisonModeLabel" style="display: none;">
+                                <input type="checkbox" id="comparisonModeToggle" onchange="toggleComparisonMode()">
+                                <span>Compare Mode</span>
+                            </label>
+                            <label style="display: flex; align-items: center; gap: var(--space-2); cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary);">
+                                <input type="checkbox" id="flatViewToggle" onchange="toggleFlatView()" style="width: 16px; height: 16px; cursor: pointer;" checked>
+                                <span>Flat View</span>
+                            </label>
+                        </div>
                     </div>
                     <div id="portfolioContent">
                         <div class="empty-state">Loading portfolio...</div>
@@ -1284,6 +1759,38 @@
         </div>
     </div>
 
+    <!-- Comparison Modal -->
+    <div class="comparison-modal-overlay" id="comparisonModal">
+        <div class="comparison-modal">
+            <div class="comparison-header">
+                <h2>Stock Comparison</h2>
+                <button class="close-btn" onclick="closeComparisonModal()">&times;</button>
+            </div>
+            <div class="comparison-content">
+                <div class="comparison-panel" id="comparisonPanel1">
+                    <div class="comparison-panel-header">
+                        <span class="comparison-ticker" id="comparisonTicker1">-</span>
+                    </div>
+                    <iframe id="comparisonFrame1" src="" frameborder="0"></iframe>
+                </div>
+                <div class="comparison-panel" id="comparisonPanel2">
+                    <div class="comparison-panel-header">
+                        <span class="comparison-ticker" id="comparisonTicker2">-</span>
+                    </div>
+                    <iframe id="comparisonFrame2" src="" frameborder="0"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Compare Button -->
+    <button class="compare-floating-btn" id="compareFloatingBtn" onclick="openComparisonModal()">
+        Compare <span class="selected-stocks-badge" id="selectedStocksBadge">0/2</span>
+    </button>
+
+    <!-- Stock Details Hover Popup -->
+    <div id="stockDetailsPopup" class="stock-details-popup"></div>
+
     <script>
         function toggleAddStock() {
             const header = document.querySelector('.collapsible-header');
@@ -1304,11 +1811,18 @@
         let flatViewEnabled = true;
         let sortColumn = 'market_value';
         let sortDirection = 'desc';
+        let comparisonModeEnabled = false;
+        let selectedForComparison = []; // Array of {symbol, name}
+        let holdingsDataMap = {}; // Map of symbol -> holding data for popup
+        let symbolFilter = ''; // Current symbol filter text
 
         loadCategories();
         loadPortfolio();
         loadPortfolioSummary();
         loadHistoryChart();
+
+        // Show comparison mode toggle since flat view is enabled by default
+        document.getElementById('comparisonModeLabel').style.display = 'flex';
 
         const searchInput = document.getElementById('stockSearch');
         const searchResults = document.getElementById('searchResults');
@@ -1506,6 +2020,115 @@
             return diffDays >= 0 && diffDays <= 7;
         }
 
+        // Show toast notification
+        function showToast(title, message, type, marketStatus) {
+            // Remove existing toast
+            const existing = document.querySelector('.toast-notification');
+            if (existing) existing.remove();
+
+            const toast = document.createElement('div');
+            toast.className = `toast-notification ${type}`;
+
+            let marketsHtml = '';
+            if (marketStatus) {
+                marketsHtml = `
+                    <div class="toast-markets">
+                        <div class="toast-market-item">
+                            <span>US Markets</span>
+                            <span class="toast-market-status ${marketStatus.us.open ? 'open' : 'closed'}">${marketStatus.us.open ? 'Open' : 'Closed'} (${marketStatus.us.time})</span>
+                        </div>
+                        <div class="toast-market-item">
+                            <span>Tel Aviv</span>
+                            <span class="toast-market-status ${marketStatus.tlv.open ? 'open' : 'closed'}">${marketStatus.tlv.open ? 'Open' : 'Closed'} (${marketStatus.tlv.time})</span>
+                        </div>
+                        <div class="toast-market-item">
+                            <span>Crypto</span>
+                            <span class="toast-market-status open">24/7</span>
+                        </div>
+                    </div>
+                `;
+            }
+
+            toast.innerHTML = `
+                <div class="toast-title">${title}</div>
+                <div class="toast-message">${message}</div>
+                ${marketsHtml}
+            `;
+
+            document.body.appendChild(toast);
+
+            // Auto-remove after 5 seconds
+            setTimeout(() => {
+                toast.style.animation = 'slideIn 0.3s ease reverse';
+                setTimeout(() => toast.remove(), 300);
+            }, 5000);
+        }
+
+        // Refresh portfolio quotes
+        async function refreshPortfolioQuotes() {
+            const btn = document.getElementById('refreshQuotesBtn');
+            btn.classList.add('refreshing');
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/api/portfolio/refresh', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await response.json();
+
+                if (data.markets_closed) {
+                    showToast(
+                        'Markets Closed',
+                        data.message,
+                        'error',
+                        data.market_status
+                    );
+                } else if (data.success) {
+                    showToast(
+                        'Quotes Refreshed',
+                        data.message,
+                        'success',
+                        data.market_status
+                    );
+                    // Reload portfolio data to show updated prices
+                    await loadPortfolio();
+                } else {
+                    showToast('Refresh Failed', data.message || 'Unknown error', 'error');
+                }
+            } catch (error) {
+                showToast('Refresh Failed', 'Network error occurred', 'error');
+                console.error('Refresh error:', error);
+            } finally {
+                btn.classList.remove('refreshing');
+                btn.disabled = false;
+            }
+        }
+
+        // Filter holdings by symbol
+        function filterBySymbol(query) {
+            symbolFilter = query.toUpperCase().trim();
+            const clearBtn = document.getElementById('searchClearBtn');
+            clearBtn.style.display = symbolFilter ? 'flex' : 'none';
+
+            // Re-render with filter applied
+            renderHoldings(currentHoldings, currentByCategory);
+        }
+
+        // Clear symbol search
+        function clearSymbolSearch() {
+            document.getElementById('symbolSearchInput').value = '';
+            symbolFilter = '';
+            document.getElementById('searchClearBtn').style.display = 'none';
+            renderHoldings(currentHoldings, currentByCategory);
+        }
+
+        // Get filtered holdings based on symbol filter
+        function getFilteredHoldings(holdings) {
+            if (!symbolFilter) return holdings;
+            return holdings.filter(h => h.symbol.toUpperCase().includes(symbolFilter));
+        }
+
         async function loadPortfolio() {
             try {
                 const response = await fetch('/api/portfolio');
@@ -1585,6 +2208,12 @@
             currentHoldings = holdings;
             currentByCategory = byCategory;
 
+            // Build holdings data map for popup access
+            holdingsDataMap = {};
+            holdings.forEach(h => {
+                holdingsDataMap[h.symbol] = h;
+            });
+
             const container = document.getElementById('portfolioContent');
 
             if (holdings.length === 0) {
@@ -1598,8 +2227,21 @@
                 return;
             }
 
+            // Apply symbol filter for grouped view
+            const filteredHoldings = getFilteredHoldings(holdings);
+
+            if (filteredHoldings.length === 0 && symbolFilter) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <p class="text-muted">No holdings match "<strong>${symbolFilter}</strong>"</p>
+                        <button class="btn-analysis secondary" onclick="clearSymbolSearch()" style="margin-top: var(--space-2);">Clear filter</button>
+                    </div>
+                `;
+                return;
+            }
+
             const grouped = {};
-            holdings.forEach(h => {
+            filteredHoldings.forEach(h => {
                 const cat = h.category_name || 'Uncategorized';
                 if (!grouped[cat]) {
                     grouped[cat] = { color: h.category_color || '#6e7681', items: [] };
@@ -1671,8 +2313,8 @@
                                         </td>
                                         <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
                                         <td class="actions-cell">
-                                            <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
-                                                🤖 Analyze with AI
+                                            <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Ask the AI Analyst">
+                                                Ask the AI Analyst!
                                             </button>
                                             <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
                                             <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
@@ -1682,7 +2324,7 @@
                                         <td colspan="11">
                                             <div class="analysis-container">
                                                 <div class="analysis-header">
-                                                    <h4>🤖 AI Analysis for ${h.symbol}</h4>
+                                                    <h4>AI Analysis for ${h.symbol}</h4>
                                                     <button class="btn-analysis secondary" onclick="closeAnalysis(${h.id})">✕ Close</button>
                                                 </div>
                                                 <div class="analysis-content" id="analysis-content-${h.id}">
@@ -1706,9 +2348,268 @@
 
         function toggleFlatView() {
             flatViewEnabled = document.getElementById('flatViewToggle').checked;
+            // Show/hide comparison mode toggle based on flat view
+            const comparisonLabel = document.getElementById('comparisonModeLabel');
+            if (flatViewEnabled) {
+                comparisonLabel.style.display = 'flex';
+            } else {
+                comparisonLabel.style.display = 'none';
+                // Disable comparison mode if switching away from flat view
+                if (comparisonModeEnabled) {
+                    document.getElementById('comparisonModeToggle').checked = false;
+                    toggleComparisonMode();
+                }
+            }
             if (currentHoldings.length > 0) {
                 renderHoldings(currentHoldings, currentByCategory);
             }
+        }
+
+        function toggleComparisonMode() {
+            comparisonModeEnabled = document.getElementById('comparisonModeToggle').checked;
+            if (!comparisonModeEnabled) {
+                // Clear selections when disabling comparison mode
+                selectedForComparison = [];
+                updateCompareButton();
+            }
+            if (currentHoldings.length > 0) {
+                renderHoldings(currentHoldings, currentByCategory);
+            }
+        }
+
+        function toggleStockSelection(symbol, name, checkbox) {
+            const index = selectedForComparison.findIndex(s => s.symbol === symbol);
+
+            if (checkbox.checked) {
+                if (selectedForComparison.length >= 2) {
+                    checkbox.checked = false;
+                    return;
+                }
+                selectedForComparison.push({ symbol, name });
+            } else {
+                if (index > -1) {
+                    selectedForComparison.splice(index, 1);
+                }
+            }
+
+            updateCompareButton();
+            updateRowSelectionStyles();
+            updateCheckboxStates();
+        }
+
+        function updateCompareButton() {
+            const btn = document.getElementById('compareFloatingBtn');
+            const badge = document.getElementById('selectedStocksBadge');
+
+            badge.textContent = `${selectedForComparison.length}/2`;
+
+            if (selectedForComparison.length === 2) {
+                btn.classList.add('visible');
+            } else {
+                btn.classList.remove('visible');
+            }
+        }
+
+        function updateRowSelectionStyles() {
+            // Remove all selected styles first
+            document.querySelectorAll('tr.row-selected').forEach(row => {
+                row.classList.remove('row-selected');
+            });
+
+            // Add selected style to selected rows
+            selectedForComparison.forEach(stock => {
+                const checkbox = document.querySelector(`input[data-symbol="${stock.symbol}"]`);
+                if (checkbox) {
+                    checkbox.closest('tr').classList.add('row-selected');
+                }
+            });
+        }
+
+        function updateCheckboxStates() {
+            const checkboxes = document.querySelectorAll('.comparison-checkbox');
+            checkboxes.forEach(cb => {
+                const symbol = cb.getAttribute('data-symbol');
+                const isSelected = selectedForComparison.some(s => s.symbol === symbol);
+
+                if (selectedForComparison.length >= 2 && !isSelected) {
+                    cb.disabled = true;
+                } else {
+                    cb.disabled = false;
+                }
+            });
+        }
+
+        function openComparisonModal() {
+            if (selectedForComparison.length !== 2) return;
+
+            const modal = document.getElementById('comparisonModal');
+            const ticker1 = document.getElementById('comparisonTicker1');
+            const ticker2 = document.getElementById('comparisonTicker2');
+            const frame1 = document.getElementById('comparisonFrame1');
+            const frame2 = document.getElementById('comparisonFrame2');
+
+            ticker1.textContent = selectedForComparison[0].symbol;
+            ticker2.textContent = selectedForComparison[1].symbol;
+
+            // Load analyses in iframes
+            frame1.src = `/api/analyst/analyze/${selectedForComparison[0].symbol}`;
+            frame2.src = `/api/analyst/analyze/${selectedForComparison[1].symbol}`;
+
+            modal.classList.add('show');
+        }
+
+        function closeComparisonModal() {
+            const modal = document.getElementById('comparisonModal');
+            const frame1 = document.getElementById('comparisonFrame1');
+            const frame2 = document.getElementById('comparisonFrame2');
+
+            modal.classList.remove('show');
+            frame1.src = '';
+            frame2.src = '';
+        }
+
+        // Close comparison modal on Escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeComparisonModal();
+            }
+        });
+
+        // Close comparison modal when clicking on overlay
+        document.getElementById('comparisonModal').addEventListener('click', (e) => {
+            if (e.target.id === 'comparisonModal') {
+                closeComparisonModal();
+            }
+        });
+
+        // Stock Details Hover Popup Functions
+        let stockPopupTimeout = null;
+
+        function formatLargeNumber(num) {
+            if (num === null || num === undefined) return '-';
+            if (num >= 1e12) return '$' + (num / 1e12).toFixed(2) + 'T';
+            if (num >= 1e9) return '$' + (num / 1e9).toFixed(2) + 'B';
+            if (num >= 1e6) return '$' + (num / 1e6).toFixed(2) + 'M';
+            return '$' + num.toLocaleString();
+        }
+
+        function formatRatio(num) {
+            if (num === null || num === undefined) return '-';
+            return num.toFixed(2);
+        }
+
+        function showStockPopup(symbol, event) {
+            clearTimeout(stockPopupTimeout);
+
+            const h = holdingsDataMap[symbol];
+            if (!h) return;
+
+            const popup = document.getElementById('stockDetailsPopup');
+
+            // Build analyst section
+            let analystHtml = '';
+            if (h.analyst_rating) {
+                analystHtml = `
+                    <div class="stock-popup-analyst">
+                        <span class="stock-popup-analyst-badge" style="background: ${h.analyst_rating_color}22; color: ${h.analyst_rating_color};">
+                            ${h.analyst_rating}
+                        </span>
+                        ${h.analyst_count ? `<span class="stock-popup-analyst-count">${h.analyst_count} analysts</span>` : ''}
+                    </div>
+                `;
+            } else {
+                analystHtml = '<span style="color: var(--text-muted);">No data</span>';
+            }
+
+            popup.innerHTML = `
+                <div class="stock-popup-header">
+                    <span class="stock-popup-symbol">${h.symbol}</span>
+                    <span class="stock-popup-category" style="background: ${h.category_color || '#6e7681'}22; color: ${h.category_color || '#6e7681'};">
+                        ${h.category_name || 'Uncategorized'}
+                    </span>
+                </div>
+
+                <div class="stock-popup-section">
+                    <div class="stock-popup-title">Analyst Recommendation</div>
+                    ${analystHtml}
+                </div>
+
+                <div class="stock-popup-section">
+                    <div class="stock-popup-title">Valuation</div>
+                    <div class="stock-popup-grid">
+                        <div class="stock-popup-item">
+                            <span class="label">P/E</span>
+                            <span class="value">${formatRatio(h.pe_ratio)}</span>
+                        </div>
+                        <div class="stock-popup-item">
+                            <span class="label">Fwd P/E</span>
+                            <span class="value">${formatRatio(h.forward_pe)}</span>
+                        </div>
+                        <div class="stock-popup-item">
+                            <span class="label">P/S</span>
+                            <span class="value">${formatRatio(h.ps_ratio)}</span>
+                        </div>
+                        <div class="stock-popup-item">
+                            <span class="label">Fwd P/S</span>
+                            <span class="value">${formatRatio(h.forward_ps)}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="stock-popup-section">
+                    <div class="stock-popup-title">Fundamentals</div>
+                    <div class="stock-popup-grid">
+                        <div class="stock-popup-item">
+                            <span class="label">Market Cap</span>
+                            <span class="value">${formatLargeNumber(h.market_cap)}</span>
+                        </div>
+                        <div class="stock-popup-item">
+                            <span class="label">Revenue</span>
+                            <span class="value">${h.market_cap && h.ps_ratio ? formatLargeNumber(h.market_cap / h.ps_ratio) : '-'}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="stock-popup-section">
+                    <div class="stock-popup-title">Your Position</div>
+                    <div class="stock-popup-grid">
+                        <div class="stock-popup-item">
+                            <span class="label">Purchase Price</span>
+                            <span class="value">${h.purchase_price ? '$' + h.purchase_price.toFixed(2) : '-'}</span>
+                        </div>
+                        <div class="stock-popup-item">
+                            <span class="label">Current Price</span>
+                            <span class="value">${h.current_price ? '$' + h.current_price.toFixed(2) : '-'}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Position popup near cursor
+            const rect = event.target.closest('tr').getBoundingClientRect();
+            const popupWidth = 300;
+            const popupHeight = 350;
+
+            let left = event.clientX + 15;
+            let top = event.clientY + 15;
+
+            // Adjust if going off screen
+            if (left + popupWidth > window.innerWidth) {
+                left = event.clientX - popupWidth - 15;
+            }
+            if (top + popupHeight > window.innerHeight) {
+                top = event.clientY - popupHeight - 15;
+            }
+
+            popup.style.left = left + 'px';
+            popup.style.top = top + 'px';
+            popup.classList.add('visible');
+        }
+
+        function hideStockPopup() {
+            stockPopupTimeout = setTimeout(() => {
+                document.getElementById('stockDetailsPopup').classList.remove('visible');
+            }, 100);
         }
 
         let currentAnalysisTicker = null;
@@ -2106,8 +3007,22 @@
         function renderFlatView(holdings) {
             const container = document.getElementById('portfolioContent');
 
+            // Apply symbol filter
+            const filtered = getFilteredHoldings(holdings);
+
+            // Show message if no results
+            if (filtered.length === 0 && symbolFilter) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <p class="text-muted">No holdings match "<strong>${symbolFilter}</strong>"</p>
+                        <button class="btn-analysis secondary" onclick="clearSymbolSearch()" style="margin-top: var(--space-2);">Clear filter</button>
+                    </div>
+                `;
+                return;
+            }
+
             // Sort holdings
-            const sorted = [...holdings].sort((a, b) => {
+            const sorted = [...filtered].sort((a, b) => {
                 let aVal, bVal;
                 switch (sortColumn) {
                     case 'symbol':
@@ -2163,25 +3078,37 @@
                 <table class="data-table sortable-table">
                     <thead>
                         <tr>
+                            ${comparisonModeEnabled ? '<th style="width: 40px;">Select</th>' : ''}
                             <th class="${getSortClass('symbol')}" onclick="sortTable('symbol')">Symbol</th>
-                            <th class="${getSortClass('category')}" onclick="sortTable('category')">Category</th>
                             <th class="${getSortClass('quantity')}" onclick="sortTable('quantity')">Qty</th>
                             <th class="${getSortClass('price')}" onclick="sortTable('price')">Price</th>
                             <th class="${getSortClass('market_value')}" onclick="sortTable('market_value')">Value</th>
                             <th class="${getSortClass('daily_change')}" onclick="sortTable('daily_change')">Today</th>
                             <th class="${getSortClass('gain_loss')}" onclick="sortTable('gain_loss')">Gain</th>
-                            <th>Analyst</th>
                             <th class="${getSortClass('next_earnings')}" onclick="sortTable('next_earnings')">Earnings</th>
                             <th class="${getSortClass('dividend_yield')}" onclick="sortTable('dividend_yield')">Div</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody>
-                        ${sorted.map(h => `
-                            <tr>
-                                <td class="symbol-cell">${h.symbol}${h.tax_exempt ? '<span class="tax-badge" title="Tax Exempt">TE</span>' : ''}</td>
-                                <td><span style="color: ${h.category_color || '#6e7681'};">${h.category_name || 'Uncategorized'}</span></td>
-                                <td>${h.quantity}</td>
+                        ${sorted.map(h => {
+                            const isSelected = selectedForComparison.some(s => s.symbol === h.symbol);
+                            const isDisabled = selectedForComparison.length >= 2 && !isSelected;
+                            return `
+                            <tr class="hoverable-row ${isSelected ? 'row-selected' : ''}">
+                                ${comparisonModeEnabled ? `
+                                <td>
+                                    <input type="checkbox"
+                                        class="comparison-checkbox"
+                                        data-symbol="${h.symbol}"
+                                        data-name="${h.company_name || h.symbol}"
+                                        ${isSelected ? 'checked' : ''}
+                                        ${isDisabled ? 'disabled' : ''}
+                                        onchange="toggleStockSelection('${h.symbol}', '${(h.company_name || h.symbol).replace(/'/g, "\\'")}', this)">
+                                </td>
+                                ` : ''}
+                                <td class="symbol-cell popup-trigger" onmouseenter="showStockPopup('${h.symbol}', event)" onmouseleave="hideStockPopup()">${h.symbol}${h.tax_exempt ? '<span class="tax-badge" title="Tax Exempt">TE</span>' : ''}</td>
+                                <td class="popup-trigger" onmouseenter="showStockPopup('${h.symbol}', event)" onmouseleave="hideStockPopup()">${h.quantity}</td>
                                 <td>${h.current_price ? '$' + h.current_price.toFixed(2) : '-'}</td>
                                 <td>$${h.market_value?.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) || '0'}</td>
                                 <td class="${(h.daily_change_total || 0) >= 0 ? 'text-up' : 'text-down'}">
@@ -2196,33 +3123,23 @@
                                         '<br><span style="font-size:10px;">(' + (h.gain_loss_pct >= 0 ? '+' : '') + (h.gain_loss_pct?.toFixed(1) || '0') + '%)</span>'
                                     : '-'}
                                 </td>
-                                <td>
-                                    ${h.analyst_rating ? `<span style="
-                                        background: ${h.analyst_rating_color}22;
-                                        color: ${h.analyst_rating_color};
-                                        padding: 2px 6px;
-                                        border-radius: 4px;
-                                        font-size: 11px;
-                                        font-weight: 500;
-                                    ">${h.analyst_rating}</span>` : '<span style="color: var(--text-muted);">-</span>'}
-                                </td>
                                 <td class="${h.next_earnings_date ? (isEarningsSoon(h.next_earnings_date) ? 'text-warning' : '') : 'text-muted'}">
                                     ${h.next_earnings_date ? formatEarningsDate(h.next_earnings_date) : '-'}
                                 </td>
                                 <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
                                 <td class="actions-cell">
-                                    <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Analyze with AI">
-                                        🤖 Analyze with AI
+                                    <button class="btn-expand-analysis" onclick="analyzePosition('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Ask the AI Analyst">
+                                        Ask the AI Analyst!
                                     </button>
                                     <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
                                     <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
                                 </td>
                             </tr>
                             <tr class="analysis-row" id="analysis-row-${h.id}">
-                                <td colspan="11">
+                                <td colspan="${comparisonModeEnabled ? '10' : '9'}">
                                     <div class="analysis-container">
                                         <div class="analysis-header">
-                                            <h4>🤖 AI Analysis for ${h.symbol}</h4>
+                                            <h4>AI Analysis for ${h.symbol}</h4>
                                             <button class="btn-analysis secondary" onclick="closeAnalysis(${h.id})">✕ Close</button>
                                         </div>
                                         <div class="analysis-content" id="analysis-content-${h.id}">
@@ -2234,7 +3151,8 @@
                                     </div>
                                 </td>
                             </tr>
-                        `).join('')}
+                        `;
+                        }).join('')}
                     </tbody>
                 </table>
             `;
@@ -2495,16 +3413,31 @@
             activeTooltipIndex = index;
 
             const tooltip = document.getElementById('chartTooltip');
+            const hoverDot = document.getElementById('chartHoverDot');
             const dataPoint = chartDataPoints[index];
 
             if (!dataPoint) {
                 tooltip.classList.remove('visible');
+                hoverDot.classList.remove('visible');
                 return;
+            }
+
+            // Calculate peak value and gap from peak
+            const peakValue = Math.max(...chartDataPoints.map(p => p.stocks_value));
+            const currentValue = dataPoint.stocks_value;
+            const gapFromPeak = ((peakValue - currentValue) / peakValue) * 100;
+            const isAtPeak = gapFromPeak < 0.01; // Within 0.01% is considered at peak
+
+            let peakHtml = '';
+            if (isAtPeak) {
+                peakHtml = `<div class="chart-peak-indicator at-peak">📈 All-time high in this period</div>`;
+            } else {
+                peakHtml = `<div class="chart-peak-indicator below-peak">↓ ${gapFromPeak.toFixed(1)}% below peak ($${peakValue.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})})</div>`;
             }
 
             let holdingsHtml = '';
             if (dataPoint.top_holdings && dataPoint.top_holdings.length > 0) {
-                holdingsHtml = `<div class="chart-tooltip-title">Top Holdings</div>`;
+                holdingsHtml = `<div class="chart-tooltip-title">Top Contributors</div>`;
                 dataPoint.top_holdings.forEach(h => {
                     const changeClass = (h.change_pct || 0) >= 0 ? 'text-up' : 'text-down';
                     const changeSign = (h.change_pct || 0) >= 0 ? '+' : '';
@@ -2525,10 +3458,16 @@
                     <span class="chart-tooltip-date">${formatChartDate(dataPoint.timestamp, 'full')}</span>
                 </div>
                 <div class="chart-tooltip-value">$${dataPoint.stocks_value.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</div>
+                ${peakHtml}
                 ${holdingsHtml}
             `;
 
-            // Position tooltip
+            // Position hover dot at the data point
+            hoverDot.style.left = x + 'px';
+            hoverDot.style.top = y + 'px';
+            hoverDot.classList.add('visible');
+
+            // Position tooltip below the dot
             const chartWrapper = document.querySelector('.chart-wrapper');
             const rect = chartWrapper.getBoundingClientRect();
             const tooltipWidth = 220;
@@ -2537,8 +3476,9 @@
             if (left < 10) left = 10;
             if (left + tooltipWidth > rect.width - 10) left = rect.width - tooltipWidth - 10;
 
+            // Position below the dot with some padding
             tooltip.style.left = left + 'px';
-            tooltip.style.top = Math.max(10, y - 150) + 'px';
+            tooltip.style.top = (y + 20) + 'px';
             tooltip.classList.add('visible');
 
             updateChartDisplay(dataPoint, true);
@@ -2547,6 +3487,7 @@
         function hideChartTooltip() {
             activeTooltipIndex = null;
             document.getElementById('chartTooltip').classList.remove('visible');
+            document.getElementById('chartHoverDot').classList.remove('visible');
             if (chartDataPoints.length > 0) {
                 updateChartDisplay(chartDataPoints[chartDataPoints.length - 1]);
             }

@@ -5,6 +5,7 @@ import time
 import json
 import secrets
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from contextlib import contextmanager
 from urllib.parse import urlparse, urlencode
 from typing import Optional
@@ -2061,6 +2062,47 @@ def get_cached_quotes(symbols):
     return quotes
 
 
+def get_cached_market_data(symbols):
+    """Get cached market data (P/E, market cap, etc.) for multiple symbols from company_market_data.
+    Returns a dict of {symbol: {market_cap, pe_ratio, forward_pe, ps_ratio, forward_ps, revenue, sector, industry}}.
+    """
+    if not symbols:
+        return {}
+
+    market_data = {}
+    with get_db() as conn:
+        if USE_POSTGRES:
+            placeholders = ','.join(['%s' for _ in symbols])
+            rows = conn.execute(f"""
+                SELECT symbol, market_cap, pe_ratio, forward_pe, ps_ratio, forward_ps,
+                       revenue, sector, industry
+                FROM company_market_data
+                WHERE symbol IN ({placeholders})
+            """, tuple(symbols)).fetchall()
+        else:
+            placeholders = ','.join(['?' for _ in symbols])
+            rows = conn.execute(f"""
+                SELECT symbol, market_cap, pe_ratio, forward_pe, ps_ratio, forward_ps,
+                       revenue, sector, industry
+                FROM company_market_data
+                WHERE symbol IN ({placeholders})
+            """, symbols).fetchall()
+
+        for row in rows:
+            market_data[row["symbol"]] = {
+                "market_cap": row["market_cap"],
+                "pe_ratio": row["pe_ratio"],
+                "forward_pe": row["forward_pe"],
+                "ps_ratio": row["ps_ratio"],
+                "forward_ps": row["forward_ps"],
+                "revenue": row["revenue"],
+                "sector": row["sector"],
+                "industry": row["industry"]
+            }
+
+    return market_data
+
+
 # ========== PORTFOLIO SNAPSHOT FUNCTIONS ==========
 
 def calculate_portfolio_value(user_id=1):
@@ -2870,7 +2912,7 @@ async def reset_onboarding(user: dict = Depends(require_auth)):
 
 @app.post("/api/user/reset-all-data")
 async def reset_all_data(request: Request, user: dict = Depends(require_auth)):
-    """Delete all user data and reset onboarding."""
+    """Delete all user data and reset onboarding (legacy endpoint)."""
     data = await request.json()
     confirmation = data.get('confirmation', '')
 
@@ -2917,6 +2959,77 @@ async def reset_all_data(request: Request, user: dict = Depends(require_auth)):
         conn.commit()
 
     return {"success": True, "message": "All data deleted and onboarding reset"}
+
+
+@app.post("/api/user/reset-data")
+async def reset_selected_data(request: Request, user: dict = Depends(require_auth)):
+    """Delete selected categories of user data."""
+    data = await request.json()
+    confirmation = data.get('confirmation', '')
+    categories = data.get('categories', [])
+
+    if confirmation != "CONFIRM DELETE":
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": "Please type 'CONFIRM DELETE' to confirm"}
+        )
+
+    if not categories:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": "No categories selected"}
+        )
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+    user_id = user['id']
+    env_id = user.get('environment_id', 1)
+
+    # Map category names to database tables
+    category_to_tables = {
+        'portfolio': ['portfolio', 'portfolio_uploads'],
+        'real_estate': ['real_estate'],
+        'liabilities': ['liabilities'],
+        'income_sources': ['income_sources'],
+        'expenses': ['expenses'],
+        'journal_entries': ['journal_entries'],
+        'rsu_stock_options': ['rsu_grants', 'stock_options'],
+        'portfolio_snapshots': ['portfolio_snapshots', 'analysis_history']
+    }
+
+    # Human-readable category names for response
+    category_names = {
+        'portfolio': 'Portfolio holdings',
+        'real_estate': 'Real estate properties',
+        'liabilities': 'Liabilities and debts',
+        'income_sources': 'Income sources',
+        'expenses': 'Expenses',
+        'journal_entries': 'Journal entries',
+        'rsu_stock_options': 'RSU grants and stock options',
+        'portfolio_snapshots': 'Portfolio snapshots and history'
+    }
+
+    deleted_categories = []
+
+    with get_db() as conn:
+        for category in categories:
+            if category in category_to_tables:
+                tables = category_to_tables[category]
+                for table in tables:
+                    try:
+                        conn.execute(
+                            f"DELETE FROM {table} WHERE user_id = {placeholder} AND environment_id = {placeholder}",
+                            (user_id, env_id)
+                        )
+                    except Exception as e:
+                        print(f"Error clearing {table}: {e}")
+                deleted_categories.append(category_names.get(category, category))
+        conn.commit()
+
+    return {
+        "success": True,
+        "message": f"Deleted {len(deleted_categories)} categories",
+        "deleted_categories": deleted_categories
+    }
 
 
 @app.get("/api/stocks")
@@ -3728,6 +3841,61 @@ def get_usd_ils_rate():
     return cache["rate"] or 3.7  # Default fallback rate
 
 
+def get_market_status():
+    """Check if major markets are open.
+    Returns dict with status for each market type.
+    """
+    now_utc = datetime.now(ZoneInfo("UTC"))
+
+    # US Markets (NYSE/NASDAQ): 9:30 AM - 4:00 PM ET, Monday-Friday
+    now_et = now_utc.astimezone(ZoneInfo("America/New_York"))
+    us_weekday = now_et.weekday()  # 0=Monday, 6=Sunday
+    us_hour = now_et.hour
+    us_minute = now_et.minute
+    us_time_mins = us_hour * 60 + us_minute
+    us_open = us_weekday < 5 and 570 <= us_time_mins < 960  # 9:30 (570) to 16:00 (960)
+
+    # Tel Aviv Stock Exchange: 9:00 AM - 5:30 PM Israel time, Sunday-Thursday
+    now_israel = now_utc.astimezone(ZoneInfo("Asia/Jerusalem"))
+    israel_weekday = now_israel.weekday()  # 0=Monday, 6=Sunday
+    israel_hour = now_israel.hour
+    israel_minute = now_israel.minute
+    israel_time_mins = israel_hour * 60 + israel_minute
+    # Sunday (6) through Thursday (3)
+    tlv_trading_day = israel_weekday == 6 or israel_weekday < 4
+    tlv_open = tlv_trading_day and 540 <= israel_time_mins < 1050  # 9:00 (540) to 17:30 (1050)
+
+    # Crypto is always open (24/7)
+    crypto_open = True
+
+    return {
+        "us": {"open": us_open, "name": "US Markets", "time": now_et.strftime("%H:%M %Z")},
+        "tlv": {"open": tlv_open, "name": "Tel Aviv", "time": now_israel.strftime("%H:%M %Z")},
+        "crypto": {"open": crypto_open, "name": "Crypto", "time": "24/7"}
+    }
+
+
+def check_portfolio_markets_open(symbols):
+    """Check if any markets relevant to the given portfolio symbols are open.
+    Returns (any_open, market_status).
+    """
+    market_status = get_market_status()
+
+    has_us = any(not s.endswith(".TA") and not s.endswith("-USD") for s in symbols)
+    has_tlv = any(s.endswith(".TA") for s in symbols)
+    has_crypto = any(s.endswith("-USD") for s in symbols)
+
+    any_open = False
+    if has_us and market_status["us"]["open"]:
+        any_open = True
+    if has_tlv and market_status["tlv"]["open"]:
+        any_open = True
+    if has_crypto and market_status["crypto"]["open"]:
+        any_open = True
+
+    return any_open, market_status, {"us": has_us, "tlv": has_tlv, "crypto": has_crypto}
+
+
 def fetch_quote_yahoo(symbol, convert_to_usd=False):
     """Fetch quote using Yahoo Finance API directly (more reliable than yfinance library)."""
     try:
@@ -4425,6 +4593,87 @@ async def delete_category(cat_id: int):
         return {"success": False, "error": str(e)}
 
 
+@app.post("/api/portfolio/refresh")
+async def refresh_portfolio_quotes(request: Request, user: dict = Depends(require_auth)):
+    """Force refresh stock quotes for the user's portfolio.
+    Returns market status and refreshed data.
+    """
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    # Get user's portfolio symbols
+    with get_db() as conn:
+        rows = conn.execute(f"""
+            SELECT DISTINCT symbol FROM portfolio WHERE user_id = {placeholder}
+        """, (user_id,)).fetchall()
+
+    symbols = [row["symbol"] for row in rows]
+
+    if not symbols:
+        return {"success": True, "message": "No holdings to refresh", "refreshed": 0}
+
+    # Check market status
+    any_open, market_status, has_markets = check_portfolio_markets_open(symbols)
+
+    if not any_open:
+        # Build message about which markets are closed
+        closed_markets = []
+        if has_markets["us"]:
+            closed_markets.append(f"US ({market_status['us']['time']})")
+        if has_markets["tlv"]:
+            closed_markets.append(f"Tel Aviv ({market_status['tlv']['time']})")
+        # Crypto is always open, so if we have crypto but no other markets are open, we can still refresh
+
+        # If only crypto, proceed with refresh
+        if has_markets["crypto"] and not has_markets["us"] and not has_markets["tlv"]:
+            any_open = True
+        else:
+            return {
+                "success": False,
+                "markets_closed": True,
+                "message": f"No fresh data available due to markets being closed",
+                "market_status": market_status,
+                "has_markets": has_markets
+            }
+
+    # Fetch fresh quotes for all symbols
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    refreshed_count = 0
+    quotes = {}
+
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = {executor.submit(fetch_quote, s): s for s in symbols}
+        for future in as_completed(futures):
+            symbol = futures[future]
+            try:
+                quote = future.result()
+                if quote and quote.get("price"):
+                    quotes[symbol] = quote
+                    refreshed_count += 1
+                    # Update cache in database
+                    with get_db() as conn:
+                        if USE_POSTGRES:
+                            conn.execute("""
+                                INSERT INTO stock_history (symbol, price, change, change_pct, fetched_at)
+                                VALUES (%s, %s, %s, %s, NOW())
+                            """, (symbol, quote["price"], quote.get("change", 0), quote.get("change_pct", 0)))
+                        else:
+                            conn.execute("""
+                                INSERT INTO stock_history (symbol, price, change, change_pct, fetched_at)
+                                VALUES (?, ?, ?, ?, datetime('now'))
+                            """, (symbol, quote["price"], quote.get("change", 0), quote.get("change_pct", 0)))
+            except Exception as e:
+                print(f"Error refreshing {symbol}: {e}")
+
+    return {
+        "success": True,
+        "refreshed": refreshed_count,
+        "total": len(symbols),
+        "market_status": market_status,
+        "message": f"Refreshed {refreshed_count} of {len(symbols)} quotes"
+    }
+
+
 @app.get("/api/portfolio")
 async def get_portfolio(request: Request, category_id: int = None, user: dict = Depends(require_auth)):
     """Get the user's portfolio with current prices."""
@@ -4490,6 +4739,9 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
 
     # Get cached earnings dates
     earnings_dates = get_cached_earnings_dates(symbols)
+
+    # Get cached market data (P/E, market cap, etc.)
+    market_data_cache = get_cached_market_data(symbols)
 
     # Group by category for summary
     category_totals = {}
@@ -4611,6 +4863,17 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
 
         # Add next earnings date
         item["next_earnings_date"] = earnings_dates.get(item["symbol"])
+
+        # Add market data (P/E, market cap, etc.)
+        mkt_data = market_data_cache.get(item["symbol"], {})
+        item["market_cap"] = mkt_data.get("market_cap")
+        item["pe_ratio"] = mkt_data.get("pe_ratio")
+        item["forward_pe"] = mkt_data.get("forward_pe")
+        item["ps_ratio"] = mkt_data.get("ps_ratio")
+        item["forward_ps"] = mkt_data.get("forward_ps")
+        item["revenue"] = mkt_data.get("revenue")
+        item["sector"] = mkt_data.get("sector")
+        item["industry"] = mkt_data.get("industry")
 
         portfolio.append(item)
 
