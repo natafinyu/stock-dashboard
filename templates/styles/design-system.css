@@ -6,6 +6,21 @@
 
 /* ===== ROOT VARIABLES ===== */
 :root {
+    /* Mobile Breakpoints */
+    --breakpoint-xs: 320px;   /* iPhone SE, small Android */
+    --breakpoint-sm: 428px;   /* iPhone Pro Max, large Android */
+    --breakpoint-md: 768px;   /* Tablets, iPad */
+    --breakpoint-lg: 1024px;  /* Desktop */
+
+    /* Safe Area Insets (iPhone notch/home indicator) */
+    --safe-area-top: env(safe-area-inset-top, 0px);
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-area-left: env(safe-area-inset-left, 0px);
+    --safe-area-right: env(safe-area-inset-right, 0px);
+
+    /* Touch Target Minimum */
+    --touch-target-min: 44px;
+
     /* Color System - Calmer, Premium */
     --bg-base: #0A0B0D;
     --bg-surface: #111214;
@@ -338,6 +353,11 @@ body {
 
 .logout-btn .nav-item-icon {
     color: inherit;
+}
+
+/* Mobile logout - hidden on desktop */
+.mobile-logout {
+    display: none;
 }
 
 /* ===== PAGE HEADER ===== */
@@ -1257,6 +1277,9 @@ body {
         border-right: none;
         border-top: 1px solid var(--border-subtle);
         padding: var(--space-2);
+        padding-bottom: calc(var(--space-2) + var(--safe-area-bottom));
+        background: var(--bg-surface);
+        z-index: 100;
     }
 
     .sidebar-logo,
@@ -1271,6 +1294,7 @@ body {
         padding: 0;
         overflow-x: auto;
         justify-content: space-around;
+        -webkit-overflow-scrolling: touch;
     }
 
     .nav-section {
@@ -1280,16 +1304,88 @@ body {
 
     .nav-item {
         flex-direction: column;
-        padding: var(--space-2);
+        padding: var(--space-2) var(--space-3);
         margin: 0;
         font-size: var(--text-xs);
         gap: var(--space-1);
+        min-width: var(--touch-target-min);
+        min-height: var(--touch-target-min);
+        align-items: center;
+        justify-content: center;
+    }
+
+    .nav-item-icon {
+        width: 24px;
+        height: 24px;
+    }
+
+    /* Mobile Logout Button */
+    .mobile-logout {
+        display: flex !important;
+    }
+
+    .mobile-logout button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-1);
+        padding: var(--space-2) var(--space-3);
+        min-width: var(--touch-target-min);
+        min-height: var(--touch-target-min);
+        background: transparent;
+        border: none;
+        color: var(--text-secondary);
+        font-size: var(--text-xs);
+        cursor: pointer;
+        transition: color var(--transition-fast);
+    }
+
+    .mobile-logout button:hover,
+    .mobile-logout button:active {
+        color: var(--accent-primary);
+    }
+
+    .mobile-logout svg {
+        width: 24px;
+        height: 24px;
     }
 
     .app-main {
         margin-left: 0;
-        margin-bottom: 70px;
+        margin-bottom: calc(70px + var(--safe-area-bottom));
         padding: var(--space-4);
+    }
+}
+
+/* Small mobile adjustments */
+@media (max-width: 428px) {
+    .app-main {
+        padding: var(--space-3);
+    }
+
+    .page-greeting {
+        font-size: var(--text-xl);
+    }
+
+    .page-subtitle {
+        font-size: var(--text-sm);
+    }
+
+    .card {
+        padding: var(--space-4);
+    }
+}
+
+/* Extra small mobile (iPhone SE) */
+@media (max-width: 320px) {
+    .app-main {
+        padding: var(--space-2);
+    }
+
+    .nav-item {
+        padding: var(--space-1) var(--space-2);
+        font-size: 10px;
     }
 }
 

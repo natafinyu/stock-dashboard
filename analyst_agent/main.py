@@ -239,7 +239,7 @@ def is_ai_enabled() -> bool:
             return data.get("value") == "1"
     except Exception as e:
         print(f"Error checking AI config: {e}")
-    return False  # Default to disabled
+    return True  # Default to enabled - if we can't reach config, run analysis anyway
 
 
 def fetch_stock_metadata(ticker: str) -> dict:
@@ -297,6 +297,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount static files for CSS
+from fastapi.staticfiles import StaticFiles
+static_path = Path(__file__).parent / "static"
+if static_path.exists():
+    app.mount("/static", StaticFiles(directory=str(static_path)), name="static")
 
 
 class AnalysisRequest(BaseModel):
@@ -525,7 +531,10 @@ async def execute_approved_analysis(approval_token: str):
         """
         html_content = usage_banner + html_content
 
-    return HTMLResponse(content=html_content)
+    # Wrap in full HTML page with styles
+    full_html = wrap_in_full_page(html_content, ticker)
+
+    return HTMLResponse(content=full_html)
 
 
 @app.get("/token-usage")
@@ -580,265 +589,8 @@ async def analyze_stock_get(ticker: str):
     <html>
     <head>
         <title>{ticker} Analysis - Loading</title>
-        <style>
-            * {{ box-sizing: border-box; }}
-            body {{
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                max-width: 900px;
-                margin: 0 auto;
-                padding: 40px 20px;
-                background: #0d1117;
-                color: #e6edf3;
-                line-height: 1.6;
-            }}
-            .header {{
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-bottom: 30px;
-                padding-bottom: 20px;
-                border-bottom: 1px solid #30363d;
-            }}
-            .ticker-badge {{
-                background: #7C5CFF;
-                color: white;
-                padding: 12px 24px;
-                border-radius: 25px;
-                font-size: 28px;
-                font-weight: bold;
-            }}
-            .loading-container {{
-                background: #161b22;
-                border: 1px solid #30363d;
-                border-radius: 12px;
-                padding: 40px;
-                text-align: center;
-                margin-top: 40px;
-            }}
-            .spinner {{
-                width: 50px;
-                height: 50px;
-                border: 4px solid #30363d;
-                border-top-color: #7C5CFF;
-                border-radius: 50%;
-                animation: spin 1s linear infinite;
-                margin: 0 auto 20px;
-            }}
-            @keyframes spin {{
-                to {{ transform: rotate(360deg); }}
-            }}
-            .status {{
-                font-size: 18px;
-                color: #58a6ff;
-                margin-bottom: 10px;
-            }}
-            .status-detail {{
-                font-size: 14px;
-                color: #8b949e;
-                margin-bottom: 20px;
-            }}
-            .progress-log {{
-                background: #0d1117;
-                border: 1px solid #30363d;
-                border-radius: 8px;
-                padding: 16px;
-                text-align: left;
-                max-height: 300px;
-                overflow-y: auto;
-                font-family: 'SF Mono', Monaco, 'Courier New', monospace;
-                font-size: 13px;
-            }}
-            .log-entry {{
-                padding: 6px 0;
-                border-bottom: 1px solid #21262d;
-                display: flex;
-                align-items: flex-start;
-                gap: 10px;
-            }}
-            .log-entry:last-child {{
-                border-bottom: none;
-            }}
-            .log-icon {{
-                flex-shrink: 0;
-                width: 18px;
-                height: 18px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }}
-            .log-icon.searching {{
-                color: #58a6ff;
-            }}
-            .log-icon.found {{
-                color: #7ee787;
-            }}
-            .log-icon.warning {{
-                color: #f0883e;
-            }}
-            .log-icon.processing {{
-                color: #a371f7;
-            }}
-            .log-text {{
-                flex: 1;
-                color: #8b949e;
-            }}
-            .log-text.highlight {{
-                color: #e6edf3;
-            }}
-            .log-spinner {{
-                width: 14px;
-                height: 14px;
-                border: 2px solid #30363d;
-                border-top-color: #58a6ff;
-                border-radius: 50%;
-                animation: spin 0.8s linear infinite;
-            }}
-            .error-container {{
-                background: #2d1f1f;
-                border: 1px solid #f85149;
-                border-radius: 12px;
-                padding: 40px;
-                text-align: center;
-                display: none;
-            }}
-            /* Result content styles */
-            .card {{
-                background: #161b22;
-                border: 1px solid #30363d;
-                border-radius: 12px;
-                padding: 24px;
-                margin-bottom: 20px;
-            }}
-            .card h2 {{
-                color: #58a6ff;
-                margin: 0 0 16px 0;
-                font-size: 18px;
-                border-bottom: 1px solid #30363d;
-                padding-bottom: 10px;
-            }}
-            .direction-card {{
-                text-align: center;
-            }}
-            .direction-badge {{
-                display: inline-block;
-                padding: 20px 50px;
-                border-radius: 12px;
-                font-size: 32px;
-                font-weight: bold;
-                margin: 10px 0;
-            }}
-            .confidence {{
-                color: #8b949e;
-                font-size: 14px;
-            }}
-            table {{
-                width: 100%;
-                border-collapse: collapse;
-            }}
-            th, td {{
-                padding: 12px;
-                text-align: left;
-                border-bottom: 1px solid #30363d;
-            }}
-            th {{
-                color: #8b949e;
-                font-weight: 500;
-                font-size: 12px;
-                text-transform: uppercase;
-            }}
-            td {{
-                font-family: monospace;
-            }}
-            .growth-grid {{
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 16px;
-            }}
-            .growth-item {{
-                background: #0d1117;
-                padding: 16px;
-                border-radius: 8px;
-                text-align: center;
-            }}
-            .growth-label {{
-                display: block;
-                color: #8b949e;
-                font-size: 12px;
-                margin-bottom: 8px;
-            }}
-            .growth-value {{
-                font-size: 24px;
-                font-weight: bold;
-                color: #7ee787;
-            }}
-            .market-grid {{
-                display: grid;
-                grid-template-columns: repeat(4, 1fr);
-                gap: 16px;
-            }}
-            .market-item {{
-                background: #0d1117;
-                padding: 16px;
-                border-radius: 8px;
-                text-align: center;
-            }}
-            .market-label {{
-                display: block;
-                color: #8b949e;
-                font-size: 12px;
-                margin-bottom: 8px;
-            }}
-            .market-value {{
-                font-size: 20px;
-                font-weight: bold;
-                color: #58a6ff;
-            }}
-            ul {{
-                margin: 0;
-                padding-left: 20px;
-            }}
-            li {{
-                margin: 8px 0;
-            }}
-            ul.risks li {{
-                color: #f85149;
-            }}
-            ul.limitations li {{
-                color: #8b949e;
-            }}
-            ul.docs li {{
-                color: #58a6ff;
-            }}
-            a {{
-                color: #58a6ff;
-                text-decoration: none;
-            }}
-            a:hover {{
-                text-decoration: underline;
-            }}
-            .timestamp {{
-                color: #8b949e;
-                font-size: 12px;
-                text-align: center;
-                margin-top: 30px;
-                padding-top: 20px;
-                border-top: 1px solid #30363d;
-            }}
-            pre {{
-                background: #0d1117;
-                padding: 16px;
-                border-radius: 8px;
-                overflow-x: auto;
-                font-size: 12px;
-            }}
-            .error-container h2 {{
-                color: #f85149;
-                margin-bottom: 15px;
-            }}
-            .error-container p {{
-                color: #f0883e;
-            }}
-        </style>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="stylesheet" href="/static/styles/analyst.css">
     </head>
     <body>
         <div class="header">
@@ -1164,6 +916,25 @@ async def analyze_stock_stream(ticker: str):
     )
 
 
+def wrap_in_full_page(html_content: str, ticker: str) -> str:
+    """Wrap HTML content in a full page with proper styles."""
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+    <title>{ticker} Analysis</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/static/styles/analyst.css">
+</head>
+<body>
+    <div class="header">
+        <span class="ticker-badge">{ticker}</span>
+        <span style="color: #8b949e;">AnalystAgent Report</span>
+    </div>
+    {html_content}
+</body>
+</html>"""
+
+
 def build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis):
     """Build the HTML content for analysis results."""
     from datetime import datetime
@@ -1254,6 +1025,63 @@ def build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis):
                 </tr>
                 """
 
+            # Build balance sheet HTML
+            balance_sheet_html = ""
+            has_balance_sheet_data = False
+            for m in metrics:
+                bs = m.get("balance_sheet", {})
+                if bs and (bs.get("total_assets", {}).get("value") or bs.get("total_liabilities", {}).get("value")):
+                    has_balance_sheet_data = True
+                    break
+
+            def format_bs_value(data):
+                val = data.get("value") if data else None
+                if val is None:
+                    return "N/A"
+                unit = data.get("unit", "millions")
+                if unit == "billions":
+                    return f"${val:.1f}B"
+                else:
+                    return f"${val:.0f}M"
+
+            if has_balance_sheet_data:
+                for m in metrics:
+                    q = m.get("quarter", "N/A")
+                    bs = m.get("balance_sheet", {})
+                    total_assets = bs.get("total_assets", {})
+                    total_liab = bs.get("total_liabilities", {})
+                    equity = bs.get("shareholders_equity", {})
+                    as_of = bs.get("as_of_date", "")
+
+                    assets_str = format_bs_value(total_assets)
+                    liab_str = format_bs_value(total_liab)
+                    equity_str = format_bs_value(equity)
+
+                    balance_sheet_html += f"""
+                    <tr>
+                        <td>{q}</td>
+                        <td>{assets_str}</td>
+                        <td>{liab_str}</td>
+                        <td>{equity_str}</td>
+                        <td style="font-size: 0.85em; color: #8b949e;">{as_of}</td>
+                    </tr>
+                    """
+
+            # Build balance sheet card HTML
+            balance_sheet_card = ""
+            if has_balance_sheet_data:
+                balance_sheet_card = f"""
+        <div class="card">
+            <h2>Balance Sheet</h2>
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>Quarter</th><th>Total Assets</th><th>Total Liabilities</th><th>Equity</th><th>As Of</th></tr></thead>
+                    <tbody>{balance_sheet_html}</tbody>
+                </table>
+            </div>
+        </div>
+        """
+
             rationale_html = "".join([f"<li>{r}</li>" for r in assessment.get("rationale", [])])
             risks_html = "".join([f"<li>{r}</li>" for r in assessment.get("key_risks", [])])
             limitations_html = "".join([f"<li>{r}</li>" for r in assessment.get("limitations", [])])
@@ -1333,11 +1161,14 @@ def build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis):
         </div>
         <div class="card">
             <h2>Quarterly Metrics</h2>
-            <table>
-                <thead><tr><th>Quarter</th><th>Revenue</th><th>Net Income</th><th>Free Cash Flow</th><th>CapEx</th></tr></thead>
-                <tbody>{metrics_html}</tbody>
-            </table>
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>Quarter</th><th>Revenue</th><th>Net Income</th><th>Free Cash Flow</th><th>CapEx</th></tr></thead>
+                    <tbody>{metrics_html}</tbody>
+                </table>
+            </div>
         </div>
+        {balance_sheet_card}
         <div class="card">
             <h2>Growth (Last 2 Quarters)</h2>
             <div class="growth-grid">
@@ -1476,5 +1307,157 @@ async def analyze_stock_data(ticker: str):
 
     # Build HTML content using the helper function
     html_content = build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis)
+
+    return HTMLResponse(content=html_content)
+
+
+@app.get("/compare/{ticker1}/{ticker2}")
+async def compare_stocks(ticker1: str, ticker2: str):
+    """Compare two stocks side by side. Mobile view uses tabs to switch between stocks."""
+    from fastapi.responses import HTMLResponse
+
+    ticker1 = ticker1.upper()
+    ticker2 = ticker2.upper()
+
+    # Fetch market data for both stocks
+    stock1_meta = fetch_stock_metadata(ticker1)
+    stock2_meta = fetch_stock_metadata(ticker2)
+
+    def format_number(val, prefix="", suffix=""):
+        if val is None:
+            return "N/A"
+        if isinstance(val, float):
+            if val >= 1_000_000_000_000:
+                return f"{prefix}{val/1_000_000_000_000:.2f}T{suffix}"
+            elif val >= 1_000_000_000:
+                return f"{prefix}{val/1_000_000_000:.2f}B{suffix}"
+            elif val >= 1_000_000:
+                return f"{prefix}{val/1_000_000:.2f}M{suffix}"
+            else:
+                return f"{prefix}{val:,.2f}{suffix}"
+        return f"{prefix}{val}{suffix}"
+
+    def compare_values(val1, val2, higher_is_better=True):
+        """Returns (winner1, winner2) booleans"""
+        if val1 is None or val2 is None:
+            return False, False
+        if higher_is_better:
+            return val1 > val2, val2 > val1
+        else:
+            return val1 < val2, val2 < val1
+
+    # Extract metrics for comparison
+    metrics = [
+        ("Stock Price", "price", "$", "", True),
+        ("Market Cap", "market_cap", "$", "", True),
+        ("P/E Ratio", "pe_ratio", "", "", False),  # Lower is better
+        ("P/S Ratio", "ps_ratio", "", "", False),  # Lower is better
+        ("Forward P/E", "forward_pe", "", "", False),  # Lower is better
+        ("Dividend Yield", "dividend_yield", "", "%", True),
+        ("52W High", "fifty_two_week_high", "$", "", True),
+        ("52W Low", "fifty_two_week_low", "$", "", False),
+    ]
+
+    comparison_rows = ""
+    for label, key, prefix, suffix, higher_is_better in metrics:
+        val1 = stock1_meta.get(key)
+        val2 = stock2_meta.get(key)
+        w1, w2 = compare_values(val1, val2, higher_is_better)
+        winner1_class = "winner" if w1 else ""
+        winner2_class = "winner" if w2 else ""
+
+        comparison_rows += f"""
+        <div class="compare-metric-row">
+            <div class="compare-metric {winner1_class}">
+                <span class="label">{label}</span>
+                <span class="value">{format_number(val1, prefix, suffix)}</span>
+            </div>
+            <div class="compare-metric {winner2_class}">
+                <span class="label">{label}</span>
+                <span class="value">{format_number(val2, prefix, suffix)}</span>
+            </div>
+        </div>
+        """
+
+    html_content = f"""<!DOCTYPE html>
+<html>
+<head>
+    <title>{ticker1} vs {ticker2} - Comparison</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/static/styles/analyst.css">
+</head>
+<body>
+    <!-- Mobile Tab Bar -->
+    <div class="mobile-tabs" id="mobileTabs">
+        <button class="active" onclick="showColumn(0)">{ticker1}</button>
+        <button onclick="showColumn(1)">{ticker2}</button>
+    </div>
+
+    <!-- Desktop Header -->
+    <div class="compare-header">
+        <span class="ticker-badge">{ticker1}</span>
+        <span style="color: #8b949e; font-size: 24px;">vs</span>
+        <span class="ticker-badge">{ticker2}</span>
+    </div>
+
+    <div class="card">
+        <h2>Market Data Comparison</h2>
+        {comparison_rows}
+    </div>
+
+    <div class="card" style="text-align: center;">
+        <p style="color: #8b949e;">
+            For detailed analysis, view individual reports:
+        </p>
+        <p>
+            <a href="/api/analyst/analyze/{ticker1}" style="margin-right: 20px;">{ticker1} Full Report</a>
+            <a href="/api/analyst/analyze/{ticker2}">{ticker2} Full Report</a>
+        </p>
+    </div>
+
+    <div class="timestamp">
+        Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Not investment advice
+    </div>
+
+    <script>
+        function showColumn(index) {{
+            const tabs = document.querySelectorAll('.mobile-tabs button');
+            tabs.forEach((tab, i) => {{
+                tab.classList.toggle('active', i === index);
+            }});
+
+            const metrics = document.querySelectorAll('.compare-metric-row');
+            metrics.forEach(row => {{
+                const items = row.querySelectorAll('.compare-metric');
+                items.forEach((item, i) => {{
+                    if (window.innerWidth <= 768) {{
+                        item.style.display = i === index ? 'block' : 'none';
+                    }} else {{
+                        item.style.display = 'block';
+                    }}
+                }});
+            }});
+        }}
+
+        // Handle window resize
+        window.addEventListener('resize', () => {{
+            if (window.innerWidth > 768) {{
+                document.querySelectorAll('.compare-metric').forEach(item => {{
+                    item.style.display = 'block';
+                }});
+            }} else {{
+                const activeTab = document.querySelector('.mobile-tabs button.active');
+                const index = Array.from(document.querySelectorAll('.mobile-tabs button')).indexOf(activeTab);
+                showColumn(index);
+            }}
+        }});
+
+        // Initialize mobile view
+        if (window.innerWidth <= 768) {{
+            showColumn(0);
+        }}
+    </script>
+</body>
+</html>"""
 
     return HTMLResponse(content=html_content)

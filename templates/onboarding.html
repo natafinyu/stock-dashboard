@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Welcome to wealthOS</title>
     <link rel="stylesheet" href="/static/styles/design-system.css">
+    <link rel="stylesheet" href="/static/styles/mobile.css">
     <style>
         /* Onboarding Layout - Full Page, No Sidebar */
         body {
@@ -529,6 +530,73 @@
         @media (max-width: 768px) {
             .mobile-progress {
                 display: block;
+            }
+        }
+
+        /* Enhanced Mobile Responsive Styles */
+        @media (max-width: 428px) {
+            .onboarding-header {
+                padding: var(--space-3) var(--space-4);
+            }
+            .header-content {
+                flex-direction: column;
+                gap: var(--space-2);
+            }
+            .progress-container {
+                display: none;
+            }
+            .onboarding-main {
+                padding: var(--space-4);
+            }
+            .onboarding-content {
+                padding: var(--space-4);
+            }
+            .welcome-cards {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: var(--space-3);
+            }
+            .welcome-card {
+                padding: var(--space-3);
+            }
+            .welcome-card-icon {
+                font-size: 24px;
+            }
+            .welcome-card-title {
+                font-size: var(--text-sm);
+            }
+            .step-title {
+                font-size: var(--text-xl);
+            }
+            .type-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: var(--space-3);
+            }
+            .type-card {
+                padding: var(--space-3);
+            }
+            .step-actions {
+                flex-direction: column;
+                gap: var(--space-3);
+            }
+            .step-actions .btn {
+                width: 100%;
+            }
+            .form-group input,
+            .form-group select,
+            .form-group textarea {
+                font-size: 16px;
+            }
+        }
+
+        @media (max-width: 320px) {
+            .welcome-cards {
+                grid-template-columns: 1fr !important;
+            }
+            .type-grid {
+                grid-template-columns: 1fr !important;
+            }
+            .welcome-title {
+                font-size: var(--text-xl);
             }
         }
     </style>

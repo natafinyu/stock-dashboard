@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Portfolio - wealthOS</title>
     <link rel="stylesheet" href="/static/styles/design-system.css">
+    <link rel="stylesheet" href="/static/styles/mobile.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         /* Shadow Mode Banner */
@@ -1406,6 +1407,329 @@
             opacity: 0;
             margin-top: 0;
         }
+
+        /* ===== MOBILE RESPONSIVE STYLES ===== */
+        /* Mobile card view for holdings */
+        .mobile-holdings-list {
+            display: none;
+        }
+
+        .mobile-holding-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+            margin-bottom: var(--space-3);
+        }
+
+        .mobile-holding-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: var(--space-3);
+        }
+
+        .mobile-holding-symbol {
+            font-weight: var(--font-bold);
+            color: var(--accent-primary);
+            font-size: var(--text-lg);
+        }
+
+        .mobile-holding-value {
+            text-align: right;
+        }
+
+        .mobile-holding-value .value {
+            font-size: var(--text-xl);
+            font-weight: var(--font-bold);
+            color: var(--text-primary);
+        }
+
+        .mobile-holding-value .change {
+            font-size: var(--text-sm);
+        }
+
+        .mobile-holding-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: var(--space-2);
+            padding: var(--space-3) 0;
+            border-top: 1px solid var(--border-subtle);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .mobile-holding-stat {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .mobile-holding-stat .label {
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .mobile-holding-stat .value {
+            font-size: var(--text-sm);
+            color: var(--text-primary);
+            font-weight: var(--font-medium);
+        }
+
+        .mobile-holding-actions {
+            display: flex;
+            gap: var(--space-2);
+            margin-top: var(--space-3);
+        }
+
+        .mobile-holding-actions button {
+            flex: 1;
+            min-height: var(--touch-target-min);
+            padding: var(--space-2);
+            font-size: var(--text-sm);
+        }
+
+        /* Expandable analysis in mobile card */
+        .mobile-holding-analysis {
+            display: none;
+            margin-top: var(--space-3);
+            padding-top: var(--space-3);
+            border-top: 1px solid var(--border-subtle);
+        }
+
+        .mobile-holding-card.expanded .mobile-holding-analysis {
+            display: block;
+        }
+
+        @media (max-width: 768px) {
+            /* Prevent horizontal scroll */
+            .app-main {
+                overflow-x: hidden;
+                max-width: 100vw;
+            }
+
+            /* Show mobile cards, hide desktop table */
+            .mobile-holdings-list {
+                display: block;
+            }
+
+            .desktop-holdings-table {
+                display: none;
+            }
+
+            /* Summary cards responsive */
+            .summary-cards {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: var(--space-3);
+            }
+
+            /* Main grid stacking */
+            .main-grid {
+                grid-template-columns: 1fr !important;
+            }
+
+            /* Portfolio History Chart - Mobile optimized */
+            .history-chart-card {
+                padding: var(--space-3);
+                margin-left: calc(-1 * var(--space-4));
+                margin-right: calc(-1 * var(--space-4));
+                border-radius: 0;
+                border-left: none;
+                border-right: none;
+            }
+
+            .history-chart-card > div:first-child {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: var(--space-3);
+            }
+
+            /* Chart wrapper - allow touch interaction without page scroll */
+            .chart-wrapper {
+                touch-action: pan-x pinch-zoom;
+                height: 220px !important;
+            }
+
+            .chart-wrapper canvas {
+                touch-action: pan-x pinch-zoom;
+            }
+
+            /* Time range buttons - horizontal scroll on mobile */
+            .time-range-btns {
+                display: flex;
+                gap: var(--space-2);
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: var(--space-2);
+                margin-bottom: calc(-1 * var(--space-2));
+            }
+
+            .time-btn {
+                min-height: var(--touch-target-min);
+                min-width: var(--touch-target-min);
+                padding: var(--space-2) var(--space-3);
+                flex-shrink: 0;
+            }
+
+            /* Chart value display */
+            #chartValueDisplay {
+                margin-bottom: var(--space-2) !important;
+            }
+
+            #chartCurrentValue {
+                font-size: var(--text-xl) !important;
+            }
+
+            /* Comparison modal fullscreen */
+            .comparison-modal {
+                max-width: 100%;
+                border-radius: 0;
+            }
+
+            .comparison-content {
+                grid-template-columns: 1fr;
+            }
+
+            .comparison-panel {
+                border-right: none;
+                border-bottom: 1px solid var(--border-subtle);
+            }
+
+            /* Floating compare button positioning */
+            .compare-floating-btn {
+                bottom: calc(70px + var(--safe-area-bottom) + 10px);
+                right: 16px;
+                padding: 12px 20px;
+                font-size: var(--text-sm);
+            }
+
+            /* Analyst modal fullscreen */
+            .analyst-modal {
+                width: 100vw;
+                height: 100vh;
+                max-width: 100%;
+                max-height: 100%;
+                border-radius: 0;
+            }
+
+            /* Modal responsive */
+            .modal {
+                width: 95%;
+                max-width: 95%;
+            }
+
+            /* History chart responsive */
+            .history-stats {
+                flex-direction: column;
+                gap: var(--space-2);
+            }
+
+            /* Filter/search section */
+            .symbol-search-input {
+                width: 100% !important;
+            }
+
+            .symbol-search-input:focus {
+                width: 100% !important;
+            }
+
+            /* Cards full width */
+            .card {
+                border-radius: var(--radius-md);
+            }
+        }
+
+        @media (max-width: 480px) {
+            /* iPhone Pro Max and similar large phones */
+            .app-main {
+                padding: var(--space-3) !important;
+            }
+
+            /* Summary cards - 2 columns on Pro Max, fits better */
+            .summary-cards {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: var(--space-2);
+            }
+
+            .summary-card {
+                padding: var(--space-3);
+            }
+
+            .summary-card .value {
+                font-size: var(--text-lg);
+            }
+
+            .summary-card .label {
+                font-size: 10px;
+            }
+
+            /* Chart adjustments */
+            .chart-wrapper {
+                height: 200px !important;
+            }
+
+            #chartCurrentValue {
+                font-size: var(--text-lg) !important;
+            }
+
+            #chartChangeValue {
+                font-size: var(--text-xs) !important;
+                display: block;
+                margin-left: 0 !important;
+                margin-top: var(--space-1);
+            }
+
+            /* Holdings cards */
+            .mobile-holding-stats {
+                grid-template-columns: repeat(2, 1fr);
+                gap: var(--space-2);
+            }
+
+            .mobile-holding-card {
+                padding: var(--space-3);
+            }
+
+            .mobile-holding-header {
+                flex-wrap: wrap;
+                gap: var(--space-2);
+            }
+
+            /* Page header */
+            .page-greeting {
+                font-size: var(--text-lg) !important;
+            }
+
+            .page-subtitle {
+                font-size: var(--text-xs) !important;
+            }
+        }
+
+        @media (max-width: 375px) {
+            /* Smaller iPhones - single column */
+            .summary-cards {
+                grid-template-columns: 1fr !important;
+            }
+
+            .mobile-holding-stats {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Desktop table wrapper for horizontal scroll if needed */
+        .desktop-holdings-table {
+            width: 100%;
+        }
+
+        @media (min-width: 769px) and (max-width: 1200px) {
+            .desktop-holdings-table {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+
+            .desktop-holdings-table table {
+                min-width: 900px;
+            }
+        }
     </style>
 </head>
 <body>
@@ -1500,6 +1824,19 @@
                         </span>
                         Journal
                     </a>
+                </div>
+                <!-- Mobile Logout Button -->
+                <div class="nav-section mobile-logout">
+                    <form action="/auth/logout" method="POST" style="margin: 0;">
+                        <button type="submit">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                <polyline points="16 17 21 12 16 7"></polyline>
+                                <line x1="21" y1="12" x2="9" y2="12"></line>
+                            </svg>
+                            Logout
+                        </button>
+                    </form>
                 </div>
             </nav>
             <div class="sidebar-footer">
@@ -2537,7 +2874,81 @@
                 `;
             }
 
-            container.innerHTML = html;
+            // Wrap desktop table in container
+            const desktopHtml = `<div class="desktop-holdings-table">${html}</div>`;
+
+            // Generate mobile card view
+            const mobileCards = generateMobileCards(filteredHoldings);
+
+            container.innerHTML = desktopHtml + mobileCards;
+        }
+
+        // Generate mobile-friendly card view for holdings
+        function generateMobileCards(holdings) {
+            if (holdings.length === 0) return '';
+
+            const cardsHtml = holdings.map(h => {
+                const gainLossClass = (h.gain_loss || 0) >= 0 ? 'text-up' : 'text-down';
+                const dailyChangeClass = (h.daily_change_total || 0) >= 0 ? 'text-up' : 'text-down';
+
+                return `
+                    <div class="mobile-holding-card" id="mobile-card-${h.id}">
+                        <div class="mobile-holding-header">
+                            <div>
+                                <div class="mobile-holding-symbol">${h.symbol}${h.tax_exempt ? '<span class="tax-badge">TE</span>' : ''}</div>
+                                <div style="font-size: var(--text-xs); color: var(--text-tertiary);">${h.company_name || h.category_name || 'Stock'}</div>
+                            </div>
+                            <div class="mobile-holding-value">
+                                <div class="value">$${h.market_value?.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) || '0'}</div>
+                                <div class="change ${gainLossClass}">
+                                    ${h.gain_loss !== null && h.gain_loss !== undefined ?
+                                        (h.gain_loss >= 0 ? '+' : '') + '$' + h.gain_loss.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) +
+                                        ' (' + (h.gain_loss_pct >= 0 ? '+' : '') + (h.gain_loss_pct?.toFixed(1) || '0') + '%)'
+                                    : '-'}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mobile-holding-stats">
+                            <div class="mobile-holding-stat">
+                                <span class="label">Qty</span>
+                                <span class="value">${h.quantity}</span>
+                            </div>
+                            <div class="mobile-holding-stat">
+                                <span class="label">Price</span>
+                                <span class="value">${h.current_price ? '$' + h.current_price.toFixed(2) : '-'}</span>
+                            </div>
+                            <div class="mobile-holding-stat">
+                                <span class="label">Today</span>
+                                <span class="value ${dailyChangeClass}">
+                                    ${h.daily_change_total !== null && h.daily_change_total !== undefined ?
+                                        (h.daily_change_total >= 0 ? '+' : '-') + '$' + Math.abs(h.daily_change_total).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})
+                                    : '-'}
+                                </span>
+                            </div>
+                            <div class="mobile-holding-stat">
+                                <span class="label">Div Yield</span>
+                                <span class="value ${h.dividend_yield > 0 ? 'text-up' : ''}">${h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</span>
+                            </div>
+                        </div>
+                        <div class="mobile-holding-actions">
+                            <button class="btn btn-secondary" onclick="analyzePosition('${h.symbol}', ${h.id})" style="flex: 2;">
+                                Analyze
+                            </button>
+                            <button class="btn btn-ghost" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">
+                                Edit
+                            </button>
+                            <button class="btn btn-ghost" style="color: var(--semantic-down);" onclick="deleteHolding(${h.id})">
+                                Delete
+                            </button>
+                        </div>
+                        <div class="mobile-holding-analysis" id="mobile-analysis-${h.id}">
+                            <div class="analysis-content" id="mobile-analysis-content-${h.id}"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            return `<div class="mobile-holdings-list">${cardsHtml}</div>`;
         }
 
         function toggleFlatView() {
@@ -2914,6 +3325,9 @@
                     return;
                 }
 
+                // Save the token before closing modal (which clears it)
+                const tokenToExecute = pendingApprovalToken;
+
                 // Close approval modal and open analyst modal
                 closeCostApprovalModal();
 
@@ -2923,7 +3337,7 @@
 
                 symbolEl.textContent = currentAnalysisTicker;
                 // Load via execute endpoint (with the approved token)
-                iframe.src = `/api/analyst/execute/${pendingApprovalToken}`;
+                iframe.src = `/api/analyst/execute/${tokenToExecute}`;
                 modal.classList.add('show');
 
             } catch (error) {
@@ -3476,7 +3890,13 @@
                 </table>
             `;
 
-            container.innerHTML = html;
+            // Wrap desktop table in container
+            const desktopHtml = `<div class="desktop-holdings-table">${html}</div>`;
+
+            // Generate mobile card view
+            const mobileCards = generateMobileCards(sorted);
+
+            container.innerHTML = desktopHtml + mobileCards;
         }
 
         function updateCategoryChart(byCategory) {
