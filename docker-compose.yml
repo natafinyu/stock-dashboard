@@ -11,9 +11,18 @@ services:
       - FINNHUB_API_KEY=${FINNHUB_API_KEY}
       - SECRET_KEY=${SECRET_KEY:-change-this-in-production}
       - BASE_URL=${BASE_URL:-http://44.213.70.59:8000}
+      - OPPORTUNITY_ANALYZER_URL=http://opportunity-analyzer:8002
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  opportunity-analyzer:
+    build: ./opportunity_analyzer
+    ports:
+      - "8002:8002"
+    environment:
+      - FINNHUB_API_KEY=${FINNHUB_API_KEY}
     restart: unless-stopped
 
   db:
