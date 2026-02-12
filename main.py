@@ -895,6 +895,24 @@ def init_db():
             ON stock_analyses(user_id, ticker)
         """)
 
+        # ========== STOCK ANALYSES JSON CACHE (for iOS app) ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS stock_analyses_json (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                ticker TEXT NOT NULL,
+                analysis_json TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                UNIQUE(user_id, ticker)
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_stock_analyses_json_user_ticker
+            ON stock_analyses_json(user_id, ticker)
+        """)
+
         # ========== EXPENSES ==========
         conn.execute(sql_for_db("""
             CREATE TABLE IF NOT EXISTS expenses (
@@ -2554,6 +2572,158 @@ async def auth_logout(request: Request):
     return response
 
 
+# =============================================================================
+# JSON API Auth Endpoints (for mobile apps)
+# =============================================================================
+
+@app.post("/api/auth/login")
+async def api_auth_login(request: Request):
+    """JSON API: Authenticate user with email/password."""
+    try:
+        data = await request.json()
+    except:
+        return JSONResponse(status_code=400, content={"success": False, "message": "Invalid JSON"})
+
+    email = data.get("email", "").strip().lower()
+    password = data.get("password", "")
+
+    if not email or not password:
+        return JSONResponse(status_code=400, content={"success": False, "message": "Email and password required"})
+
+    # Get user
+    user = get_user_by_email(email)
+
+    if not user or not user.get('password_hash'):
+        return JSONResponse(status_code=401, content={"success": False, "message": "Invalid email or password"})
+
+    if not verify_password(password, user['password_hash']):
+        return JSONResponse(status_code=401, content={"success": False, "message": "Invalid email or password"})
+
+    if not user.get('is_active'):
+        return JSONResponse(status_code=401, content={"success": False, "message": "Your account has been deactivated"})
+
+    # Create session
+    token = create_session(user['id'])
+    update_last_login(user['id'])
+
+    # Build user response
+    created_at = user.get('created_at')
+    if created_at and hasattr(created_at, 'isoformat'):
+        created_at = created_at.isoformat()
+
+    user_data = {
+        "id": user['id'],
+        "email": user['email'],
+        "display_name": user.get('display_name'),
+        "avatar_url": user.get('avatar_url'),
+        "created_at": str(created_at) if created_at else None
+    }
+
+    response = JSONResponse(content={"success": True, "user": user_data, "message": "Login successful"})
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        max_age=SESSION_EXPIRY_DAYS * 24 * 60 * 60,
+        samesite="lax"
+    )
+    return response
+
+
+@app.post("/api/auth/signup")
+async def api_auth_signup(request: Request):
+    """JSON API: Register a new user."""
+    try:
+        data = await request.json()
+    except:
+        return JSONResponse(status_code=400, content={"success": False, "message": "Invalid JSON"})
+
+    email = data.get("email", "").strip().lower()
+    password = data.get("password", "")
+    display_name = data.get("display_name", "").strip() or None
+
+    if not email or not password:
+        return JSONResponse(status_code=400, content={"success": False, "message": "Email and password required"})
+
+    if len(password) < 8:
+        return JSONResponse(status_code=400, content={"success": False, "message": "Password must be at least 8 characters"})
+
+    # Check if email already exists
+    existing = get_user_by_email(email)
+    if existing:
+        return JSONResponse(status_code=400, content={"success": False, "message": "Email already registered"})
+
+    # Create user
+    password_hash = hash_password(password)
+    try:
+        user_id = create_user(email, password_hash, display_name)
+
+        # Auto-login after registration
+        token = create_session(user_id)
+        update_last_login(user_id)
+
+        user_data = {
+            "id": user_id,
+            "email": email,
+            "display_name": display_name,
+            "avatar_url": None,
+            "created_at": None
+        }
+
+        response = JSONResponse(content={"success": True, "user": user_data, "message": "Account created successfully"})
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            httponly=True,
+            max_age=SESSION_EXPIRY_DAYS * 24 * 60 * 60,
+            samesite="lax"
+        )
+        return response
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "message": f"Registration failed: {str(e)}"})
+
+
+@app.post("/api/auth/logout")
+async def api_auth_logout(request: Request):
+    """JSON API: Log out the current user."""
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if token:
+        revoke_session(token)
+
+    response = JSONResponse(content={"success": True, "message": "Logged out successfully"})
+    response.delete_cookie(SESSION_COOKIE_NAME)
+    response.delete_cookie(key=SHADOW_COOKIE_NAME, path="/", samesite="lax")
+    return response
+
+
+@app.get("/api/auth/me")
+async def api_auth_me(request: Request):
+    """JSON API: Get current authenticated user."""
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        return JSONResponse(status_code=401, content={"error": "Not authenticated"})
+
+    user_id = get_user_from_session(token)
+    if not user_id:
+        return JSONResponse(status_code=401, content={"error": "Session expired"})
+
+    user = get_user_by_id(user_id)
+    if not user:
+        return JSONResponse(status_code=401, content={"error": "User not found"})
+
+    created_at = user.get('created_at')
+    if created_at and hasattr(created_at, 'isoformat'):
+        created_at = created_at.isoformat()
+
+    return {
+        "id": user['id'],
+        "email": user['email'],
+        "display_name": user.get('display_name'),
+        "avatar_url": user.get('avatar_url'),
+        "created_at": str(created_at) if created_at else None
+    }
+
+
 @app.get("/auth/verify/{token}")
 async def auth_verify_email(request: Request, token: str):
     """Verify email address from link."""
@@ -3559,6 +3729,47 @@ async def clear_query_logs():
     """Clear all query logs."""
     query_logger.clear()
     return {"success": True, "message": "Query logs cleared"}
+
+
+@app.post("/api/admin/seed-analysis-cache")
+async def seed_analysis_cache(request: Request):
+    """Seed the analysis JSON cache with mock data for testing."""
+    body = await request.json()
+    ticker = body.get("ticker", "").upper()
+    user_email = body.get("user_email")
+    analysis_data = body.get("analysis")
+
+    if not ticker or not analysis_data:
+        return {"error": "ticker and analysis are required"}
+
+    # Find user ID by email or use default
+    user_id = 1
+    if user_email:
+        with get_db() as conn:
+            if USE_POSTGRES:
+                row = conn.execute("SELECT id FROM users WHERE email = %s", (user_email,)).fetchone()
+            else:
+                row = conn.execute("SELECT id FROM users WHERE email = ?", (user_email,)).fetchone()
+            if row:
+                user_id = row[0]
+
+    # Insert/update the cache
+    with get_db() as conn:
+        if USE_POSTGRES:
+            conn.execute("""
+                INSERT INTO stock_analyses_json (user_id, ticker, analysis_json, updated_at)
+                VALUES (%s, %s, %s, NOW())
+                ON CONFLICT (user_id, ticker) DO UPDATE SET
+                    analysis_json = EXCLUDED.analysis_json,
+                    updated_at = NOW()
+            """, (user_id, ticker, json.dumps(analysis_data)))
+        else:
+            conn.execute("""
+                INSERT OR REPLACE INTO stock_analyses_json (user_id, ticker, analysis_json, updated_at)
+                VALUES (?, ?, ?, datetime('now'))
+            """, (user_id, ticker, json.dumps(analysis_data)))
+
+    return {"success": True, "message": f"Cached analysis for {ticker} for user_id {user_id}"}
 
 
 @app.get("/api/admin/users")
@@ -5333,17 +5544,115 @@ Format your response using Markdown with:
 
 @app.post("/api/analyst/analyze")
 async def proxy_analyst(request: Request, user: dict = Depends(require_auth)):
-    """Proxy to AnalystAgent service."""
+    """Proxy to AnalystAgent service - returns structured JSON for iOS app."""
+    import re
     body = await request.json()
+    ticker = body.get("ticker", "").upper()
+    user_id = user.get("id", 1)
+
+    # Check for cached JSON analysis first
+    with get_db() as conn:
+        if USE_POSTGRES:
+            row = conn.execute("""
+                SELECT analysis_json, updated_at FROM stock_analyses_json
+                WHERE user_id = %s AND ticker = %s
+            """, (user_id, ticker)).fetchone()
+        else:
+            row = conn.execute("""
+                SELECT analysis_json, updated_at FROM stock_analyses_json
+                WHERE user_id = ? AND ticker = ?
+            """, (user_id, ticker)).fetchone()
+
+        if row and row[0]:
+            try:
+                cached_analysis = json.loads(row[0])
+                return {
+                    "ticker": ticker,
+                    "analysis": cached_analysis,
+                    "generated_at": row[1].isoformat() if hasattr(row[1], 'isoformat') else str(row[1]),
+                    "cached": True
+                }
+            except json.JSONDecodeError:
+                pass  # Cache invalid, fetch fresh
 
     try:
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"{ANALYST_AGENT_URL}/analyze",
                 json=body,
-                timeout=60.0
+                timeout=180.0  # Extended timeout for AI analysis
             )
-            return response.json()
+            result = response.json()
+
+            # Try to parse the analysis string into structured JSON
+            analysis_str = result.get("analysis", "")
+            if isinstance(analysis_str, str) and analysis_str:
+                try:
+                    # Extract JSON from markdown code block or raw JSON
+                    json_match = re.search(r'```json\s*(.*?)\s*```', analysis_str, re.DOTALL)
+                    if json_match:
+                        json_str = json_match.group(1)
+                    else:
+                        json_start = analysis_str.find('{')
+                        json_end = analysis_str.rfind('}')
+                        if json_start != -1 and json_end != -1:
+                            json_str = analysis_str[json_start:json_end+1]
+                        else:
+                            json_str = None
+
+                    if json_str:
+                        parsed_data = json.loads(json_str)
+
+                        # Fetch and add market data
+                        stock_meta = {}
+                        try:
+                            meta_response = await client.get(
+                                f"{ANALYST_AGENT_URL.replace(':8001', ':8000')}/api/market-data/{ticker}",
+                                timeout=5.0
+                            )
+                            if meta_response.status_code == 200:
+                                stock_meta = meta_response.json()
+                        except:
+                            pass
+
+                        if stock_meta:
+                            parsed_data["market_data"] = {
+                                "price": stock_meta.get("current_price"),
+                                "market_cap": stock_meta.get("market_cap"),
+                                "pe_ratio": stock_meta.get("pe_ratio"),
+                                "ps_ratio": stock_meta.get("ps_ratio"),
+                                "forward_pe": stock_meta.get("forward_pe"),
+                                "dividend_yield": stock_meta.get("dividend_yield"),
+                                "fifty_two_week_high": stock_meta.get("fifty_two_week_high"),
+                                "fifty_two_week_low": stock_meta.get("fifty_two_week_low")
+                            }
+
+                        # Cache the parsed JSON
+                        with get_db() as conn:
+                            if USE_POSTGRES:
+                                conn.execute("""
+                                    INSERT INTO stock_analyses_json (user_id, ticker, analysis_json, updated_at)
+                                    VALUES (%s, %s, %s, NOW())
+                                    ON CONFLICT (user_id, ticker) DO UPDATE SET
+                                        analysis_json = EXCLUDED.analysis_json,
+                                        updated_at = NOW()
+                                """, (user_id, ticker, json.dumps(parsed_data)))
+                            else:
+                                conn.execute("""
+                                    INSERT OR REPLACE INTO stock_analyses_json (user_id, ticker, analysis_json, updated_at)
+                                    VALUES (?, ?, ?, datetime('now'))
+                                """, (user_id, ticker, json.dumps(parsed_data)))
+
+                        return {
+                            "ticker": ticker,
+                            "analysis": parsed_data,
+                            "generated_at": result.get("generated_at")
+                        }
+                except json.JSONDecodeError as e:
+                    print(f"Failed to parse analysis JSON for {ticker}: {e}")
+
+            # Return raw result if parsing failed
+            return result
     except httpx.ConnectError:
         return {"error": "AnalystAgent service is not available. Please ensure it's running on port 8001."}
     except httpx.TimeoutException:
@@ -5386,35 +5695,55 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
                     <button onclick="window.parent.postMessage({{action:'refreshAnalysis',ticker:'{ticker}'}},'*')" style="background:#7C5CFF;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Refresh Analysis</button>
                 </div>
                 '''
-                # Insert after the header div - try different patterns
-                if '</div>\n        \n        \n        <div class="card">' in cached_html:
-                    modified_html = cached_html.replace('</div>\n        \n        \n        <div class="card">', f'</div>\n        {refresh_banner}\n        <div class="card">', 1)
-                elif '<div class="card">' in cached_html:
-                    # Insert before first card
-                    modified_html = cached_html.replace('<div class="card">', f'{refresh_banner}\n        <div class="card">', 1)
-                else:
-                    # Fallback: prepend to body
-                    modified_html = cached_html.replace('<body>', f'<body>\n{refresh_banner}', 1) if '<body>' in cached_html else refresh_banner + cached_html
 
-                # Wrap in full HTML if it's just a fragment
-                if not modified_html.strip().startswith('<!DOCTYPE') and not modified_html.strip().startswith('<html'):
+                # Check if it's already a full HTML page
+                is_full_page = cached_html.strip().startswith('<!DOCTYPE') or cached_html.strip().startswith('<html')
+
+                if is_full_page:
+                    # Insert refresh banner after header or before first card
+                    if '</div>\n        \n        \n        <div class="card">' in cached_html:
+                        modified_html = cached_html.replace('</div>\n        \n        \n        <div class="card">', f'</div>\n        {refresh_banner}\n        <div class="card">', 1)
+                    elif '<div class="card">' in cached_html:
+                        modified_html = cached_html.replace('<div class="card">', f'{refresh_banner}\n        <div class="card">', 1)
+                    else:
+                        modified_html = cached_html.replace('<body>', f'<body>\n{refresh_banner}', 1)
+                else:
+                    # It's a fragment - wrap in full HTML with refresh banner
                     modified_html = f"""<!DOCTYPE html>
 <html>
 <head>
     <title>{ticker} Analysis</title>
     <style>
+        * {{ box-sizing: border-box; }}
         body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 900px; margin: 0 auto; padding: 40px 20px; background: #0d1117; color: #e6edf3; line-height: 1.6; }}
         .header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #30363d; }}
         .ticker-badge {{ background: #7C5CFF; color: white; padding: 12px 24px; border-radius: 25px; font-size: 28px; font-weight: bold; }}
         .card {{ background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 24px; margin-bottom: 20px; }}
         .card h2 {{ color: #58a6ff; margin: 0 0 16px 0; font-size: 18px; border-bottom: 1px solid #30363d; padding-bottom: 10px; }}
+        .direction-card {{ text-align: center; }}
+        .direction-badge {{ display: inline-block; padding: 20px 50px; border-radius: 12px; font-size: 32px; font-weight: bold; margin: 10px 0; }}
+        .confidence {{ color: #8b949e; font-size: 14px; }}
         table {{ width: 100%; border-collapse: collapse; }}
         th, td {{ padding: 12px; text-align: left; border-bottom: 1px solid #30363d; }}
         th {{ color: #8b949e; font-weight: 500; font-size: 12px; text-transform: uppercase; }}
         td {{ font-family: monospace; }}
+        .growth-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }}
+        .growth-item {{ background: #0d1117; padding: 16px; border-radius: 8px; text-align: center; }}
+        .growth-label {{ display: block; color: #8b949e; font-size: 12px; margin-bottom: 8px; }}
+        .growth-value {{ font-size: 24px; font-weight: bold; color: #7ee787; }}
+        .market-grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }}
+        .market-item {{ background: #0d1117; padding: 16px; border-radius: 8px; text-align: center; }}
+        .market-label {{ display: block; color: #8b949e; font-size: 12px; margin-bottom: 8px; }}
+        .market-value {{ font-size: 20px; font-weight: bold; color: #58a6ff; }}
         ul {{ margin: 0; padding-left: 20px; }}
         li {{ margin: 8px 0; }}
+        ul.risks li {{ color: #f85149; }}
+        ul.limitations li {{ color: #8b949e; }}
+        ul.docs li {{ color: #58a6ff; }}
         a {{ color: #58a6ff; text-decoration: none; }}
+        a:hover {{ text-decoration: underline; }}
+        .timestamp {{ color: #8b949e; font-size: 12px; text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #30363d; }}
+        pre {{ background: #0d1117; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 12px; }}
     </style>
 </head>
 <body>
@@ -5423,7 +5752,7 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
         <span style="color: #8b949e;">AnalystAgent Report</span>
     </div>
     {refresh_banner}
-    {modified_html}
+    {cached_html}
 </body>
 </html>"""
                 return HTMLResponse(content=modified_html, status_code=200)
