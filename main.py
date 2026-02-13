@@ -36,6 +36,7 @@ FINNHUB_API_KEY = os.environ.get("FINNHUB_API_KEY", "")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ANALYST_AGENT_URL = os.environ.get("ANALYST_AGENT_URL", "http://localhost:8001")
+OPPORTUNITY_ANALYZER_URL = os.environ.get("OPPORTUNITY_ANALYZER_URL", "http://localhost:8002")
 DB_PATH = os.path.join(os.path.dirname(__file__), "stocks.db")
 
 # Auth Configuration
@@ -5360,6 +5361,222 @@ async def set_user_country(request: Request, user: dict = Depends(require_auth))
         return {"success": False, "error": str(e)}
 
 
+# ============== PORTFOLIO STATS ==============
+
+@app.get("/api/portfolio/stats")
+async def get_portfolio_stats(request: Request, user: dict = Depends(require_auth)):
+    """
+    Get comprehensive portfolio statistics including:
+    - YTD stats (for tax purposes)
+    - All-time stats with returns
+    - Realized gains from closed positions
+    """
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+    current_year = datetime.now().year
+
+    with get_db() as conn:
+        # Get first portfolio snapshot date (inception date)
+        inception_row = conn.execute(f"""
+            SELECT MIN(created_at) as inception_date
+            FROM portfolio_snapshots
+            WHERE user_id = {placeholder}
+        """, (user_id,)).fetchone()
+
+        inception_date = None
+        if inception_row and inception_row['inception_date']:
+            inception_date = str(inception_row['inception_date'])[:10]
+
+        # Get Jan 1st snapshot for YTD calculation
+        jan1_value = None
+        jan1_cost = None
+        if USE_POSTGRES:
+            jan1_row = conn.execute(f"""
+                SELECT total_value, total_cost
+                FROM portfolio_snapshots
+                WHERE user_id = %s AND created_at >= '{current_year}-01-01'
+                ORDER BY created_at ASC
+                LIMIT 1
+            """, (user_id,)).fetchone()
+        else:
+            jan1_row = conn.execute(f"""
+                SELECT total_value, total_cost
+                FROM portfolio_snapshots
+                WHERE user_id = ? AND created_at >= '{current_year}-01-01'
+                ORDER BY created_at ASC
+                LIMIT 1
+            """, (user_id,)).fetchone()
+
+        if jan1_row:
+            jan1_value = jan1_row['total_value']
+            jan1_cost = jan1_row['total_cost']
+
+        # Get current portfolio summary
+        current_row = conn.execute(f"""
+            SELECT total_value, total_cost, total_gain, total_gain_pct
+            FROM portfolio_snapshots
+            WHERE user_id = {placeholder}
+            ORDER BY created_at DESC
+            LIMIT 1
+        """, (user_id,)).fetchone()
+
+        total_value = current_row['total_value'] if current_row else 0
+        total_cost = current_row['total_cost'] if current_row else 0
+        total_gain = current_row['total_gain'] if current_row else 0
+        total_gain_pct = current_row['total_gain_pct'] if current_row else 0
+
+        # Calculate YTD unrealized gain
+        ytd_unrealized = None
+        if jan1_value is not None:
+            ytd_unrealized = total_value - jan1_value
+
+        # Get realized gains from closed_positions table (if it exists)
+        realized_gain = None
+        realized_gain_pct = None
+        realized_value = None
+        realized_cost_basis = None
+        closed_positions_count = 0
+        ytd_realized = None
+        ytd_dividends = None
+
+        try:
+            # Check if closed_positions table exists
+            if USE_POSTGRES:
+                table_check = conn.execute("""
+                    SELECT EXISTS (
+                        SELECT FROM information_schema.tables
+                        WHERE table_name = 'closed_positions'
+                    )
+                """).fetchone()
+                has_closed_positions = table_check[0] if table_check else False
+            else:
+                table_check = conn.execute("""
+                    SELECT name FROM sqlite_master
+                    WHERE type='table' AND name='closed_positions'
+                """).fetchone()
+                has_closed_positions = table_check is not None
+
+            if has_closed_positions:
+                # Get all-time realized gains
+                realized_row = conn.execute(f"""
+                    SELECT
+                        SUM(sale_value - cost_basis) as total_gain,
+                        SUM(sale_value) as total_value,
+                        SUM(cost_basis) as total_cost,
+                        COUNT(*) as count
+                    FROM closed_positions
+                    WHERE user_id = {placeholder}
+                """, (user_id,)).fetchone()
+
+                if realized_row and realized_row['total_gain'] is not None:
+                    realized_gain = realized_row['total_gain']
+                    realized_value = realized_row['total_value']
+                    realized_cost_basis = realized_row['total_cost']
+                    closed_positions_count = realized_row['count'] or 0
+                    if realized_cost_basis and realized_cost_basis > 0:
+                        realized_gain_pct = (realized_gain / realized_cost_basis) * 100
+
+                # Get YTD realized gains
+                if USE_POSTGRES:
+                    ytd_realized_row = conn.execute(f"""
+                        SELECT SUM(sale_value - cost_basis) as ytd_gain
+                        FROM closed_positions
+                        WHERE user_id = %s AND sale_date >= '{current_year}-01-01'
+                    """, (user_id,)).fetchone()
+                else:
+                    ytd_realized_row = conn.execute(f"""
+                        SELECT SUM(sale_value - cost_basis) as ytd_gain
+                        FROM closed_positions
+                        WHERE user_id = ? AND sale_date >= '{current_year}-01-01'
+                    """, (user_id,)).fetchone()
+
+                if ytd_realized_row and ytd_realized_row['ytd_gain'] is not None:
+                    ytd_realized = ytd_realized_row['ytd_gain']
+
+        except Exception as e:
+            print(f"[Stats] Error fetching closed positions: {e}")
+
+        # Check for dividend_payments table
+        try:
+            if USE_POSTGRES:
+                div_table_check = conn.execute("""
+                    SELECT EXISTS (
+                        SELECT FROM information_schema.tables
+                        WHERE table_name = 'dividend_payments'
+                    )
+                """).fetchone()
+                has_dividends_table = div_table_check[0] if div_table_check else False
+            else:
+                div_table_check = conn.execute("""
+                    SELECT name FROM sqlite_master
+                    WHERE type='table' AND name='dividend_payments'
+                """).fetchone()
+                has_dividends_table = div_table_check is not None
+
+            if has_dividends_table:
+                # Get YTD dividends
+                if USE_POSTGRES:
+                    ytd_div_row = conn.execute(f"""
+                        SELECT SUM(amount) as ytd_dividends
+                        FROM dividend_payments
+                        WHERE user_id = %s AND payment_date >= '{current_year}-01-01'
+                    """, (user_id,)).fetchone()
+                else:
+                    ytd_div_row = conn.execute(f"""
+                        SELECT SUM(amount) as ytd_dividends
+                        FROM dividend_payments
+                        WHERE user_id = ? AND payment_date >= '{current_year}-01-01'
+                    """, (user_id,)).fetchone()
+
+                if ytd_div_row and ytd_div_row['ytd_dividends'] is not None:
+                    ytd_dividends = ytd_div_row['ytd_dividends']
+
+        except Exception as e:
+            print(f"[Stats] Error fetching dividends: {e}")
+
+        # Calculate annualized return (simple CAGR)
+        annualized_xirr = None
+        if inception_date and total_cost > 0:
+            try:
+                inception_dt = datetime.strptime(inception_date, "%Y-%m-%d")
+                days_held = (datetime.now() - inception_dt).days
+                if days_held > 30:  # At least 30 days of history
+                    years = days_held / 365.0
+                    total_return = total_gain / total_cost
+                    # CAGR formula: (1 + total_return)^(1/years) - 1
+                    if total_return > -1:  # Avoid math error
+                        annualized_xirr = (pow(1 + total_return, 1.0 / years) - 1) * 100
+            except Exception as e:
+                print(f"[Stats] Error calculating annualized return: {e}")
+
+    return {
+        # YTD Stats (for tax purposes)
+        "ytd_realized_gain": ytd_realized,
+        "ytd_dividends": ytd_dividends,
+        "ytd_unrealized_gain": ytd_unrealized,
+
+        # All-Time Stats
+        "all_time_change": total_gain,
+        "all_time_change_pct": total_gain_pct,
+        "annualized_xirr": annualized_xirr,
+        "unannualized_xirr": total_gain_pct,  # Same as total return %
+        "return_2y": None,  # TODO: Calculate from snapshots
+        "return_5y": None,  # TODO: Calculate from snapshots
+        "return_10y": None,  # TODO: Calculate from snapshots
+        "total_value": total_value,
+        "total_cost_basis": total_cost,
+        "total_dividends_received": None,  # From dividend_payments if available
+        "inception_date": inception_date,
+
+        # Realized Gains (Closed Positions)
+        "realized_gain": realized_gain,
+        "realized_gain_pct": realized_gain_pct,
+        "realized_value": realized_value,
+        "realized_cost_basis": realized_cost_basis,
+        "closed_positions_count": closed_positions_count
+    }
+
+
 # ============== PORTFOLIO HISTORY ==============
 
 @app.get("/api/portfolio/history")
@@ -8577,3 +8794,45 @@ async def get_portfolio_uploads(user_id: int = DEFAULT_USER_ID, limit: int = 10)
         """, (user_id, limit)).fetchall()
 
     return {"uploads": [dict(row) for row in rows]}
+
+
+# =============================================================================
+# EXTENDED HOURS (PRE/POST MARKET) PROXY ENDPOINTS
+# =============================================================================
+
+@app.get("/api/market-status")
+async def get_market_status():
+    """Proxy to opportunity analyzer for market status."""
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(f"{OPPORTUNITY_ANALYZER_URL}/market-status", timeout=10.0)
+            return response.json()
+    except Exception as e:
+        return {"error": str(e), "is_open": False, "session": None}
+
+
+@app.get("/api/extended-hours/{symbol}")
+async def get_extended_hours(symbol: str):
+    """Proxy to opportunity analyzer for single stock extended hours data."""
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(f"{OPPORTUNITY_ANALYZER_URL}/extended-hours/{symbol}", timeout=15.0)
+            return response.json()
+    except Exception as e:
+        return {"error": str(e), "symbol": symbol}
+
+
+@app.post("/api/extended-hours/portfolio")
+async def get_extended_hours_portfolio(request: Request):
+    """Proxy to opportunity analyzer for portfolio extended hours data."""
+    try:
+        body = await request.json()
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                f"{OPPORTUNITY_ANALYZER_URL}/extended-hours/portfolio",
+                json=body,
+                timeout=30.0
+            )
+            return response.json()
+    except Exception as e:
+        return {"error": str(e), "summary": {"message": "Failed to fetch extended hours data"}}
