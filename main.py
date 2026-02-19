@@ -521,9 +521,25 @@ def init_db():
                 reset_expires TIMESTAMP,
                 last_login TIMESTAMP,
                 is_active INTEGER DEFAULT 1,
+                investment_start_date DATE,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """))
+
+        # Add investment_start_date column if it doesn't exist (migration)
+        try:
+            if USE_POSTGRES:
+                conn.execute("""
+                    ALTER TABLE users ADD COLUMN IF NOT EXISTS investment_start_date DATE
+                """)
+            else:
+                # SQLite doesn't support IF NOT EXISTS for columns, check first
+                cursor = conn.execute("PRAGMA table_info(users)")
+                columns = [row[1] for row in cursor.fetchall()]
+                if 'investment_start_date' not in columns:
+                    conn.execute("ALTER TABLE users ADD COLUMN investment_start_date DATE")
+        except Exception as e:
+            print(f"Migration note: {e}")
 
         # Create default user if not exists (as admin)
         if USE_POSTGRES:
@@ -1002,6 +1018,23 @@ def init_db():
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_portfolio_uploads_user
             ON portfolio_uploads(user_id, uploaded_at DESC)
+        """)
+
+        # ========== WATCHLIST ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS watchlist (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                symbol TEXT NOT NULL,
+                name TEXT,
+                exchange TEXT,
+                added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, symbol)
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_watchlist_user
+            ON watchlist(user_id)
         """)
 
         conn.commit()
@@ -2986,6 +3019,50 @@ async def update_user_settings(request: Request, user: dict = Depends(require_au
     return {"success": True, "message": "Settings updated"}
 
 
+@app.post("/api/user/investment-start-date")
+async def set_investment_start_date(request: Request, user: dict = Depends(require_auth)):
+    """Set the user's investment start date for accurate CAGR calculation."""
+    data = await request.json()
+    start_date = data.get('start_date')  # Expected format: YYYY-MM-DD
+
+    if not start_date:
+        return JSONResponse(status_code=400, content={"success": False, "error": "start_date is required"})
+
+    # Validate date format
+    try:
+        parsed_date = datetime.strptime(start_date, "%Y-%m-%d")
+        # Don't allow future dates
+        if parsed_date > datetime.now():
+            return JSONResponse(status_code=400, content={"success": False, "error": "Start date cannot be in the future"})
+    except ValueError:
+        return JSONResponse(status_code=400, content={"success": False, "error": "Invalid date format. Use YYYY-MM-DD"})
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+    with get_db() as conn:
+        conn.execute(f"""
+            UPDATE users SET investment_start_date = {placeholder} WHERE id = {placeholder}
+        """, (start_date, user['id']))
+        conn.commit()
+
+    return {"success": True, "message": "Investment start date updated", "start_date": start_date}
+
+
+@app.get("/api/user/investment-start-date")
+async def get_investment_start_date(user: dict = Depends(require_auth)):
+    """Get the user's investment start date."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+    with get_db() as conn:
+        row = conn.execute(f"""
+            SELECT investment_start_date FROM users WHERE id = {placeholder}
+        """, (user['id'],)).fetchone()
+
+    start_date = None
+    if row and row['investment_start_date']:
+        start_date = str(row['investment_start_date'])[:10]
+
+    return {"start_date": start_date}
+
+
 # ========== ONBOARDING ROUTES ==========
 
 @app.get("/onboarding", response_class=HTMLResponse)
@@ -4110,26 +4187,37 @@ def check_portfolio_markets_open(symbols):
 
 def fetch_quote_yahoo(symbol, convert_to_usd=False):
     """Fetch quote using Yahoo Finance API directly (more reliable than yfinance library)."""
+    import time
     try:
+        # Add cache-busting timestamp to force fresh data
+        timestamp = int(time.time())
         # Use Yahoo Finance v8 chart API - more reliable and handles TLV stocks
-        url = f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=2d'
-        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
-        response = requests.get(url, headers=headers, timeout=5)
+        url = f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=1d&_={timestamp}'
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        }
+        response = requests.get(url, headers=headers, timeout=10)
 
         if response.status_code != 200:
-            print(f"Yahoo API error for {symbol}: {response.status_code}")
+            print(f"[Yahoo] API error for {symbol}: HTTP {response.status_code}")
             return None
 
         data = response.json()
         result = data.get('chart', {}).get('result', [])
 
         if not result:
+            print(f"[Yahoo] No result for {symbol}")
             return None
 
         meta = result[0].get('meta', {})
         current_price = meta.get('regularMarketPrice')
         prev_close = meta.get('chartPreviousClose') or meta.get('previousClose')
         currency = meta.get('currency', 'USD')
+
+        print(f"[Yahoo] {symbol}: price={current_price}, prev_close={prev_close}")
 
         # Convert TLV prices from Agorot (ILA) to USD
         # ILA = Israeli Agorot = 1/100 of a Shekel (ILS)
@@ -4156,18 +4244,21 @@ def fetch_quote_yahoo(symbol, convert_to_usd=False):
             "change_pct": round(change_pct, 2),
         }
     except Exception as e:
-        print(f"Yahoo API error for {symbol}: {e}")
+        print(f"[Yahoo] API error for {symbol}: {e}")
         return None
 
 
 def fetch_quote(symbol):
     """Fetch current quote for a symbol (handles stocks, crypto, and TLV)."""
+    print(f"[Quote] Fetching fresh quote for {symbol}")
+
     # Use Yahoo API for TLV stocks (Tel Aviv Stock Exchange) with USD conversion
     if symbol.endswith(".TA"):
         return fetch_quote_yahoo(symbol, convert_to_usd=True)
 
     # Use Finnhub for US stocks and crypto
     if not FINNHUB_API_KEY:
+        print(f"[Quote] No Finnhub key, using Yahoo for {symbol}")
         # Fallback to yfinance if no Finnhub key
         return fetch_quote_yahoo(symbol)
 
@@ -4887,8 +4978,12 @@ async def refresh_portfolio_quotes(request: Request, user: dict = Depends(requir
 
 
 @app.get("/api/portfolio")
-async def get_portfolio(request: Request, category_id: int = None, user: dict = Depends(require_auth)):
-    """Get the user's portfolio with current prices."""
+async def get_portfolio(request: Request, category_id: int = None, refresh: bool = False, user: dict = Depends(require_auth)):
+    """Get the user's portfolio with current prices.
+
+    Args:
+        refresh: If True, fetch fresh quotes from Yahoo Finance instead of using cache.
+    """
     user_id = user['id']
     TAX_RATE = 0.25  # 25% capital gains tax
     placeholder = "%s" if USE_POSTGRES else "?"
@@ -4925,22 +5020,39 @@ async def get_portfolio(request: Request, category_id: int = None, user: dict = 
     total_estimated_tax = 0
     total_daily_change = 0  # Track total daily change across all positions
 
-    # Use cached quotes from database for instant loading (background fetcher keeps them updated)
+    # Get symbols list
     symbols = [row["symbol"] for row in rows]
-    quotes = get_cached_quotes(symbols)
 
-    # For any symbols without cache, fetch live (only happens for newly added stocks)
-    missing_symbols = [s for s in symbols if s not in quotes]
-    if missing_symbols:
+    # If refresh=True, fetch fresh quotes from Yahoo Finance
+    if refresh:
+        print(f"[Portfolio] Refresh requested - fetching fresh quotes for {len(symbols)} symbols")
+        quotes = {}
         from concurrent.futures import ThreadPoolExecutor, as_completed
-        with ThreadPoolExecutor(max_workers=5) as executor:
-            futures = {executor.submit(fetch_quote, s): s for s in missing_symbols}
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            futures = {executor.submit(fetch_quote, s): s for s in symbols}
             for future in as_completed(futures):
                 symbol = futures[future]
                 try:
                     quotes[symbol] = future.result()
-                except:
+                except Exception as e:
+                    print(f"[Portfolio] Error fetching {symbol}: {e}")
                     quotes[symbol] = None
+    else:
+        # Use cached quotes from database for instant loading (background fetcher keeps them updated)
+        quotes = get_cached_quotes(symbols)
+
+        # For any symbols without cache, fetch live (only happens for newly added stocks)
+        missing_symbols = [s for s in symbols if s not in quotes]
+        if missing_symbols:
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+            with ThreadPoolExecutor(max_workers=5) as executor:
+                futures = {executor.submit(fetch_quote, s): s for s in missing_symbols}
+                for future in as_completed(futures):
+                    symbol = futures[future]
+                    try:
+                        quotes[symbol] = future.result()
+                    except:
+                        quotes[symbol] = None
 
     # Use cached analyst recommendations (will fetch missing on-demand)
     recommendations = get_cached_recommendations(symbols)
@@ -5376,16 +5488,30 @@ async def get_portfolio_stats(request: Request, user: dict = Depends(require_aut
     current_year = datetime.now().year
 
     with get_db() as conn:
-        # Get first portfolio snapshot date (inception date)
+        # First check if user has set their investment start date
+        user_row = conn.execute(f"""
+            SELECT investment_start_date
+            FROM users
+            WHERE id = {placeholder}
+        """, (user_id,)).fetchone()
+
+        user_investment_date = None
+        if user_row and user_row['investment_start_date']:
+            user_investment_date = str(user_row['investment_start_date'])[:10]
+
+        # Get first portfolio snapshot date (fallback)
         inception_row = conn.execute(f"""
             SELECT MIN(created_at) as inception_date
             FROM portfolio_snapshots
             WHERE user_id = {placeholder}
         """, (user_id,)).fetchone()
 
-        inception_date = None
+        snapshot_inception_date = None
         if inception_row and inception_row['inception_date']:
-            inception_date = str(inception_row['inception_date'])[:10]
+            snapshot_inception_date = str(inception_row['inception_date'])[:10]
+
+        # Use user-specified date if available, otherwise use snapshot date
+        inception_date = user_investment_date or snapshot_inception_date
 
         # Get Jan 1st snapshot for YTD calculation
         jan1_value = None
@@ -6377,6 +6503,21 @@ async def bulk_import_portfolio(request: Request, user: dict = Depends(require_a
     try:
         body = await request.json()
         stocks = body.get('stocks', [])
+        investment_start_date = body.get('investment_start_date')  # Optional: YYYY-MM-DD
+
+        # If investment start date provided, save it to user profile
+        if investment_start_date:
+            try:
+                parsed_date = datetime.strptime(investment_start_date, "%Y-%m-%d")
+                if parsed_date <= datetime.now():
+                    placeholder = "%s" if USE_POSTGRES else "?"
+                    with get_db() as conn:
+                        conn.execute(f"""
+                            UPDATE users SET investment_start_date = {placeholder} WHERE id = {placeholder}
+                        """, (investment_start_date, user_id))
+                        conn.commit()
+            except ValueError:
+                pass  # Invalid date format, ignore
 
         if not stocks:
             return {"error": "No stocks to import"}
@@ -6821,6 +6962,378 @@ async def delete_liability(liability_id: int):
         return {"success": True}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+# ============== WATCHLIST ==============
+
+def fetch_watchlist_chart_data(symbol):
+    """Fetch intraday chart data using direct Yahoo Finance API (not yfinance library)."""
+    import time
+    try:
+        timestamp = int(time.time())
+        # Use 5m intervals for 1 day
+        url = f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=5m&range=1d&_={timestamp}'
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            'Cache-Control': 'no-cache'
+        }
+        response = requests.get(url, headers=headers, timeout=10)
+
+        if response.status_code != 200:
+            return None
+
+        data = response.json()
+        result = data.get('chart', {}).get('result', [])
+        if not result:
+            return None
+
+        timestamps = result[0].get('timestamp', [])
+        indicators = result[0].get('indicators', {})
+        quote = indicators.get('quote', [{}])[0]
+        closes = quote.get('close', [])
+
+        if not timestamps or not closes:
+            return None
+
+        chart_data = []
+        for i, ts in enumerate(timestamps):
+            if i < len(closes) and closes[i] is not None:
+                from datetime import datetime
+                dt = datetime.fromtimestamp(ts)
+                chart_data.append({
+                    'timestamp': dt.isoformat(),
+                    'price': round(closes[i], 2)
+                })
+
+        return chart_data if chart_data else None
+    except Exception as e:
+        print(f"[Watchlist] Chart error for {symbol}: {e}")
+        return None
+
+
+@app.get("/api/watchlist")
+async def get_watchlist(request: Request, user: dict = Depends(require_auth)):
+    """Get user's watchlist with current prices, chart data, and opportunity analyzer metrics."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    with get_db() as conn:
+        rows = conn.execute(f"""
+            SELECT id, symbol, name, exchange, added_at
+            FROM watchlist
+            WHERE user_id = {placeholder}
+            ORDER BY added_at DESC
+        """, (user_id,)).fetchall()
+
+    watchlist = []
+    symbols_to_fetch = []
+
+    for row in rows:
+        item = dict(row)
+        symbols_to_fetch.append(item['symbol'])
+        watchlist.append(item)
+
+    # Get current market status
+    market_status = get_market_status()
+
+    # Fetch opportunity analyzer metrics from company_market_data
+    market_data_cache = {}
+    if symbols_to_fetch:
+        with get_db() as conn:
+            placeholders_str = ", ".join([placeholder] * len(symbols_to_fetch))
+            if USE_POSTGRES:
+                rows_data = conn.execute(f"""
+                    SELECT symbol, market_cap, pe_ratio, forward_pe, ps_ratio, forward_ps,
+                           peg_ratio, price_to_book, dividend_yield, beta,
+                           fifty_two_week_high, fifty_two_week_low, revenue,
+                           profit_margin, operating_margin, sector, industry,
+                           shares_outstanding, eps
+                    FROM company_market_data
+                    WHERE symbol IN ({placeholders_str})
+                """, tuple(symbols_to_fetch)).fetchall()
+            else:
+                rows_data = conn.execute(f"""
+                    SELECT symbol, market_cap, pe_ratio, forward_pe, ps_ratio, forward_ps,
+                           peg_ratio, price_to_book, dividend_yield, beta,
+                           fifty_two_week_high, fifty_two_week_low, revenue,
+                           profit_margin, operating_margin, sector, industry,
+                           shares_outstanding, eps
+                    FROM company_market_data
+                    WHERE symbol IN ({placeholders_str})
+                """, symbols_to_fetch).fetchall()
+
+            for row_data in rows_data:
+                market_data_cache[row_data['symbol']] = dict(row_data)
+
+    # Fetch current prices using direct Yahoo API (not yfinance - avoids rate limits)
+    if symbols_to_fetch:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        # Fetch quotes in parallel
+        quotes = {}
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            futures = {executor.submit(fetch_quote, s): s for s in symbols_to_fetch}
+            for future in as_completed(futures):
+                symbol = futures[future]
+                try:
+                    quotes[symbol] = future.result()
+                except Exception as e:
+                    print(f"[Watchlist] Quote error for {symbol}: {e}")
+                    quotes[symbol] = None
+
+        # Fetch chart data in parallel
+        charts = {}
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            futures = {executor.submit(fetch_watchlist_chart_data, s): s for s in symbols_to_fetch}
+            for future in as_completed(futures):
+                symbol = futures[future]
+                try:
+                    charts[symbol] = future.result()
+                except Exception as e:
+                    print(f"[Watchlist] Chart error for {symbol}: {e}")
+                    charts[symbol] = None
+
+        # Fetch missing market data for symbols not in company_market_data cache
+        missing_market_data = [s for s in symbols_to_fetch if s not in market_data_cache]
+        if missing_market_data:
+            import asyncio
+            for sym in missing_market_data:
+                try:
+                    await refresh_market_data(sym)
+                    print(f"[Watchlist] Fetched missing market data for {sym}")
+                except Exception as e:
+                    print(f"[Watchlist] Failed to fetch market data for {sym}: {e}")
+
+            # Re-fetch market data cache after populating missing ones
+            with get_db() as conn:
+                placeholders_str = ", ".join([placeholder] * len(symbols_to_fetch))
+                if USE_POSTGRES:
+                    rows_data = conn.execute(f"""
+                        SELECT symbol, market_cap, pe_ratio, forward_pe, ps_ratio, forward_ps,
+                               peg_ratio, price_to_book, dividend_yield, beta,
+                               fifty_two_week_high, fifty_two_week_low, revenue,
+                               profit_margin, operating_margin, sector, industry,
+                               shares_outstanding, eps
+                        FROM company_market_data
+                        WHERE symbol IN ({placeholders_str})
+                    """, tuple(symbols_to_fetch)).fetchall()
+                else:
+                    rows_data = conn.execute(f"""
+                        SELECT symbol, market_cap, pe_ratio, forward_pe, ps_ratio, forward_ps,
+                               peg_ratio, price_to_book, dividend_yield, beta,
+                               fifty_two_week_high, fifty_two_week_low, revenue,
+                               profit_margin, operating_margin, sector, industry,
+                               shares_outstanding, eps
+                        FROM company_market_data
+                        WHERE symbol IN ({placeholders_str})
+                    """, symbols_to_fetch).fetchall()
+
+                for row_data in rows_data:
+                    market_data_cache[row_data['symbol']] = dict(row_data)
+
+        # Populate each watchlist item
+        for item in watchlist:
+            symbol = item['symbol']
+
+            # Add quote data
+            quote = quotes.get(symbol)
+            if quote and quote.get('price'):
+                item['current_price'] = quote['price']
+                item['change'] = quote.get('change')
+                item['change_pct'] = quote.get('change_pct')
+            else:
+                item['current_price'] = None
+                item['change'] = None
+                item['change_pct'] = None
+
+            # Add chart data
+            item['chart_data'] = charts.get(symbol)
+
+            # Add opportunity analyzer metrics from cache
+            mkt = market_data_cache.get(symbol, {})
+            item['market_cap'] = mkt.get('market_cap')
+            item['pe_ratio'] = mkt.get('pe_ratio')
+            item['forward_pe'] = mkt.get('forward_pe')
+            item['ps_ratio'] = mkt.get('ps_ratio')
+            item['forward_ps'] = mkt.get('forward_ps')
+            item['peg_ratio'] = mkt.get('peg_ratio')
+            item['price_to_book'] = mkt.get('price_to_book')
+            item['dividend_yield'] = mkt.get('dividend_yield')
+            item['beta'] = mkt.get('beta')
+            item['fifty_two_week_high'] = mkt.get('fifty_two_week_high')
+            item['fifty_two_week_low'] = mkt.get('fifty_two_week_low')
+            item['revenue'] = mkt.get('revenue')
+            item['profit_margin'] = mkt.get('profit_margin')
+            item['operating_margin'] = mkt.get('operating_margin')
+            item['sector'] = mkt.get('sector')
+            item['industry'] = mkt.get('industry')
+
+            # Calculate 52-week position (0-100%)
+            if item['current_price'] and item.get('fifty_two_week_high') and item.get('fifty_two_week_low'):
+                range_52w = item['fifty_two_week_high'] - item['fifty_two_week_low']
+                if range_52w > 0:
+                    item['fifty_two_week_position'] = round(((item['current_price'] - item['fifty_two_week_low']) / range_52w) * 100, 1)
+                else:
+                    item['fifty_two_week_position'] = 50
+            else:
+                item['fifty_two_week_position'] = None
+
+            # Extended hours placeholders (would need separate API call)
+            item['pre_market_price'] = None
+            item['pre_market_change'] = None
+            item['pre_market_change_pct'] = None
+            item['post_market_price'] = None
+            item['post_market_change'] = None
+            item['post_market_change_pct'] = None
+
+    # Convert market_status to iOS-expected format
+    # iOS expects: {"is_open": bool, "session": "Pre-Market"|"Regular"|"Post-Market"|"Closed"}
+    us_status = market_status.get("us", {})
+    is_us_open = us_status.get("open", False)
+
+    # Determine session based on time
+    now_et = datetime.now(ZoneInfo("America/New_York"))
+    hour = now_et.hour
+    minute = now_et.minute
+    time_mins = hour * 60 + minute
+    weekday = now_et.weekday()
+
+    if weekday >= 5:  # Weekend
+        session = "Closed"
+    elif 240 <= time_mins < 570:  # 4:00 AM - 9:30 AM ET
+        session = "Pre-Market"
+    elif 570 <= time_mins < 960:  # 9:30 AM - 4:00 PM ET
+        session = "Regular"
+    elif 960 <= time_mins < 1200:  # 4:00 PM - 8:00 PM ET
+        session = "Post-Market"
+    else:
+        session = "Closed"
+
+    ios_market_status = {
+        "is_open": is_us_open,
+        "session": session
+    }
+
+    return {
+        "watchlist": watchlist,
+        "market_status": ios_market_status
+    }
+
+
+@app.post("/api/watchlist")
+async def add_to_watchlist(request: Request, user: dict = Depends(require_auth)):
+    """Add a stock to the user's watchlist."""
+    user_id = user['id']
+    data = await request.json()
+
+    symbol = data.get('symbol', '').upper()
+    exchange = data.get('exchange')
+
+    if not symbol:
+        raise HTTPException(status_code=400, detail="Symbol is required")
+
+    # Get stock name from yfinance
+    name = None
+    try:
+        import yfinance as yf
+        ticker = yf.Ticker(symbol)
+        info = ticker.info
+        name = info.get('shortName') or info.get('longName') or symbol
+    except Exception as e:
+        print(f"Could not fetch name for {symbol}: {e}")
+        name = symbol
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    try:
+        with get_db() as conn:
+            if USE_POSTGRES:
+                conn.execute(f"""
+                    INSERT INTO watchlist (user_id, symbol, name, exchange)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder})
+                    ON CONFLICT (user_id, symbol) DO UPDATE SET
+                        name = EXCLUDED.name,
+                        exchange = EXCLUDED.exchange
+                """, (user_id, symbol, name, exchange))
+            else:
+                conn.execute(f"""
+                    INSERT OR REPLACE INTO watchlist (user_id, symbol, name, exchange)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder})
+                """, (user_id, symbol, name, exchange))
+            conn.commit()
+
+            # Fetch the inserted/updated row
+            row = conn.execute(f"""
+                SELECT id, symbol, name, exchange, added_at
+                FROM watchlist
+                WHERE user_id = {placeholder} AND symbol = {placeholder}
+            """, (user_id, symbol)).fetchone()
+
+        if row:
+            item = dict(row)
+            # Fetch current price
+            try:
+                import yfinance as yf
+                ticker = yf.Ticker(symbol)
+                info = ticker.fast_info
+                item['current_price'] = getattr(info, 'last_price', None)
+                prev_close = getattr(info, 'previous_close', None)
+                if item['current_price'] and prev_close:
+                    item['change'] = item['current_price'] - prev_close
+                    item['change_pct'] = (item['change'] / prev_close) * 100 if prev_close > 0 else None
+            except:
+                item['current_price'] = None
+                item['change'] = None
+                item['change_pct'] = None
+
+            # Trigger background fetch of company market data (Opportunity Analyzer metrics)
+            import threading
+            import asyncio
+            def fetch_market_data_sync(sym):
+                try:
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+                    loop.run_until_complete(refresh_market_data(sym))
+                    loop.close()
+                    print(f"[Watchlist] Fetched market data for {sym}")
+                except Exception as e:
+                    print(f"[Watchlist] Background market data fetch for {sym}: {e}")
+            threading.Thread(target=fetch_market_data_sync, args=(symbol,), daemon=True).start()
+
+            return item
+        else:
+            raise HTTPException(status_code=500, detail="Failed to add to watchlist")
+
+    except Exception as e:
+        if "UNIQUE constraint" in str(e) or "duplicate key" in str(e).lower():
+            raise HTTPException(status_code=400, detail="Stock already in watchlist")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/api/watchlist/{item_id}")
+async def remove_from_watchlist(item_id: int, user: dict = Depends(require_auth)):
+    """Remove a stock from the user's watchlist."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    try:
+        with get_db() as conn:
+            # Verify ownership before deleting
+            row = conn.execute(f"""
+                SELECT id FROM watchlist WHERE id = {placeholder} AND user_id = {placeholder}
+            """, (item_id, user_id)).fetchone()
+
+            if not row:
+                raise HTTPException(status_code=404, detail="Watchlist item not found")
+
+            conn.execute(f"DELETE FROM watchlist WHERE id = {placeholder}", (item_id,))
+            conn.commit()
+
+        return {"success": True}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ============== INCOME ==============
@@ -8801,7 +9314,7 @@ async def get_portfolio_uploads(user_id: int = DEFAULT_USER_ID, limit: int = 10)
 # =============================================================================
 
 @app.get("/api/market-status")
-async def get_market_status():
+async def get_market_status_proxy():
     """Proxy to opportunity analyzer for market status."""
     try:
         async with httpx.AsyncClient() as client:
