@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import anthropic
@@ -8,6 +8,48 @@ from pathlib import Path
 import httpx
 import threading
 import time
+import uuid
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+
+# =============================================================================
+# JOB QUEUE FOR ASYNC ANALYSIS (Solves iOS connection timeout issues)
+# =============================================================================
+
+class AnalysisJob:
+    def __init__(self, ticker: str):
+        self.id = str(uuid.uuid4())[:8]
+        self.ticker = ticker.upper()
+        self.status = "pending"  # pending, running, completed, failed
+        self.result = None
+        self.error = None
+        self.created_at = datetime.now()
+        self.completed_at = None
+
+# In-memory job store (jobs expire after 10 minutes)
+analysis_jobs = {}
+job_executor = ThreadPoolExecutor(max_workers=3)
+
+# =============================================================================
+# ANALYSIS CACHE (Persists completed analyses for quick retrieval)
+# =============================================================================
+
+class CachedAnalysis:
+    def __init__(self, ticker: str, result: dict):
+        self.ticker = ticker.upper()
+        self.result = result
+        self.cached_at = datetime.now()
+
+    def to_dict(self):
+        return {
+            "ticker": self.ticker,
+            "result": self.result,
+            "cached_at": self.cached_at.isoformat(),
+            "age_minutes": int((datetime.now() - self.cached_at).total_seconds() / 60)
+        }
+
+# Cache storage - persists until server restart
+analysis_cache = {}
 
 # =============================================================================
 # TOKEN USAGE TRACKING & COST CONTROL
@@ -325,6 +367,10 @@ def load_prompt_template() -> str:
 
 @app.post("/analyze", response_model=AnalysisResponse)
 async def analyze_stock(request: AnalysisRequest):
+    """Legacy endpoint - redirects to /analyze/json for structured data."""
+    import json
+    import re
+
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         raise HTTPException(status_code=500, detail="API key not configured")
@@ -342,30 +388,44 @@ async def analyze_stock(request: AnalysisRequest):
     )
 
     client = anthropic.Anthropic(api_key=api_key)
-    # Use streaming for long-running requests with web search
-    with client.messages.stream(
-        model="claude-sonnet-4-20250514",
-        max_tokens=16000,
-        tools=[
-            {
-                "type": "web_search_20250305",
-                "name": "web_search",
-                "max_uses": 20
-            }
-        ],
-        messages=[{"role": "user", "content": prompt}]
-    ) as stream:
-        message = stream.get_final_message()
 
-    # Extract text from response (may include tool use blocks)
-    analysis = ""
+    # Use configured model WITHOUT web_search to avoid intermediate text output
+    message = client.messages.create(
+        model=token_tracker.model,
+        max_tokens=token_tracker.max_tokens,
+        messages=[{"role": "user", "content": prompt}]
+    )
+
+    # Record token usage
+    token_tracker.record_usage(
+        ticker=request.ticker.upper(),
+        input_tokens=message.usage.input_tokens,
+        output_tokens=message.usage.output_tokens,
+        model=token_tracker.model
+    )
+
+    # Extract text from response
+    analysis_text = ""
     for block in message.content:
         if hasattr(block, 'text'):
-            analysis += block.text
+            analysis_text += block.text
+
+    # Try to extract just the JSON part (skip any preamble text)
+    try:
+        json_match = re.search(r'```json\s*(.*?)\s*```', analysis_text, re.DOTALL)
+        if json_match:
+            analysis_text = json_match.group(1)
+        else:
+            json_start = analysis_text.find('{')
+            json_end = analysis_text.rfind('}')
+            if json_start != -1 and json_end != -1:
+                analysis_text = analysis_text[json_start:json_end+1]
+    except:
+        pass  # Keep original text if extraction fails
 
     return AnalysisResponse(
         ticker=request.ticker,
-        analysis=analysis,
+        analysis=analysis_text,
         generated_at=datetime.now().isoformat()
     )
 
@@ -1195,6 +1255,369 @@ def build_analysis_html(data, stock_meta, ticker, ai_enabled, analysis):
         <div class="timestamp">Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Not investment advice</div>
     """
     return html_content
+
+
+@app.post("/analyze/json")
+async def analyze_stock_json(request: AnalysisRequest):
+    """Returns structured JSON analysis data for iOS app."""
+    import json
+    import re
+
+    ticker = request.ticker.upper()
+
+    # Check if AI analysis is enabled
+    ai_enabled = is_ai_enabled()
+    if not ai_enabled:
+        return {
+            "ticker": ticker,
+            "analysis": None,
+            "error": "AI analysis is disabled",
+            "generated_at": datetime.now().isoformat()
+        }
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not api_key:
+        return {
+            "ticker": ticker,
+            "analysis": None,
+            "error": "API key not configured",
+            "generated_at": datetime.now().isoformat()
+        }
+
+    # Fetch stock metadata
+    stock_meta = fetch_stock_metadata(ticker)
+
+    # Build prompt
+    template = load_prompt_template()
+    quarter_info = get_quarter_info()
+    quarters_list = "\n".join([f"- {q}" for q in quarter_info["quarters_to_analyze"]])
+
+    prompt = (template
+        .replace("{ticker}", ticker)
+        .replace("{today}", quarter_info["today"])
+        .replace("{current_quarter}", quarter_info["current_quarter"])
+        .replace("{most_recent_completed_quarter}", quarter_info["most_recent_completed_quarter"])
+        .replace("{quarters_list}", quarters_list)
+    )
+
+    client = anthropic.Anthropic(api_key=api_key)
+    try:
+        # Use configured model and max_tokens (no web_search for reliability)
+        message = client.messages.create(
+            model=token_tracker.model,
+            max_tokens=token_tracker.max_tokens,
+            messages=[{"role": "user", "content": prompt}]
+        )
+
+        # Record actual token usage
+        token_tracker.record_usage(
+            ticker=ticker,
+            input_tokens=message.usage.input_tokens,
+            output_tokens=message.usage.output_tokens,
+            model=token_tracker.model
+        )
+
+        # Extract text from response
+        analysis_text = ""
+        for block in message.content:
+            if hasattr(block, 'text'):
+                analysis_text += block.text
+
+    except anthropic.BadRequestError as e:
+        return {
+            "ticker": ticker,
+            "analysis": None,
+            "error": f"API Error: {str(e)}",
+            "generated_at": datetime.now().isoformat()
+        }
+    except Exception as e:
+        return {
+            "ticker": ticker,
+            "analysis": None,
+            "error": f"Analysis failed: {str(e)}",
+            "generated_at": datetime.now().isoformat()
+        }
+
+    # Parse JSON from AI response
+    data = None
+    try:
+        json_match = re.search(r'```json\s*(.*?)\s*```', analysis_text, re.DOTALL)
+        if json_match:
+            json_str = json_match.group(1)
+        else:
+            json_start = analysis_text.find('{')
+            json_end = analysis_text.rfind('}')
+            if json_start != -1 and json_end != -1:
+                json_str = analysis_text[json_start:json_end+1]
+            else:
+                json_str = analysis_text
+        data = json.loads(json_str)
+    except json.JSONDecodeError as e:
+        print(f"JSON parse error for {ticker}: {e}")
+        return {
+            "ticker": ticker,
+            "analysis": None,
+            "error": "Failed to parse analysis response",
+            "generated_at": datetime.now().isoformat()
+        }
+
+    # Add market_data from stock_meta
+    if data:
+        data["market_data"] = {
+            "price": stock_meta.get("price"),
+            "market_cap": stock_meta.get("market_cap"),
+            "pe_ratio": stock_meta.get("pe_ratio"),
+            "ps_ratio": stock_meta.get("ps_ratio"),
+            "forward_pe": stock_meta.get("forward_pe"),
+            "dividend_yield": stock_meta.get("dividend_yield"),
+            "fifty_two_week_high": stock_meta.get("fifty_two_week_high"),
+            "fifty_two_week_low": stock_meta.get("fifty_two_week_low")
+        }
+
+    return {
+        "ticker": ticker,
+        "analysis": data,
+        "generated_at": datetime.now().isoformat()
+    }
+
+
+# =============================================================================
+# POLLING-BASED ASYNC ANALYSIS (Solves iOS connection timeout issues)
+# =============================================================================
+
+def run_analysis_job(job_id: str):
+    """Run analysis in background thread."""
+    import json
+    import re
+
+    job = analysis_jobs.get(job_id)
+    if not job:
+        return
+
+    job.status = "running"
+    ticker = job.ticker
+
+    try:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if not api_key:
+            job.status = "failed"
+            job.error = "API key not configured"
+            return
+
+        # Check if AI is enabled
+        ai_enabled = is_ai_enabled()
+        if not ai_enabled:
+            job.status = "failed"
+            job.error = "AI analysis is disabled"
+            return
+
+        # Fetch stock metadata
+        stock_meta = fetch_stock_metadata(ticker)
+
+        # Build prompt
+        template = load_prompt_template()
+        quarter_info = get_quarter_info()
+        quarters_list = "\n".join([f"- {q}" for q in quarter_info["quarters_to_analyze"]])
+
+        prompt = (template
+            .replace("{ticker}", ticker)
+            .replace("{today}", quarter_info["today"])
+            .replace("{current_quarter}", quarter_info["current_quarter"])
+            .replace("{most_recent_completed_quarter}", quarter_info["most_recent_completed_quarter"])
+            .replace("{quarters_list}", quarters_list)
+        )
+
+        client = anthropic.Anthropic(api_key=api_key)
+        message = client.messages.create(
+            model=token_tracker.model,
+            max_tokens=token_tracker.max_tokens,
+            messages=[{"role": "user", "content": prompt}]
+        )
+
+        # Record token usage
+        token_tracker.record_usage(
+            ticker=ticker,
+            input_tokens=message.usage.input_tokens,
+            output_tokens=message.usage.output_tokens,
+            model=token_tracker.model
+        )
+
+        # Extract text
+        analysis_text = ""
+        for block in message.content:
+            if hasattr(block, 'text'):
+                analysis_text += block.text
+
+        # Parse JSON
+        data = None
+        try:
+            json_match = re.search(r'```json\s*(.*?)\s*```', analysis_text, re.DOTALL)
+            if json_match:
+                json_str = json_match.group(1)
+            else:
+                json_start = analysis_text.find('{')
+                json_end = analysis_text.rfind('}')
+                if json_start != -1 and json_end != -1:
+                    json_str = analysis_text[json_start:json_end+1]
+                else:
+                    json_str = analysis_text
+            data = json.loads(json_str)
+        except json.JSONDecodeError as e:
+            job.status = "failed"
+            job.error = f"Failed to parse analysis response"
+            return
+
+        # Add market data
+        if data:
+            data["market_data"] = {
+                "price": stock_meta.get("price"),
+                "market_cap": stock_meta.get("market_cap"),
+                "pe_ratio": stock_meta.get("pe_ratio"),
+                "ps_ratio": stock_meta.get("ps_ratio"),
+                "forward_pe": stock_meta.get("forward_pe"),
+                "dividend_yield": stock_meta.get("dividend_yield"),
+                "fifty_two_week_high": stock_meta.get("fifty_two_week_high"),
+                "fifty_two_week_low": stock_meta.get("fifty_two_week_low")
+            }
+
+        job.result = {
+            "ticker": ticker,
+            "analysis": data,
+            "generated_at": datetime.now().isoformat()
+        }
+        job.status = "completed"
+        job.completed_at = datetime.now()
+
+        # Save to cache
+        analysis_cache[ticker] = CachedAnalysis(ticker, job.result)
+        print(f"[Cache] Saved analysis for {ticker}")
+
+    except Exception as e:
+        job.status = "failed"
+        job.error = str(e)
+
+
+def cleanup_old_jobs():
+    """Remove jobs older than 10 minutes."""
+    cutoff = datetime.now().timestamp() - 600
+    expired = [jid for jid, job in analysis_jobs.items()
+               if job.created_at.timestamp() < cutoff]
+    for jid in expired:
+        del analysis_jobs[jid]
+
+
+@app.get("/cache/{ticker}")
+async def get_cached_analysis(ticker: str):
+    """Get cached analysis for a ticker if available."""
+    ticker = ticker.upper()
+    cached = analysis_cache.get(ticker)
+
+    if cached:
+        return {
+            "cached": True,
+            "ticker": ticker,
+            "result": cached.result,
+            "cached_at": cached.cached_at.isoformat(),
+            "age_minutes": int((datetime.now() - cached.cached_at).total_seconds() / 60)
+        }
+    else:
+        return {
+            "cached": False,
+            "ticker": ticker,
+            "message": "No cached analysis available"
+        }
+
+
+@app.get("/cache")
+async def list_cached_analyses():
+    """List all cached analyses."""
+    return {
+        "count": len(analysis_cache),
+        "tickers": list(analysis_cache.keys()),
+        "analyses": [
+            {
+                "ticker": c.ticker,
+                "cached_at": c.cached_at.isoformat(),
+                "age_minutes": int((datetime.now() - c.cached_at).total_seconds() / 60)
+            }
+            for c in analysis_cache.values()
+        ]
+    }
+
+
+class SubmitRequest(BaseModel):
+    ticker: str
+    force_refresh: bool = False
+
+
+@app.post("/jobs/submit")
+async def submit_analysis(request: SubmitRequest):
+    """Submit analysis job. Returns cached result if available, unless force_refresh=true."""
+    cleanup_old_jobs()
+
+    ticker = request.ticker.upper()
+
+    # Check cache first (unless force_refresh)
+    if not request.force_refresh:
+        cached = analysis_cache.get(ticker)
+        if cached:
+            age_minutes = int((datetime.now() - cached.cached_at).total_seconds() / 60)
+            return {
+                "job_id": None,
+                "ticker": ticker,
+                "status": "cached",
+                "result": cached.result,
+                "cached_at": cached.cached_at.isoformat(),
+                "age_minutes": age_minutes,
+                "message": f"Returning cached analysis from {age_minutes} minutes ago. Use force_refresh=true for new analysis."
+            }
+
+    # Check if there's already a running job for this ticker
+    for job in analysis_jobs.values():
+        if job.ticker == ticker and job.status in ["pending", "running"]:
+            return {
+                "job_id": job.id,
+                "ticker": ticker,
+                "status": job.status,
+                "message": "Analysis already in progress"
+            }
+
+    # Create new job
+    job = AnalysisJob(ticker)
+    analysis_jobs[job.id] = job
+
+    # Start analysis in background
+    job_executor.submit(run_analysis_job, job.id)
+
+    return {
+        "job_id": job.id,
+        "ticker": ticker,
+        "status": "pending",
+        "message": "Analysis started. Poll /jobs/{job_id} for results."
+    }
+
+
+@app.get("/jobs/{job_id}")
+async def get_analysis_job(job_id: str):
+    """Get status and results of an analysis job."""
+    job = analysis_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found or expired")
+
+    response = {
+        "job_id": job.id,
+        "ticker": job.ticker,
+        "status": job.status,
+        "created_at": job.created_at.isoformat()
+    }
+
+    if job.status == "completed":
+        response["result"] = job.result
+        response["completed_at"] = job.completed_at.isoformat() if job.completed_at else None
+    elif job.status == "failed":
+        response["error"] = job.error
+
+    return response
 
 
 @app.get("/analyze/{ticker}/data")

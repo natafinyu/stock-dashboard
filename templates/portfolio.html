@@ -2704,8 +2704,71 @@
                 updateCategoryChart(data.by_category);
                 updateStockChart(data.holdings);
 
+                // Fetch extended hours data
+                fetchExtendedHoursForPortfolio(data.holdings);
+
             } catch (error) {
                 document.getElementById('portfolioContent').innerHTML = `<div class="empty-state">Error loading portfolio: ${error.message}</div>`;
+            }
+        }
+
+        // Fetch and display extended hours (pre/post market) data
+        async function fetchExtendedHoursForPortfolio(holdings) {
+            if (!holdings || holdings.length === 0) return;
+
+            try {
+                // Get stock symbols and quantities (exclude crypto)
+                const symbols = holdings.filter(h => h.symbol && !h.symbol.includes('-USD')).map(h => h.symbol);
+                const quantities = {};
+                holdings.forEach(h => {
+                    if (h.symbol && !h.symbol.includes('-USD')) {
+                        quantities[h.symbol] = h.quantity || 1;
+                    }
+                });
+
+                if (symbols.length === 0) return;
+
+                const response = await fetch('/api/extended-hours/portfolio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbols, quantities })
+                });
+
+                if (!response.ok) return;
+
+                const data = await response.json();
+                const session = data.market_status?.session;
+
+                // Update each stock's AH cell
+                if (data.stocks) {
+                    data.stocks.forEach(stock => {
+                        const cell = document.getElementById(`ah-${stock.symbol}`);
+                        if (!cell) return;
+
+                        // Determine which data to show - prefer pre-market during pre-market, otherwise show whatever is available
+                        let changeData = null;
+                        let label = '';
+
+                        if (stock.pre_market?.available && stock.pre_market.change_percent !== null) {
+                            changeData = stock.pre_market;
+                            label = 'PM';
+                        } else if (stock.post_market?.available && stock.post_market.change_percent !== null) {
+                            changeData = stock.post_market;
+                            label = 'AH';
+                        }
+
+                        if (changeData && changeData.change_percent !== null) {
+                            const isPositive = changeData.change_percent >= 0;
+                            const color = isPositive ? 'var(--semantic-up)' : 'var(--semantic-down)';
+                            const sign = isPositive ? '+' : '';
+                            cell.innerHTML = `<span style="color: ${color}; font-weight: 500; font-size: 10px;">${label} ${sign}${changeData.change_percent.toFixed(2)}%</span>`;
+                        } else {
+                            cell.innerHTML = '<span style="color: var(--text-muted);">-</span>';
+                        }
+                    });
+                }
+            } catch (error) {
+                console.error('Failed to fetch extended hours:', error);
             }
         }
 
@@ -2799,6 +2862,7 @@
                                     <th>Price</th>
                                     <th>Value</th>
                                     <th>Today</th>
+                                    <th>AH</th>
                                     <th>Gain</th>
                                     <th>Analyst</th>
                                     <th>Earnings</th>
@@ -2819,6 +2883,9 @@
                                                 ((h.daily_change_total >= 0 ? '+$' : '-$') + Math.abs(h.daily_change_total).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})) +
                                                 '<br><span style="font-size:10px;">(' + (h.change_pct >= 0 ? '+' : '') + (h.change_pct?.toFixed(2) || '0') + '%)</span>'
                                             : '-'}
+                                        </td>
+                                        <td class="ah-cell" id="ah-${h.symbol}" style="font-size: 11px; min-width: 55px;">
+                                            <span style="color: var(--text-muted);">-</span>
                                         </td>
                                         <td class="${(h.gain_loss || 0) >= 0 ? 'text-up' : 'text-down'}">
                                             ${h.gain_loss !== null && h.gain_loss !== undefined ?
@@ -2852,7 +2919,7 @@
                                         </td>
                                     </tr>
                                     <tr class="analysis-row" id="analysis-row-${h.id}">
-                                        <td colspan="11">
+                                        <td colspan="12">
                                             <div class="analysis-container">
                                                 <div class="analysis-header">
                                                     <h4>AI Analysis for ${h.symbol}</h4>

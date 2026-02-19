@@ -325,6 +325,14 @@
                     <div class="metric-value" id="cashFlow">$0</div>
                     <div class="metric-context" id="cashFlowContext"></div>
                 </div>
+                <div class="metric-card" id="extendedHoursCard" style="display: none;">
+                    <div class="metric-label">
+                        <span id="extendedHoursLabel">Extended Hours</span>
+                        <span id="marketStatusBadge" style="display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 4px; font-size: 9px; text-transform: uppercase; font-weight: 600;"></span>
+                    </div>
+                    <div class="metric-value" id="extendedHoursChange">$0</div>
+                    <div class="metric-context" id="extendedHoursContext"></div>
+                </div>
             </div>
 
             <!-- Composition Section -->
@@ -881,8 +889,139 @@
                 // Render analyst signals
                 renderAnalystSignals(dashboard.analyst_signals || []);
 
+                // Fetch extended hours data for portfolio
+                fetchExtendedHoursData(holdings);
+
             } catch (error) {
                 console.error('Failed to load dashboard:', error);
+            }
+        }
+
+        // Fetch extended hours (pre/post market) data
+        async function fetchExtendedHoursData(holdings) {
+            const extendedHoursCard = document.getElementById('extendedHoursCard');
+            const extendedHoursLabel = document.getElementById('extendedHoursLabel');
+            const marketStatusBadge = document.getElementById('marketStatusBadge');
+            const extendedHoursChange = document.getElementById('extendedHoursChange');
+            const extendedHoursContext = document.getElementById('extendedHoursContext');
+
+            if (!holdings || holdings.length === 0) {
+                extendedHoursCard.style.display = 'none';
+                return;
+            }
+
+            try {
+                // Get stock symbols and quantities
+                const symbols = holdings.filter(h => h.symbol && !h.symbol.includes('-USD')).map(h => h.symbol);
+                const quantities = {};
+                holdings.forEach(h => {
+                    if (h.symbol && !h.symbol.includes('-USD')) {
+                        quantities[h.symbol] = h.quantity || 1;
+                    }
+                });
+
+                if (symbols.length === 0) {
+                    extendedHoursCard.style.display = 'none';
+                    return;
+                }
+
+                const response = await fetch('/api/extended-hours/portfolio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbols, quantities })
+                });
+
+                if (!response.ok) throw new Error('Failed to fetch extended hours data');
+
+                const data = await response.json();
+                console.log('Extended hours data:', data);  // Debug logging
+                const session = data.market_status?.session;
+                const summary = data.summary;
+
+                // Determine which data to show - show whatever is available, prefer current session
+                let changeAmount = null;
+                let changePct = null;
+                let label = 'Extended Hours';
+                let badgeColor = '#6b7280';
+                let badgeText = 'CLOSED';
+
+                // Check what data is actually available
+                const hasPreMarket = summary?.pre_market?.total_change !== null && summary?.pre_market?.total_change !== undefined;
+                const hasPostMarket = summary?.post_market?.total_change !== null && summary?.post_market?.total_change !== undefined;
+
+                console.log('Has pre-market:', hasPreMarket, 'Has post-market:', hasPostMarket, 'Session:', session);
+
+                if (session === 'pre-market' && hasPreMarket) {
+                    changeAmount = summary.pre_market.total_change;
+                    changePct = summary.pre_market.change_percent;
+                    label = 'Pre-Market';
+                    badgeColor = '#f59e0b';
+                    badgeText = 'PRE';
+                } else if (session === 'post-market' && hasPostMarket) {
+                    changeAmount = summary.post_market.total_change;
+                    changePct = summary.post_market.change_percent;
+                    label = 'After Hours';
+                    badgeColor = '#8b5cf6';
+                    badgeText = 'AH';
+                } else if (session === 'regular') {
+                    // During regular hours, show whatever extended data is available
+                    if (hasPostMarket) {
+                        changeAmount = summary.post_market.total_change;
+                        changePct = summary.post_market.change_percent;
+                        label = 'Last After Hours';
+                    } else if (hasPreMarket) {
+                        changeAmount = summary.pre_market.total_change;
+                        changePct = summary.pre_market.change_percent;
+                        label = 'Last Pre-Market';
+                    }
+                    badgeColor = '#10b981';
+                    badgeText = 'OPEN';
+                } else {
+                    // Market closed or unknown - show whatever is available
+                    if (hasPreMarket) {
+                        changeAmount = summary.pre_market.total_change;
+                        changePct = summary.pre_market.change_percent;
+                        label = 'Pre-Market';
+                        badgeColor = '#f59e0b';
+                        badgeText = 'PRE';
+                    } else if (hasPostMarket) {
+                        changeAmount = summary.post_market.total_change;
+                        changePct = summary.post_market.change_percent;
+                        label = 'After Hours';
+                        badgeColor = '#8b5cf6';
+                        badgeText = 'AH';
+                    }
+                }
+
+                // Show the card if we have data
+                if (changeAmount !== null) {
+                    extendedHoursCard.style.display = 'block';
+                    extendedHoursLabel.textContent = label;
+                    marketStatusBadge.textContent = badgeText;
+                    marketStatusBadge.style.background = badgeColor + '22';
+                    marketStatusBadge.style.color = badgeColor;
+
+                    const isPositive = changeAmount >= 0;
+                    extendedHoursChange.textContent = formatCurrency(changeAmount, true);
+                    extendedHoursChange.className = 'metric-value ' + (isPositive ? 'positive' : 'negative');
+
+                    const stocksTrading = session === 'pre-market' ? summary.stocks_with_pre_market_data : summary.stocks_with_post_market_data;
+                    extendedHoursContext.innerHTML = `<span class="${isPositive ? 'positive' : 'negative'}">${changePct >= 0 ? '+' : ''}${changePct?.toFixed(2) || '0'}%</span> · ${stocksTrading}/${summary.total_stocks} stocks`;
+                } else {
+                    // No extended hours data available
+                    extendedHoursCard.style.display = 'block';
+                    extendedHoursLabel.textContent = 'Extended Hours';
+                    marketStatusBadge.textContent = badgeText;
+                    marketStatusBadge.style.background = badgeColor + '22';
+                    marketStatusBadge.style.color = badgeColor;
+                    extendedHoursChange.textContent = '-';
+                    extendedHoursChange.className = 'metric-value';
+                    extendedHoursContext.textContent = summary.message || 'No data available';
+                }
+
+            } catch (error) {
+                console.error('Failed to fetch extended hours data:', error);
+                extendedHoursCard.style.display = 'none';
             }
         }
 

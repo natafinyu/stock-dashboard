@@ -10,7 +10,7 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - FINNHUB_API_KEY=${FINNHUB_API_KEY}
       - SECRET_KEY=${SECRET_KEY:-change-this-in-production}
-      - BASE_URL=${BASE_URL:-http://44.213.70.59:8000}
+      - BASE_URL=${BASE_URL:-http://34.225.162.147:8000}
       - OPPORTUNITY_ANALYZER_URL=http://opportunity-analyzer:8002
     depends_on:
       db:
@@ -23,6 +23,31 @@ services:
       - "8002:8002"
     environment:
       - FINNHUB_API_KEY=${FINNHUB_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+    restart: unless-stopped
+
+  documentation:
+    build: ./documentation
+    ports:
+      - "8003:8003"
+    restart: unless-stopped
+
+  portfolio-advisor:
+    build: ./portfolio_advisor
+    ports:
+      - "8004:8004"
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OPPORTUNITY_ANALYZER_URL=http://opportunity-analyzer:8002
+    restart: unless-stopped
+
+  analyst-agent:
+    build: ./analyst_agent
+    ports:
+      - "8001:8001"
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - MAIN_APP_URL=http://app:8000
     restart: unless-stopped
 
   db:
