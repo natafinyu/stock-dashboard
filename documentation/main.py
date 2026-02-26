@@ -79,6 +79,23 @@ SERVICES = {
             "Stock comparison mode"
         ]
     },
+    "portfolio_advisor": {
+        "name": "Portfolio Advisor",
+        "port": 8004,
+        "description": "AI-powered portfolio analysis and stock recommendation engine using Claude Sonnet 4.",
+        "framework": "FastAPI + Uvicorn + Anthropic SDK",
+        "database": "None (stateless, queries Main App & Opportunity Analyzer)",
+        "key_features": [
+            "AI-powered stock recommendations via Claude Sonnet 4",
+            "Portfolio style analysis (growth, value, income, etc.)",
+            "Sector gap identification",
+            "Risk preference support (conservative, moderate, aggressive)",
+            "Integration with Opportunity Analyzer for scoring",
+            "Live stock data enrichment via yfinance",
+            "Custom user prompts for refined recommendations",
+            "Interactive web UI for analysis"
+        ]
+    },
     "documentation": {
         "name": "Documentation Service",
         "port": 8003,
@@ -121,7 +138,7 @@ CLIENTS = {
             "Admin panel access",
             "Charts and visualizations"
         ],
-        "base_url": "http://44.213.70.59:8000"
+        "base_url": "http://34.225.162.147:8000"
     },
     "mobile_webapp": {
         "name": "Mobile Web Application",
@@ -135,7 +152,7 @@ CLIENTS = {
             "Responsive tables",
             "44px touch targets"
         ],
-        "base_url": "http://44.213.70.59:8000"
+        "base_url": "http://34.225.162.147:8000"
     },
     "ios_app": {
         "name": "WealthOS iOS App",
@@ -162,7 +179,7 @@ ENVIRONMENT_VARIABLES = [
     {"name": "GOOGLE_CLIENT_ID", "required": False, "description": "Google OAuth 2.0 client ID", "default": "None", "example": "xxx.apps.googleusercontent.com"},
     {"name": "GOOGLE_CLIENT_SECRET", "required": False, "description": "Google OAuth 2.0 client secret", "default": "None", "example": "GOCSPX-..."},
     {"name": "SENDGRID_API_KEY", "required": False, "description": "SendGrid API key for emails", "default": "None", "example": "SG...."},
-    {"name": "BASE_URL", "required": False, "description": "Application base URL", "default": "http://localhost:8000", "example": "http://44.213.70.59:8000"},
+    {"name": "BASE_URL", "required": False, "description": "Application base URL", "default": "http://localhost:8000", "example": "http://34.225.162.147:8000"},
     {"name": "ANALYST_AGENT_URL", "required": False, "description": "Analyst Agent service URL", "default": "http://localhost:8001", "example": "http://analyst-agent:8001"},
     {"name": "OPPORTUNITY_ANALYZER_URL", "required": False, "description": "Opportunity Analyzer URL", "default": "http://opportunity-analyzer:8002", "example": "http://opportunity-analyzer:8002"},
 ]
@@ -373,7 +390,7 @@ DATABASE_SCHEMA = {
 
 API_ENDPOINTS = {
     "main_app": {
-        "base_url": "http://44.213.70.59:8000",
+        "base_url": "http://34.225.162.147:8000",
         "authentication": {
             "POST /auth/login": "Login with username/password",
             "POST /auth/register": "Register new user",
@@ -444,17 +461,22 @@ API_ENDPOINTS = {
         }
     },
     "opportunity_analyzer": {
-        "base_url": "http://44.213.70.59:8002",
+        "base_url": "http://34.225.162.147:8002",
         "endpoints": {
-            "GET /": "Service info",
+            "GET /": "Service info and overview page",
             "GET /health": "Health check",
-            "GET /benchmarks": "Get market benchmark valuations",
-            "GET /analyze/{symbol}": "Analyze stock vs benchmarks (HTML in browser)",
-            "POST /clear-cache": "Clear benchmark cache",
+            "GET /benchmarks": "Get market benchmark valuations (S&P 500, NASDAQ, Dow, Peer ETFs)",
+            "GET /analyze/{symbol}": "Full stock analysis with multi-factor scoring (JSON via API, HTML in browser)",
+            "POST /analyze/batch": "Batch analyze multiple stocks (max 100 symbols)",
+            "GET /analyze/batch/ui": "Interactive batch analysis UI",
+            "POST /clear-cache": "Clear benchmark cache (1h TTL)",
+            "GET /market-status": "Current US market session (pre-market, regular, post-market, closed)",
+            "GET /extended-hours/{symbol}": "Pre/post market data for single stock",
+            "POST /extended-hours/portfolio": "Pre/post market data for multiple stocks",
         }
     },
     "analyst_agent": {
-        "base_url": "http://localhost:8001",
+        "base_url": "http://34.225.162.147:8001",
         "endpoints": {
             "POST /analyze": "Analyze stock fundamentals",
             "GET /health": "Health check",
@@ -465,6 +487,14 @@ API_ENDPOINTS = {
             "GET /config": "Get AI configuration",
             "POST /config": "Update AI configuration",
             "GET /compare/{t1}/{t2}": "Compare two stocks",
+        }
+    },
+    "portfolio_advisor": {
+        "base_url": "http://34.225.162.147:8004",
+        "endpoints": {
+            "POST /analyze": "Analyze portfolio and get AI stock recommendations",
+            "GET /analyze/ui": "Interactive web UI for portfolio analysis",
+            "GET /health": "Health check",
         }
     }
 }
@@ -916,6 +946,7 @@ def render_nav():
             <a href="/services/main-app" class="nav-link">Main Application</a>
             <a href="/services/opportunity-analyzer" class="nav-link">Opportunity Analyzer</a>
             <a href="/services/analyst-agent" class="nav-link">Analyst Agent</a>
+            <a href="/services/portfolio-advisor" class="nav-link">Portfolio Advisor</a>
             <a href="/services/database" class="nav-link">Database</a>
         </div>
 
@@ -1013,15 +1044,15 @@ async def home():
             <div class="credentials-title">Production URLs</div>
             <div class="credentials-item">
                 <span class="credentials-label">Main App:</span>
-                <span class="credentials-value">http://44.213.70.59:8000</span>
+                <span class="credentials-value">http://34.225.162.147:8000</span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Opportunity Analyzer:</span>
-                <span class="credentials-value">http://44.213.70.59:8002</span>
+                <span class="credentials-value">http://34.225.162.147:8002</span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Documentation:</span>
-                <span class="credentials-value">http://44.213.70.59:8003</span>
+                <span class="credentials-value">http://34.225.162.147:8003</span>
             </div>
         </div>
     </div>
@@ -1436,7 +1467,7 @@ GOOGLE_CLIENT_SECRET=GOCSPX-xxx
 SENDGRID_API_KEY=SG.xxx
 
 # URLs
-BASE_URL=http://44.213.70.59:8000
+BASE_URL=http://34.225.162.147:8000
 ANALYST_AGENT_URL=http://analyst-agent:8001
 OPPORTUNITY_ANALYZER_URL=http://opportunity-analyzer:8002
         </pre>
@@ -1527,7 +1558,7 @@ async def ai_config():
 
         <h3 style="margin-top: 1.5rem; margin-bottom: 1rem;">Example: Update AI Model</h3>
         <pre>
-curl -X POST http://44.213.70.59:8000/api/admin/ai-config \\
+curl -X POST http://34.225.162.147:8000/api/admin/ai-config \\
   -H "Content-Type: application/json" \\
   -H "Cookie: session_token=YOUR_SESSION" \\
   -d '{{
@@ -1555,7 +1586,7 @@ async def credentials():
             <div class="credentials-title">PostgreSQL (Production)</div>
             <div class="credentials-item">
                 <span class="credentials-label">Host:</span>
-                <span class="credentials-value">db (internal) / 44.213.70.59 (external)</span>
+                <span class="credentials-value">db (internal) / 34.225.162.147 (external)</span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Port:</span>
@@ -1581,7 +1612,7 @@ async def credentials():
 docker exec -it stock-dashboard_db_1 psql -U wealthos -d wealthos
 
 # Connect via psql (external)
-psql -h 44.213.70.59 -p 5432 -U wealthos -d wealthos
+psql -h 34.225.162.147 -p 5432 -U wealthos -d wealthos
 
 # Connection string
 postgresql://wealthos:wealthos_password@db:5432/wealthos
@@ -1594,7 +1625,7 @@ postgresql://wealthos:wealthos_password@db:5432/wealthos
             <div class="credentials-title">Web Admin</div>
             <div class="credentials-item">
                 <span class="credentials-label">URL:</span>
-                <span class="credentials-value">http://44.213.70.59:8000/admin</span>
+                <span class="credentials-value">http://34.225.162.147:8000/admin</span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Access:</span>
@@ -1615,7 +1646,7 @@ UPDATE users SET role = 'admin' WHERE username = 'your_username';
             <div class="credentials-title">SSH Access</div>
             <div class="credentials-item">
                 <span class="credentials-label">Host:</span>
-                <span class="credentials-value">44.213.70.59</span>
+                <span class="credentials-value">34.225.162.147</span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">User:</span>
@@ -1629,7 +1660,7 @@ UPDATE users SET role = 'admin' WHERE username = 'your_username';
 
         <h3 style="margin-top: 1.5rem; margin-bottom: 1rem;">SSH Command</h3>
         <pre>
-ssh -i ~/Downloads/matan.pem ubuntu@44.213.70.59
+ssh -i ~/Downloads/matan.pem ubuntu@34.225.162.147
 
 # View logs
 cd stock-dashboard && docker-compose logs -f
@@ -1681,26 +1712,32 @@ async def urls():
                     <tr>
                         <td>Main Application</td>
                         <td>8000</td>
-                        <td><a href="http://44.213.70.59:8000" style="color: var(--accent);">http://44.213.70.59:8000</a></td>
-                        <td><a href="http://44.213.70.59:8000/health" style="color: var(--accent);">/health</a></td>
+                        <td><a href="http://34.225.162.147:8000" style="color: var(--accent);">http://34.225.162.147:8000</a></td>
+                        <td><a href="http://34.225.162.147:8000/health" style="color: var(--accent);">/health</a></td>
                     </tr>
                     <tr>
                         <td>Analyst Agent</td>
                         <td>8001</td>
-                        <td>http://44.213.70.59:8001 (internal)</td>
+                        <td>http://34.225.162.147:8001 (internal)</td>
                         <td>/health</td>
                     </tr>
                     <tr>
                         <td>Opportunity Analyzer</td>
                         <td>8002</td>
-                        <td><a href="http://44.213.70.59:8002" style="color: var(--accent);">http://44.213.70.59:8002</a></td>
-                        <td><a href="http://44.213.70.59:8002/health" style="color: var(--accent);">/health</a></td>
+                        <td><a href="http://34.225.162.147:8002" style="color: var(--accent);">http://34.225.162.147:8002</a></td>
+                        <td><a href="http://34.225.162.147:8002/health" style="color: var(--accent);">/health</a></td>
                     </tr>
                     <tr>
                         <td>Documentation</td>
                         <td>8003</td>
-                        <td><a href="http://44.213.70.59:8003" style="color: var(--accent);">http://44.213.70.59:8003</a></td>
-                        <td><a href="http://44.213.70.59:8003/health" style="color: var(--accent);">/health</a></td>
+                        <td><a href="http://34.225.162.147:8003" style="color: var(--accent);">http://34.225.162.147:8003</a></td>
+                        <td><a href="http://34.225.162.147:8003/health" style="color: var(--accent);">/health</a></td>
+                    </tr>
+                    <tr>
+                        <td>Portfolio Advisor</td>
+                        <td>8004</td>
+                        <td><a href="http://34.225.162.147:8004" style="color: var(--accent);">http://34.225.162.147:8004</a></td>
+                        <td><a href="http://34.225.162.147:8004/health" style="color: var(--accent);">/health</a></td>
                     </tr>
                     <tr>
                         <td>PostgreSQL</td>
@@ -1738,6 +1775,10 @@ async def urls():
                         <td><code>http://opportunity-analyzer:8002</code></td>
                     </tr>
                     <tr>
+                        <td>Portfolio Advisor</td>
+                        <td><code>http://portfolio-advisor:8004</code></td>
+                    </tr>
+                    <tr>
                         <td>Database</td>
                         <td><code>postgresql://wealthos:wealthos_password@db:5432/wealthos</code></td>
                     </tr>
@@ -1752,21 +1793,21 @@ async def urls():
             <div class="card">
                 <div class="card-title">User Pages</div>
                 <ul class="card-features">
-                    <li><a href="http://44.213.70.59:8000/" style="color: var(--accent);">Dashboard</a> - /</li>
-                    <li><a href="http://44.213.70.59:8000/portfolio" style="color: var(--accent);">Portfolio</a> - /portfolio</li>
-                    <li><a href="http://44.213.70.59:8000/real-estate" style="color: var(--accent);">Real Estate</a> - /real-estate</li>
-                    <li><a href="http://44.213.70.59:8000/liabilities" style="color: var(--accent);">Liabilities</a> - /liabilities</li>
-                    <li><a href="http://44.213.70.59:8000/income" style="color: var(--accent);">Income</a> - /income</li>
-                    <li><a href="http://44.213.70.59:8000/expenses" style="color: var(--accent);">Expenses</a> - /expenses</li>
+                    <li><a href="http://34.225.162.147:8000/" style="color: var(--accent);">Dashboard</a> - /</li>
+                    <li><a href="http://34.225.162.147:8000/portfolio" style="color: var(--accent);">Portfolio</a> - /portfolio</li>
+                    <li><a href="http://34.225.162.147:8000/real-estate" style="color: var(--accent);">Real Estate</a> - /real-estate</li>
+                    <li><a href="http://34.225.162.147:8000/liabilities" style="color: var(--accent);">Liabilities</a> - /liabilities</li>
+                    <li><a href="http://34.225.162.147:8000/income" style="color: var(--accent);">Income</a> - /income</li>
+                    <li><a href="http://34.225.162.147:8000/expenses" style="color: var(--accent);">Expenses</a> - /expenses</li>
                 </ul>
             </div>
             <div class="card">
                 <div class="card-title">Admin Pages</div>
                 <ul class="card-features">
-                    <li><a href="http://44.213.70.59:8000/admin" style="color: var(--accent);">Admin Panel</a> - /admin</li>
-                    <li><a href="http://44.213.70.59:8000/settings" style="color: var(--accent);">Settings</a> - /settings</li>
-                    <li><a href="http://44.213.70.59:8000/journal" style="color: var(--accent);">Journal</a> - /journal</li>
-                    <li><a href="http://44.213.70.59:8000/employee-equity" style="color: var(--accent);">Employee Equity</a> - /employee-equity</li>
+                    <li><a href="http://34.225.162.147:8000/admin" style="color: var(--accent);">Admin Panel</a> - /admin</li>
+                    <li><a href="http://34.225.162.147:8000/settings" style="color: var(--accent);">Settings</a> - /settings</li>
+                    <li><a href="http://34.225.162.147:8000/journal" style="color: var(--accent);">Journal</a> - /journal</li>
+                    <li><a href="http://34.225.162.147:8000/employee-equity" style="color: var(--accent);">Employee Equity</a> - /employee-equity</li>
                 </ul>
             </div>
         </div>
@@ -1796,7 +1837,7 @@ async def client_desktop():
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">URL:</span>
-                <span class="credentials-value"><a href="http://44.213.70.59:8000" style="color: var(--accent);">http://44.213.70.59:8000</a></span>
+                <span class="credentials-value"><a href="http://34.225.162.147:8000" style="color: var(--accent);">http://34.225.162.147:8000</a></span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Framework:</span>
@@ -1985,7 +2026,7 @@ async def client_mobile():
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">URL:</span>
-                <span class="credentials-value"><a href="http://44.213.70.59:8000" style="color: var(--accent);">http://44.213.70.59:8000</a></span>
+                <span class="credentials-value"><a href="http://34.225.162.147:8000" style="color: var(--accent);">http://34.225.162.147:8000</a></span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Approach:</span>
@@ -2337,7 +2378,7 @@ wealthOS/
             <div class="card-title">Backend Connection</div>
             <div class="credentials-item">
                 <span class="credentials-label">Base URL:</span>
-                <span class="credentials-value">http://44.213.70.59:8000/api</span>
+                <span class="credentials-value">http://34.225.162.147:8000/api</span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Auth:</span>
@@ -2553,7 +2594,7 @@ async def service_main_app():
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">URL:</span>
-                <span class="credentials-value"><a href="http://44.213.70.59:8000" style="color: var(--accent);">http://44.213.70.59:8000</a></span>
+                <span class="credentials-value"><a href="http://34.225.162.147:8000" style="color: var(--accent);">http://34.225.162.147:8000</a></span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Framework:</span>
@@ -2565,7 +2606,7 @@ async def service_main_app():
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Health Check:</span>
-                <span class="credentials-value"><a href="http://44.213.70.59:8000/health" style="color: var(--accent);">/health</a></span>
+                <span class="credentials-value"><a href="http://34.225.162.147:8000/health" style="color: var(--accent);">/health</a></span>
             </div>
         </div>
     </div>
@@ -2662,7 +2703,7 @@ async def service_opportunity_analyzer():
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">URL:</span>
-                <span class="credentials-value"><a href="http://44.213.70.59:8002" style="color: var(--accent);">http://44.213.70.59:8002</a></span>
+                <span class="credentials-value"><a href="http://34.225.162.147:8002" style="color: var(--accent);">http://34.225.162.147:8002</a></span>
             </div>
             <div class="credentials-item">
                 <span class="credentials-label">Framework:</span>
@@ -2695,12 +2736,37 @@ async def service_opportunity_analyzer():
         <div class="endpoint">
             <span class="endpoint-method method-get">GET</span>
             <span class="endpoint-path">/analyze/{symbol}</span>
-            <span class="endpoint-desc">Analyze stock vs benchmarks (HTML in browser)</span>
+            <span class="endpoint-desc">Full stock analysis with multi-factor scoring (JSON via API, HTML in browser)</span>
+        </div>
+        <div class="endpoint">
+            <span class="endpoint-method method-post">POST</span>
+            <span class="endpoint-path">/analyze/batch</span>
+            <span class="endpoint-desc">Batch analyze multiple stocks (max 100 symbols). Body: {"symbols": ["AAPL", "MSFT"]}</span>
+        </div>
+        <div class="endpoint">
+            <span class="endpoint-method method-get">GET</span>
+            <span class="endpoint-path">/analyze/batch/ui</span>
+            <span class="endpoint-desc">Interactive batch analysis UI (query: ?symbols=AAPL,MSFT)</span>
+        </div>
+        <div class="endpoint">
+            <span class="endpoint-method method-get">GET</span>
+            <span class="endpoint-path">/market-status</span>
+            <span class="endpoint-desc">Current US market session (pre-market, regular, post-market, closed)</span>
+        </div>
+        <div class="endpoint">
+            <span class="endpoint-method method-get">GET</span>
+            <span class="endpoint-path">/extended-hours/{symbol}</span>
+            <span class="endpoint-desc">Pre/post market price data for single stock</span>
+        </div>
+        <div class="endpoint">
+            <span class="endpoint-method method-post">POST</span>
+            <span class="endpoint-path">/extended-hours/portfolio</span>
+            <span class="endpoint-desc">Pre/post market data for multiple stocks. Body: {"symbols": [...]}</span>
         </div>
         <div class="endpoint">
             <span class="endpoint-method method-post">POST</span>
             <span class="endpoint-path">/clear-cache</span>
-            <span class="endpoint-desc">Clear benchmark cache</span>
+            <span class="endpoint-desc">Clear benchmark cache (1-hour TTL)</span>
         </div>
     </div>
 
@@ -3033,18 +3099,56 @@ OUTPUT: JSON response or HTML page with full analysis
     </div>
 
     <div class="section">
+        <h2 class="section-title">Multi-Factor Scoring (0-100)</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+            The opportunity score is a weighted composite of 5 factor dimensions:
+        </p>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Factor</th>
+                        <th>Weight</th>
+                        <th>Inputs</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><strong>Momentum</strong></td><td>30%</td><td>52-week position, Price vs 50MA, Price vs 200MA</td><td>Technical trend strength</td></tr>
+                    <tr><td><strong>Valuation</strong></td><td>20%</td><td>P/E vs benchmarks, P/S vs benchmarks</td><td>Relative valuation vs market</td></tr>
+                    <tr><td><strong>Growth</strong></td><td>20%</td><td>Revenue growth, Earnings growth, PEG ratio</td><td>Growth-adjusted value</td></tr>
+                    <tr><td><strong>Quality</strong></td><td>15%</td><td>ROE, Profit margins, Debt-to-equity</td><td>Business quality metrics</td></tr>
+                    <tr><td><strong>Sentiment</strong></td><td>15%</td><td>Analyst price targets, Recommendations</td><td>Wall Street consensus</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p style="color: var(--text-muted); margin-top: 1rem; font-size: 0.85rem;">
+            Signals: <strong style="color: #22C55E;">BUY</strong> (score &gt; 60) |
+            <strong style="color: #EAB308;">HOLD</strong> (40-60) |
+            <strong style="color: #EF4444;">SELL</strong> (score &lt; 40)
+        </p>
+    </div>
+
+    <div class="section">
         <h2 class="section-title">Example Usage</h2>
         <pre>
-# Browser (returns HTML)
-http://44.213.70.59:8002/analyze/AAPL
+# Single stock analysis (browser returns HTML, API returns JSON)
+curl http://34.225.162.147:8002/analyze/AAPL
 
-# API (returns JSON)
-curl http://44.213.70.59:8002/analyze/AAPL
+# Batch analysis (up to 100 symbols)
+curl -X POST http://34.225.162.147:8002/analyze/batch \\
+  -H "Content-Type: application/json" \\
+  -d '{"symbols": ["AAPL", "MSFT", "GOOGL", "NVDA"]}'
 
-# Response includes:
-# - stock_metrics (P/E, P/S, market cap, etc.)
-# - benchmark_comparisons (vs SPY, QQQ, DIA)
-# - opportunity_assessment (score 0-100, signal)
+# Response includes per symbol:
+# - stock_metrics (P/E, P/S, market cap, margins, growth, etc.)
+# - benchmark_comparisons (vs SPY, QQQ, DIA, Peer ETF)
+# - opportunity_assessment (score 0-100, signal, factor_scores)
+# - peer_group (sector ETF identification)
+
+# Extended hours data
+curl http://34.225.162.147:8002/extended-hours/AAPL
+curl http://34.225.162.147:8002/market-status
         </pre>
     </div>
     """
@@ -3143,6 +3247,173 @@ async def service_analyst_agent():
     </div>
     """
     return render_page("Analyst Agent", content)
+
+
+@app.get("/services/portfolio-advisor", response_class=HTMLResponse)
+async def service_portfolio_advisor():
+    content = """
+    <div class="header">
+        <h1>Portfolio Advisor</h1>
+        <p>AI-powered portfolio analysis and stock recommendation engine</p>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">Service Details</h2>
+        <div class="card">
+            <div class="credentials-item">
+                <span class="credentials-label">Port:</span>
+                <span class="credentials-value">8004</span>
+            </div>
+            <div class="credentials-item">
+                <span class="credentials-label">URL:</span>
+                <span class="credentials-value"><a href="http://34.225.162.147:8004" style="color: var(--accent);">http://34.225.162.147:8004</a></span>
+            </div>
+            <div class="credentials-item">
+                <span class="credentials-label">Framework:</span>
+                <span class="credentials-value">FastAPI + Uvicorn + Anthropic SDK</span>
+            </div>
+            <div class="credentials-item">
+                <span class="credentials-label">AI Model:</span>
+                <span class="credentials-value">Claude Sonnet 4</span>
+            </div>
+            <div class="credentials-item">
+                <span class="credentials-label">Dependencies:</span>
+                <span class="credentials-value">Opportunity Analyzer (port 8002), yfinance</span>
+            </div>
+            <div class="credentials-item">
+                <span class="credentials-label">Health Check:</span>
+                <span class="credentials-value"><a href="http://34.225.162.147:8004/health" style="color: var(--accent);">/health</a></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">Features</h2>
+        <div class="grid grid-2">
+            <div class="card">
+                <div class="card-title">Portfolio Analysis</div>
+                <ul class="card-features">
+                    <li>Investment style detection (growth, value, income, balanced)</li>
+                    <li>Sector concentration analysis</li>
+                    <li>Portfolio gap identification</li>
+                    <li>Risk level assessment</li>
+                    <li>Average metrics calculation (P/E, P/S, dividend yield)</li>
+                </ul>
+            </div>
+            <div class="card">
+                <div class="card-title">AI Recommendations</div>
+                <ul class="card-features">
+                    <li>Claude Sonnet 4 powered stock recommendations</li>
+                    <li>Risk preference support (conservative, moderate, aggressive)</li>
+                    <li>Custom user prompts for refined suggestions</li>
+                    <li>Sector exclusion filters</li>
+                    <li>Configurable number of recommendations</li>
+                </ul>
+            </div>
+            <div class="card">
+                <div class="card-title">Data Enrichment</div>
+                <ul class="card-features">
+                    <li>Live stock price data via yfinance</li>
+                    <li>Opportunity scores from Opportunity Analyzer</li>
+                    <li>Buy/Hold/Sell signals for each recommendation</li>
+                    <li>Factor scores (momentum, valuation, growth, quality, sentiment)</li>
+                    <li>52-week position and moving average comparisons</li>
+                </ul>
+            </div>
+            <div class="card">
+                <div class="card-title">Integration Points</div>
+                <ul class="card-features">
+                    <li>POST /analyze/batch on Opportunity Analyzer (port 8002)</li>
+                    <li>Parallel data fetching with ThreadPoolExecutor</li>
+                    <li>Proxied through Main App as /api/advisor/analyze</li>
+                    <li>Interactive web UI at /analyze/ui</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">API Endpoints</h2>
+
+        <div class="endpoint">
+            <span class="endpoint-method method-post">POST</span>
+            <span class="endpoint-path">/analyze</span>
+            <span class="endpoint-desc">Analyze portfolio and generate AI stock recommendations</span>
+        </div>
+
+        <div class="card" style="margin-top: 0.5rem; margin-bottom: 1.5rem;">
+            <div class="card-title">Request Body</div>
+            <pre>{
+  "holdings": [
+    {"symbol": "AAPL", "quantity": 50},
+    {"symbol": "MSFT", "quantity": 30},
+    {"symbol": "GOOGL", "quantity": 20}
+  ],
+  "num_recommendations": 10,
+  "risk_preference": "moderate",
+  "exclude_sectors": ["Financials"],
+  "user_prompt": "Focus on AI and semiconductor stocks"
+}</pre>
+            <div class="card-title" style="margin-top: 1rem;">Response includes</div>
+            <ul class="card-features">
+                <li><strong>portfolio_analysis</strong> — Sector breakdown, investment style tags, average metrics, portfolio gaps</li>
+                <li><strong>recommendations</strong> — Array of {symbol, name, rationale, risk_level, fit_type, current_price, pe_ratio, opportunity_score, signal}</li>
+                <li><strong>ai_model</strong> — Model used for generation</li>
+            </ul>
+        </div>
+
+        <div class="endpoint">
+            <span class="endpoint-method method-get">GET</span>
+            <span class="endpoint-path">/analyze/ui</span>
+            <span class="endpoint-desc">Interactive web UI for portfolio analysis</span>
+        </div>
+
+        <div class="endpoint">
+            <span class="endpoint-method method-get">GET</span>
+            <span class="endpoint-path">/health</span>
+            <span class="endpoint-desc">Health check</span>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">Risk Preferences</h2>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Preference</th>
+                        <th>Description</th>
+                        <th>Typical Recommendations</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>Conservative</td><td>Lower risk, stable income</td><td>Dividend aristocrats, large-cap value, utilities, REITs</td></tr>
+                    <tr><td>Moderate</td><td>Balanced risk/reward</td><td>Mix of growth and value, sector-diversified, mid/large-cap</td></tr>
+                    <tr><td>Aggressive</td><td>Higher risk, growth-focused</td><td>Small/mid-cap growth, emerging sectors, momentum plays</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">Workflow</h2>
+        <div class="card">
+            <div class="card-title">Analysis Pipeline</div>
+            <ol class="card-features" style="list-style: decimal;">
+                <li>Receive holdings list and preferences</li>
+                <li>Fetch live market data for all holdings via yfinance (ThreadPoolExecutor)</li>
+                <li>Analyze portfolio: sector breakdown, style tags, gaps</li>
+                <li>Send portfolio context + user prompt to Claude Sonnet 4</li>
+                <li>Parse AI recommendations (symbol, rationale, risk level)</li>
+                <li>Enrich recommendations with live data from yfinance</li>
+                <li>Send recommended symbols to Opportunity Analyzer (POST /analyze/batch)</li>
+                <li>Merge opportunity scores and factor analysis into recommendations</li>
+                <li>Return complete analysis with enriched recommendations</li>
+            </ol>
+        </div>
+    </div>
+    """
+    return render_page("Portfolio Advisor", content)
 
 
 @app.get("/services/database", response_class=HTMLResponse)

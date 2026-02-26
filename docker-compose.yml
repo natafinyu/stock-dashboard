@@ -12,6 +12,11 @@ services:
       - SECRET_KEY=${SECRET_KEY:-change-this-in-production}
       - BASE_URL=${BASE_URL:-http://34.225.162.147:8000}
       - OPPORTUNITY_ANALYZER_URL=http://opportunity-analyzer:8002
+      - ANALYST_AGENT_URL=http://analyst-agent:8001
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - FACEBOOK_APP_ID=${FACEBOOK_APP_ID}
+      - FACEBOOK_APP_SECRET=${FACEBOOK_APP_SECRET}
     depends_on:
       db:
         condition: service_healthy

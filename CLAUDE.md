@@ -34,11 +34,11 @@ The app runs at http://localhost:8000 by default.
 **IP Type**: Elastic IP (permanent - will not change on reboot)
 
 Services running on production:
-- Port 8000: Main app (FastAPI)
-- Port 8001: Analyst Agent (AI stock analysis)
-- Port 8002: Opportunity Analyzer (market data)
-- Port 8003: Documentation
-- Port 8004: Portfolio Advisor
+- Port 8000: Main app (FastAPI) — core platform, auth, portfolio CRUD, dashboards
+- Port 8001: Analyst Agent — deep AI stock analysis using Claude API
+- Port 8002: Opportunity Analyzer — multi-factor scoring, benchmarks, extended hours
+- Port 8003: Documentation — interactive HTML docs for all services
+- Port 8004: Portfolio Advisor — AI-powered portfolio recommendations using Claude API
 
 ## Architecture
 
@@ -114,8 +114,22 @@ Services running on production:
 - `GET /api/dashboard` - Complete financial summary
 - `GET /api/insights` - AI-powered portfolio analysis
 
-### AI Analyst
+### AI Analyst (proxied to port 8001)
 - `POST /api/analyst/analyze` - Deep AI analysis of a stock (180s timeout)
+- `GET /api/analyst/analyze/{ticker}` - Cached or loading page HTML for analyst
+- `GET /api/analyst/analyze/{ticker}/data` - JSON analysis data
+- `GET /api/analyst/analyze/{ticker}/stream` - Streaming analysis data
+
+### Opportunity Analyzer (proxied to port 8002)
+- `GET /api/opportunity/{symbol}` - Full stock analysis (metrics, benchmarks, factor scores, signal)
+- `POST /api/opportunity/portfolio` - Batch analysis of entire portfolio (all holdings)
+- `GET /api/market-indices` - S&P 500, NASDAQ, Dow, Russell 2000 ETF proxies with sparklines
+- `GET /api/intraday/{symbol}` - Intraday 5-min chart data for sparklines
+
+### Watchlist
+- `GET /api/watchlist` - Get watchlist items with metrics
+- `POST /api/watchlist` - Add symbol to watchlist
+- `DELETE /api/watchlist/{id}` - Remove from watchlist
 
 ### Income & Expenses
 - `GET /api/income` - List income sources
@@ -150,6 +164,41 @@ The `/api/portfolio/stats` endpoint returns:
 - 2Y, 5Y, 10Y returns
 - Total dividends received
 
+### Portfolio Advisor (proxied to port 8004)
+- `POST /api/advisor/analyze` - AI-powered portfolio analysis & stock recommendations
+  - Request: `{ "holdings": [{"symbol": "AAPL", "quantity": 50}], "num_recommendations": 10, "risk_preference": "moderate", "user_prompt": "..." }`
+  - Response: sector breakdown, investment style tags, portfolio gaps, AI stock recommendations with opportunity scores
+- `GET /api/advisor/ui` - Interactive web UI for portfolio analysis
+
+## Microservices
+
+### Analyst Agent (Port 8001)
+Deep AI-powered stock analysis using Claude API. Provides fundamental analysis, earnings data, and investment assessment for individual stocks. Long-running (up to 180s).
+- Source: `/analyst_agent/main.py`
+
+### Opportunity Analyzer (Port 8002)
+Multi-factor stock scoring engine. Evaluates stocks across 5 dimensions with weighted scoring:
+- **Momentum** (30%): 52-week position, price vs 50/200-day moving averages
+- **Valuation** (20%): P/E, P/S vs market benchmarks and peer group
+- **Growth** (20%): Revenue/earnings growth, PEG ratio
+- **Quality** (15%): ROE, profit margins, debt-to-equity
+- **Sentiment** (15%): Analyst price targets and recommendations
+
+Outputs opportunity score (0-100) with buy/hold/sell signal. Supports batch analysis (up to 100 symbols).
+- Source: `/opportunity_analyzer/main.py`
+- Key endpoints: `GET /analyze/{symbol}`, `POST /analyze/batch`, `GET /benchmarks`
+
+### Documentation (Port 8003)
+Interactive HTML documentation for all services, APIs, database schema, and deployment.
+- Source: `/documentation/main.py`
+- Browse at: http://34.225.162.147:8003
+
+### Portfolio Advisor (Port 8004)
+AI-powered portfolio analysis using Claude Sonnet 4. Analyzes user holdings to determine investment style, identifies portfolio gaps, and recommends complementary stocks. Enriches recommendations with live data and opportunity scores from the Opportunity Analyzer.
+- Source: `/portfolio_advisor/main.py`
+- Key endpoints: `POST /analyze`, `GET /analyze/ui`
+- Request model: `{ "holdings": [...], "num_recommendations": 10, "risk_preference": "moderate|conservative|aggressive", "exclude_sectors": [...], "user_prompt": "..." }`
+
 ## Design System
 
 Located in `/templates/styles/design-system.css`:
@@ -177,3 +226,6 @@ sudo docker-compose logs -f app
 - `ANTHROPIC_API_KEY` - For AI insights and analyst features
 - `DATABASE_URL` - PostgreSQL connection string (Docker)
 - `SECRET_KEY` - Session encryption key
+- `OPPORTUNITY_ANALYZER_URL` - URL of Opportunity Analyzer (default: `http://opportunity-analyzer:8002`)
+- `FINNHUB_API_KEY` - Stock market data API
+- `BASE_URL` - Application base URL

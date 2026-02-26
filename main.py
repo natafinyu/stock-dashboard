@@ -14,7 +14,7 @@ import requests
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, UploadFile, File, Depends, HTTPException, Form
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import bcrypt
@@ -31,6 +31,11 @@ templates = Jinja2Templates(directory="templates")
 # Serve static files (CSS, JS, etc.)
 app.mount("/static", StaticFiles(directory="templates"), name="static")
 
+# Favicon route
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return FileResponse("templates/favicon.ico", media_type="image/x-icon")
+
 # Configuration
 FINNHUB_API_KEY = os.environ.get("FINNHUB_API_KEY", "")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -43,6 +48,8 @@ DB_PATH = os.path.join(os.path.dirname(__file__), "stocks.db")
 SECRET_KEY = os.environ.get("SECRET_KEY", secrets.token_hex(32))
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+FACEBOOK_APP_ID = os.environ.get("FACEBOOK_APP_ID", "")
+FACEBOOK_APP_SECRET = os.environ.get("FACEBOOK_APP_SECRET", "")
 SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
 BASE_URL = os.environ.get("BASE_URL", "http://localhost:8000")
 
@@ -428,12 +435,20 @@ def migrate_db():
                 ('country', 'TEXT'),
                 ('theme', "TEXT DEFAULT 'dark'"),
                 ('onboarding_completed', 'INTEGER DEFAULT 0'),
+                ('facebook_id', 'TEXT'),
             ]
             for col_name, col_type in auth_columns:
                 if not column_exists(conn, 'users', col_name):
                     print(f"Migrating users: adding {col_name} column...")
                     conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}")
                     conn.commit()
+
+            # Add unique index for facebook_id
+            try:
+                conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_facebook_id ON users(facebook_id)")
+                conn.commit()
+            except:
+                pass
 
             # Set existing user (id=1) as admin
             conn.execute("UPDATE users SET role = 'admin' WHERE id = 1 AND role IS NULL")
@@ -458,6 +473,32 @@ def migrate_db():
                 print("Migrating company_market_data: adding next_earnings_date column...")
                 conn.execute("ALTER TABLE company_market_data ADD COLUMN next_earnings_date TEXT")
                 conn.commit()
+
+        # ========== PORTFOLIO LOTS MIGRATION ==========
+        # Seed existing holdings as single lots if portfolio_lots table exists
+        if table_exists(conn, 'portfolio_lots') and table_exists(conn, 'portfolio'):
+            placeholder = "%s" if USE_POSTGRES else "?"
+            rows = conn.execute(f"""
+                SELECT p.id, p.user_id, p.quantity, p.purchase_price, p.added_at
+                FROM portfolio p
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM portfolio_lots l WHERE l.portfolio_id = p.id
+                ) AND p.quantity > 0
+            """).fetchall()
+            if rows:
+                for row in rows:
+                    added_at = row['added_at'] if isinstance(row, dict) else row[4]
+                    purchase_date = str(added_at)[:10] if added_at else None
+                    user_id = row['user_id'] if isinstance(row, dict) else row[1]
+                    pid = row['id'] if isinstance(row, dict) else row[0]
+                    qty = row['quantity'] if isinstance(row, dict) else row[2]
+                    pp = row['purchase_price'] if isinstance(row, dict) else row[3]
+                    conn.execute(f"""
+                        INSERT INTO portfolio_lots (user_id, portfolio_id, quantity, purchase_price, purchase_date, created_at)
+                        VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                    """, (user_id, pid, qty, pp, purchase_date, added_at))
+                conn.commit()
+                print(f"Migrated {len(rows)} existing holdings to portfolio_lots")
 
 
 def sql_for_db(sql):
@@ -514,6 +555,7 @@ def init_db():
                 role TEXT DEFAULT 'user',
                 email_verified INTEGER DEFAULT 0,
                 google_id TEXT UNIQUE,
+                facebook_id TEXT UNIQUE,
                 avatar_url TEXT,
                 verification_token TEXT,
                 verification_expires TIMESTAMP,
@@ -649,6 +691,21 @@ def init_db():
                     UNIQUE(user_id, symbol, category_id)
                 )
             """))
+
+        # ========== PORTFOLIO LOTS (Purchase Layers) ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS portfolio_lots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                portfolio_id INTEGER NOT NULL,
+                quantity REAL NOT NULL,
+                purchase_price REAL NOT NULL,
+                purchase_date TEXT,
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (portfolio_id) REFERENCES portfolio(id) ON DELETE CASCADE
+            )
+        """))
 
         # ========== REAL ESTATE ==========
         conn.execute(sql_for_db("""
@@ -1039,6 +1096,32 @@ def init_db():
 
         conn.commit()
 
+        # ========== SEED EXISTING HOLDINGS INTO PORTFOLIO_LOTS ==========
+        # This runs AFTER portfolio_lots table is created, so the table exists
+        if table_exists(conn, 'portfolio_lots') and table_exists(conn, 'portfolio'):
+            placeholder = "%s" if USE_POSTGRES else "?"
+            rows = conn.execute(f"""
+                SELECT p.id, p.user_id, p.quantity, p.purchase_price, p.added_at
+                FROM portfolio p
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM portfolio_lots l WHERE l.portfolio_id = p.id
+                ) AND p.quantity > 0
+            """).fetchall()
+            if rows:
+                for row in rows:
+                    added_at = row['added_at'] if isinstance(row, dict) else row[4]
+                    purchase_date = str(added_at)[:10] if added_at else None
+                    user_id = row['user_id'] if isinstance(row, dict) else row[1]
+                    pid = row['id'] if isinstance(row, dict) else row[0]
+                    qty = row['quantity'] if isinstance(row, dict) else row[2]
+                    pp = row['purchase_price'] if isinstance(row, dict) else row[3]
+                    conn.execute(f"""
+                        INSERT INTO portfolio_lots (user_id, portfolio_id, quantity, purchase_price, purchase_date, created_at)
+                        VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                    """, (user_id, pid, qty, pp, purchase_date, added_at))
+                conn.commit()
+                print(f"[init_db] Migrated {len(rows)} existing holdings to portfolio_lots")
+
 
 # ========== AUTHENTICATION HELPERS ==========
 
@@ -1185,27 +1268,40 @@ def get_user_by_google_id(google_id: str) -> Optional[dict]:
     return None
 
 
+def get_user_by_facebook_id(facebook_id: str) -> Optional[dict]:
+    """Get a user by Facebook ID."""
+    with get_db() as conn:
+        placeholder = "%s" if USE_POSTGRES else "?"
+        row = conn.execute(
+            f"SELECT * FROM users WHERE facebook_id = {placeholder}", (facebook_id,)
+        ).fetchone()
+        if row:
+            return dict(row)
+    return None
+
+
 def create_user_account(username: str, email: str, display_name: str,
                 password_hash: str = None, google_id: str = None,
+                facebook_id: str = None,
                 avatar_url: str = None, email_verified: bool = False) -> int:
     """Create a new user and return their ID."""
     with get_db() as conn:
         if USE_POSTGRES:
             cursor = conn.execute("""
                 INSERT INTO users (username, email, display_name, password_hash,
-                                   google_id, avatar_url, email_verified, is_active)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, 1)
+                                   google_id, facebook_id, avatar_url, email_verified, is_active)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 1)
                 RETURNING id
             """, (username, email, display_name, password_hash, google_id,
-                  avatar_url, 1 if email_verified else 0))
+                  facebook_id, avatar_url, 1 if email_verified else 0))
             user_id = cursor.fetchone()['id']
         else:
             conn.execute("""
                 INSERT INTO users (username, email, display_name, password_hash,
-                                   google_id, avatar_url, email_verified, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                                   google_id, facebook_id, avatar_url, email_verified, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
             """, (username, email, display_name, password_hash, google_id,
-                  avatar_url, 1 if email_verified else 0))
+                  facebook_id, avatar_url, 1 if email_verified else 0))
             conn.commit()
             user_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
@@ -2461,7 +2557,9 @@ async def login_page(request: Request, next: str = "/"):
         return RedirectResponse(url=next, status_code=302)
     return templates.TemplateResponse("login.html", {
         "request": request,
-        "next": next
+        "next": next,
+        "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+        "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
     })
 
 
@@ -2487,14 +2585,18 @@ async def auth_register(request: Request):
         return templates.TemplateResponse("login.html", {
             "request": request,
             "error": "All fields are required",
-            "show_signup": True
+            "show_signup": True,
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
     if len(password) < 8:
         return templates.TemplateResponse("login.html", {
             "request": request,
             "error": "Password must be at least 8 characters",
-            "show_signup": True
+            "show_signup": True,
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
     # Check if email already exists
@@ -2503,7 +2605,9 @@ async def auth_register(request: Request):
         return templates.TemplateResponse("login.html", {
             "request": request,
             "error": "An account with this email already exists",
-            "show_signup": True
+            "show_signup": True,
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
     # Create user
@@ -2541,7 +2645,9 @@ async def auth_register(request: Request):
         return templates.TemplateResponse("login.html", {
             "request": request,
             "error": "Failed to create account. Please try again.",
-            "show_signup": True
+            "show_signup": True,
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
 
@@ -2560,21 +2666,27 @@ async def auth_login(request: Request):
         return templates.TemplateResponse("login.html", {
             "request": request,
             "next": next_url,
-            "error": "Invalid email or password"
+            "error": "Invalid email or password",
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
     if not verify_password(password, user['password_hash']):
         return templates.TemplateResponse("login.html", {
             "request": request,
             "next": next_url,
-            "error": "Invalid email or password"
+            "error": "Invalid email or password",
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
     if not user.get('is_active'):
         return templates.TemplateResponse("login.html", {
             "request": request,
             "next": next_url,
-            "error": "Your account has been deactivated"
+            "error": "Your account has been deactivated",
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
     # Create session
@@ -2737,13 +2849,9 @@ async def api_auth_me(request: Request):
     if not token:
         return JSONResponse(status_code=401, content={"error": "Not authenticated"})
 
-    user_id = get_user_from_session(token)
-    if not user_id:
-        return JSONResponse(status_code=401, content={"error": "Session expired"})
-
-    user = get_user_by_id(user_id)
+    user = get_session_user(token)
     if not user:
-        return JSONResponse(status_code=401, content={"error": "User not found"})
+        return JSONResponse(status_code=401, content={"error": "Session expired"})
 
     created_at = user.get('created_at')
     if created_at and hasattr(created_at, 'isoformat'):
@@ -2768,14 +2876,16 @@ async def auth_verify_email(request: Request, token: str):
             "request": request,
             "next": "/",
             "message": "Email verified successfully! You can now log in.",
-            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
     else:
         return templates.TemplateResponse("login.html", {
             "request": request,
             "next": "/",
             "error": "Invalid or expired verification link. Please request a new one.",
-            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
 
@@ -2812,7 +2922,8 @@ async def reset_password_page(request: Request, token: str):
             "request": request,
             "next": "/",
             "error": "Invalid or expired reset link. Please request a new one.",
-            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
     return templates.TemplateResponse("reset-password.html", {
@@ -2830,7 +2941,8 @@ async def reset_password_submit(request: Request, token: str):
             "request": request,
             "next": "/",
             "error": "Invalid or expired reset link. Please request a new one.",
-            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+            "google_enabled": bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET),
+            "facebook_enabled": bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
         })
 
     form = await request.form()
@@ -2862,14 +2974,13 @@ async def reset_password_submit(request: Request, token: str):
 
 
 @app.get("/auth/google")
-async def auth_google(request: Request, next: str = "/"):
+async def auth_google(request: Request, next: str = "/", source: str = "web"):
     """Redirect to Google OAuth."""
     if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
         return RedirectResponse(url="/login?error=Google+OAuth+not+configured", status_code=302)
 
-    # Store next URL in state
-    state = secrets.token_urlsafe(16)
-    request.session = {"oauth_state": state, "next": next} if hasattr(request, 'session') else {}
+    # Encode source into state so callback knows where to redirect
+    state = f"{secrets.token_urlsafe(16)}:{source}"
 
     # Build Google OAuth URL
     params = {
@@ -2886,13 +2997,23 @@ async def auth_google(request: Request, next: str = "/"):
 
 
 @app.get("/auth/google/callback")
-async def auth_google_callback(request: Request, code: str = None, error: str = None):
+async def auth_google_callback(request: Request, code: str = None, error: str = None, state: str = ""):
     """Handle Google OAuth callback."""
+    # Parse source from state
+    source = "web"
+    if ":" in state:
+        source = state.split(":", 1)[1]
+
+    def error_redirect(msg: str):
+        if source == "ios":
+            return RedirectResponse(url=f"wealthos://auth/callback?success=false&error={msg}", status_code=302)
+        return RedirectResponse(url=f"/login?error={msg}", status_code=302)
+
     if error:
-        return RedirectResponse(url=f"/login?error={error}", status_code=302)
+        return error_redirect(error)
 
     if not code:
-        return RedirectResponse(url="/login?error=No+authorization+code", status_code=302)
+        return error_redirect("No+authorization+code")
 
     try:
         # Exchange code for tokens
@@ -2910,7 +3031,7 @@ async def auth_google_callback(request: Request, code: str = None, error: str = 
 
             if token_response.status_code != 200:
                 print(f"Token exchange failed: {token_response.text}")
-                return RedirectResponse(url="/login?error=OAuth+failed", status_code=302)
+                return error_redirect("OAuth+failed")
 
             tokens = token_response.json()
             access_token = tokens.get("access_token")
@@ -2922,7 +3043,7 @@ async def auth_google_callback(request: Request, code: str = None, error: str = 
             )
 
             if userinfo_response.status_code != 200:
-                return RedirectResponse(url="/login?error=Failed+to+get+user+info", status_code=302)
+                return error_redirect("Failed+to+get+user+info")
 
             userinfo = userinfo_response.json()
             google_id = userinfo.get("id")
@@ -2939,10 +3060,11 @@ async def auth_google_callback(request: Request, code: str = None, error: str = 
 
                 if user:
                     # Link Google ID to existing account
+                    placeholder = "%s" if USE_POSTGRES else "?"
                     with get_db() as conn:
-                        conn.execute("""
-                            UPDATE users SET google_id = ?, avatar_url = ?, email_verified = 1
-                            WHERE id = ?
+                        conn.execute(f"""
+                            UPDATE users SET google_id = {placeholder}, avatar_url = {placeholder}, email_verified = 1
+                            WHERE id = {placeholder}
                         """, (google_id, picture, user['id']))
                         conn.commit()
                 else:
@@ -2957,11 +3079,20 @@ async def auth_google_callback(request: Request, code: str = None, error: str = 
                         email_verified=True
                     )
                     user = {"id": user_id}
+                    send_new_user_notification(email, name)
 
             # Create session
             token = create_session(user['id'])
             update_last_login(user['id'])
 
+            # iOS: redirect to app with token
+            if source == "ios":
+                return RedirectResponse(
+                    url=f"wealthos://auth/callback?token={token}&success=true",
+                    status_code=302
+                )
+
+            # Web: set cookie and redirect
             response = RedirectResponse(url="/", status_code=302)
             response.set_cookie(
                 key=SESSION_COOKIE_NAME,
@@ -2974,7 +3105,145 @@ async def auth_google_callback(request: Request, code: str = None, error: str = 
 
     except Exception as e:
         print(f"Google OAuth error: {e}")
-        return RedirectResponse(url="/login?error=OAuth+failed", status_code=302)
+        return error_redirect("OAuth+failed")
+
+
+@app.get("/auth/facebook")
+async def auth_facebook(request: Request, source: str = "web"):
+    """Redirect to Facebook OAuth."""
+    if not FACEBOOK_APP_ID or not FACEBOOK_APP_SECRET:
+        return RedirectResponse(url="/login?error=Facebook+OAuth+not+configured", status_code=302)
+
+    # Encode source into state so callback knows where to redirect
+    state = f"{secrets.token_urlsafe(16)}:{source}"
+
+    params = {
+        "client_id": FACEBOOK_APP_ID,
+        "redirect_uri": f"{BASE_URL}/auth/facebook/callback",
+        "response_type": "code",
+        "scope": "email,public_profile",
+        "state": state,
+    }
+    auth_url = f"https://www.facebook.com/v18.0/dialog/oauth?{urlencode(params)}"
+    return RedirectResponse(url=auth_url, status_code=302)
+
+
+@app.get("/auth/facebook/callback")
+async def auth_facebook_callback(request: Request, code: str = None, error: str = None, state: str = ""):
+    """Handle Facebook OAuth callback."""
+    # Parse source from state
+    source = "web"
+    if ":" in state:
+        source = state.split(":", 1)[1]
+
+    def error_redirect(msg: str):
+        if source == "ios":
+            return RedirectResponse(url=f"wealthos://auth/callback?success=false&error={msg}", status_code=302)
+        return RedirectResponse(url=f"/login?error={msg}", status_code=302)
+
+    if error:
+        return error_redirect(error)
+
+    if not code:
+        return error_redirect("No+authorization+code")
+
+    try:
+        async with httpx.AsyncClient() as client:
+            # Exchange code for access token
+            token_response = await client.get(
+                "https://graph.facebook.com/v18.0/oauth/access_token",
+                params={
+                    "client_id": FACEBOOK_APP_ID,
+                    "client_secret": FACEBOOK_APP_SECRET,
+                    "code": code,
+                    "redirect_uri": f"{BASE_URL}/auth/facebook/callback"
+                }
+            )
+
+            if token_response.status_code != 200:
+                print(f"Facebook token exchange failed: {token_response.text}")
+                return error_redirect("OAuth+failed")
+
+            tokens = token_response.json()
+            access_token = tokens.get("access_token")
+
+            # Get user info
+            userinfo_response = await client.get(
+                "https://graph.facebook.com/me",
+                params={
+                    "fields": "id,name,email,picture.type(large)",
+                    "access_token": access_token
+                }
+            )
+
+            if userinfo_response.status_code != 200:
+                return error_redirect("Failed+to+get+user+info")
+
+            userinfo = userinfo_response.json()
+            facebook_id = userinfo.get("id")
+            email = (userinfo.get("email") or "").lower()
+            name = userinfo.get("name", "")
+            picture = userinfo.get("picture", {}).get("data", {}).get("url")
+
+            # Facebook phone-only users may not have an email
+            if not email:
+                return error_redirect("No+email+associated+with+this+Facebook+account.+Please+sign+up+with+email+first.")
+
+            # Check if user exists by Facebook ID
+            user = get_user_by_facebook_id(facebook_id)
+
+            if not user:
+                # Check if user exists by email
+                user = get_user_by_email(email)
+
+                if user:
+                    # Link Facebook ID to existing account
+                    placeholder = "%s" if USE_POSTGRES else "?"
+                    with get_db() as conn:
+                        conn.execute(f"""
+                            UPDATE users SET facebook_id = {placeholder}, avatar_url = COALESCE(avatar_url, {placeholder}), email_verified = 1
+                            WHERE id = {placeholder}
+                        """, (facebook_id, picture, user['id']))
+                        conn.commit()
+                else:
+                    # Create new user
+                    username = email.replace("@", "_at_").replace(".", "_")
+                    user_id = create_user_account(
+                        username=username,
+                        email=email,
+                        display_name=name,
+                        facebook_id=facebook_id,
+                        avatar_url=picture,
+                        email_verified=True
+                    )
+                    user = {"id": user_id}
+                    send_new_user_notification(email, name)
+
+            # Create session
+            token = create_session(user['id'])
+            update_last_login(user['id'])
+
+            # iOS: redirect to app with token
+            if source == "ios":
+                return RedirectResponse(
+                    url=f"wealthos://auth/callback?token={token}&success=true",
+                    status_code=302
+                )
+
+            # Web: set cookie and redirect
+            response = RedirectResponse(url="/", status_code=302)
+            response.set_cookie(
+                key=SESSION_COOKIE_NAME,
+                value=token,
+                httponly=True,
+                max_age=SESSION_EXPIRY_DAYS * 24 * 60 * 60,
+                samesite="lax"
+            )
+            return response
+
+    except Exception as e:
+        print(f"Facebook OAuth error: {e}")
+        return error_redirect("OAuth+failed")
 
 
 # ========== MAIN ROUTES ==========
@@ -4849,20 +5118,25 @@ async def load_symbols(exchange: str):
 
 
 @app.get("/api/categories")
-async def get_categories():
-    """Get all portfolio categories."""
+async def get_categories(user: dict = Depends(require_auth)):
+    """Get all portfolio categories for the current user."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
     with get_db() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT id, name, color, icon, sort_order
             FROM portfolio_categories
+            WHERE user_id = {placeholder}
             ORDER BY sort_order, name
-        """).fetchall()
+        """, (user_id,)).fetchall()
     return [dict(row) for row in rows]
 
 
 @app.post("/api/categories")
-async def create_category(request: Request):
+async def create_category(request: Request, user: dict = Depends(require_auth)):
     """Create a new portfolio category."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
     body = await request.json()
     name = body.get("name", "").strip()
     color = body.get("color", "#58a6ff")
@@ -4873,8 +5147,50 @@ async def create_category(request: Request):
     try:
         with get_db() as conn:
             conn.execute(
-                "INSERT INTO portfolio_categories (name, color) VALUES (?, ?)",
-                (name, color)
+                f"INSERT INTO portfolio_categories (user_id, name, color) VALUES ({placeholder}, {placeholder}, {placeholder})",
+                (user_id, name, color)
+            )
+            conn.commit()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.put("/api/categories/{cat_id}")
+async def update_category(cat_id: int, request: Request, user: dict = Depends(require_auth)):
+    """Update a portfolio category (rename, recolor)."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+    body = await request.json()
+    name = body.get("name")
+    color = body.get("color")
+
+    if not name and not color:
+        return {"success": False, "error": "Provide name or color to update"}
+
+    try:
+        with get_db() as conn:
+            # Verify ownership
+            cat = conn.execute(
+                f"SELECT id FROM portfolio_categories WHERE id = {placeholder} AND user_id = {placeholder}",
+                (cat_id, user_id)
+            ).fetchone()
+            if not cat:
+                return {"success": False, "error": "Category not found"}
+
+            updates = []
+            params = []
+            if name:
+                updates.append(f"name = {placeholder}")
+                params.append(name.strip())
+            if color:
+                updates.append(f"color = {placeholder}")
+                params.append(color)
+            params.extend([cat_id, user_id])
+
+            conn.execute(
+                f"UPDATE portfolio_categories SET {', '.join(updates)} WHERE id = {placeholder} AND user_id = {placeholder}",
+                tuple(params)
             )
             conn.commit()
         return {"success": True}
@@ -4883,13 +5199,22 @@ async def create_category(request: Request):
 
 
 @app.delete("/api/categories/{cat_id}")
-async def delete_category(cat_id: int):
+async def delete_category(cat_id: int, user: dict = Depends(require_auth)):
     """Delete a portfolio category."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
     try:
         with get_db() as conn:
+            # Verify ownership
+            cat = conn.execute(
+                f"SELECT id FROM portfolio_categories WHERE id = {placeholder} AND user_id = {placeholder}",
+                (cat_id, user_id)
+            ).fetchone()
+            if not cat:
+                return {"success": False, "error": "Category not found"}
             # Move holdings to uncategorized
-            conn.execute("UPDATE portfolio SET category_id = NULL WHERE category_id = ?", (cat_id,))
-            conn.execute("DELETE FROM portfolio_categories WHERE id = ?", (cat_id,))
+            conn.execute(f"UPDATE portfolio SET category_id = NULL WHERE category_id = {placeholder} AND user_id = {placeholder}", (cat_id, user_id))
+            conn.execute(f"DELETE FROM portfolio_categories WHERE id = {placeholder} AND user_id = {placeholder}", (cat_id, user_id))
             conn.commit()
         return {"success": True}
     except Exception as e:
@@ -5124,8 +5449,10 @@ async def get_portfolio(request: Request, category_id: int = None, refresh: bool
             # Track category totals
             cat_name = item["category_name"] or "Uncategorized"
             if cat_name not in category_totals:
-                category_totals[cat_name] = {"value": 0, "cost": 0, "gain": 0, "color": item["category_color"] or "#6e7681"}
+                category_totals[cat_name] = {"value": 0, "cost": 0, "gain": 0, "color": item["category_color"] or "#6e7681", "count": 0, "daily_change": 0}
             category_totals[cat_name]["value"] += item["market_value"]
+            category_totals[cat_name]["count"] += 1
+            category_totals[cat_name]["daily_change"] += item.get("daily_change_total", 0) or 0
             if item["cost_basis"]:
                 category_totals[cat_name]["cost"] += item["cost_basis"]
                 category_totals[cat_name]["gain"] += item["gain_loss"] if item["gain_loss"] else 0
@@ -5201,6 +5528,53 @@ async def get_portfolio(request: Request, category_id: int = None, refresh: bool
 
         portfolio.append(item)
 
+    # ========== Attach purchase lots to each holding ==========
+    try:
+        portfolio_ids = [h["id"] for h in portfolio]
+        lots_by_portfolio = {}
+        if portfolio_ids:
+            with get_db() as conn:
+                # Build IN clause
+                in_placeholders = ','.join([placeholder] * len(portfolio_ids))
+                lot_rows = conn.execute(f"""
+                    SELECT id, portfolio_id, quantity, purchase_price, purchase_date, created_at
+                    FROM portfolio_lots
+                    WHERE portfolio_id IN ({in_placeholders})
+                    ORDER BY purchase_date ASC, created_at ASC
+                """, tuple(portfolio_ids)).fetchall()
+
+                for lot in lot_rows:
+                    lot_dict = dict(lot) if hasattr(lot, 'keys') else {
+                        'id': lot[0], 'portfolio_id': lot[1], 'quantity': lot[2],
+                        'purchase_price': lot[3], 'purchase_date': lot[4], 'created_at': lot[5]
+                    }
+                    pid = lot_dict['portfolio_id']
+                    if pid not in lots_by_portfolio:
+                        lots_by_portfolio[pid] = []
+                    lots_by_portfolio[pid].append(lot_dict)
+
+        for item in portfolio:
+            holding_lots = lots_by_portfolio.get(item["id"], [])
+            current_price = item.get("current_price")
+            for lot in holding_lots:
+                if current_price and lot.get("purchase_price"):
+                    lot["current_value"] = round(current_price * lot["quantity"], 2)
+                    lot["cost_basis"] = round(lot["purchase_price"] * lot["quantity"], 2)
+                    lot["gain_loss"] = round(lot["current_value"] - lot["cost_basis"], 2)
+                    lot["gain_loss_pct"] = round((lot["gain_loss"] / lot["cost_basis"]) * 100, 2) if lot["cost_basis"] else 0
+                else:
+                    lot["current_value"] = None
+                    lot["cost_basis"] = round(lot["purchase_price"] * lot["quantity"], 2) if lot.get("purchase_price") else None
+                    lot["gain_loss"] = None
+                    lot["gain_loss_pct"] = None
+            item["lots"] = holding_lots
+            item["lots_count"] = len(holding_lots)
+    except Exception as e:
+        print(f"[Portfolio] Error fetching lots: {e}")
+        for item in portfolio:
+            item["lots"] = []
+            item["lots_count"] = 0
+
     return {
         "holdings": portfolio,
         "summary": {
@@ -5227,7 +5601,9 @@ async def get_portfolio(request: Request, category_id: int = None, refresh: bool
                 "cost": round(data["cost"], 2),
                 "gain": round(data["gain"], 2),
                 "color": data["color"],
-                "pct_of_total": round((data["value"] / total_value) * 100, 2) if total_value else 0
+                "pct_of_total": round((data["value"] / total_value) * 100, 2) if total_value else 0,
+                "count": data["count"],
+                "daily_change": round(data["daily_change"], 2)
             }
             for name, data in category_totals.items()
         }
@@ -5236,7 +5612,7 @@ async def get_portfolio(request: Request, category_id: int = None, refresh: bool
 
 @app.post("/api/portfolio")
 async def add_to_portfolio(request: Request, user: dict = Depends(require_auth)):
-    """Add a stock to the portfolio."""
+    """Add a stock to the portfolio (with purchase lot tracking)."""
     user_id = user['id']
     body = await request.json()
     symbol = body.get("symbol", "").upper()
@@ -5244,47 +5620,80 @@ async def add_to_portfolio(request: Request, user: dict = Depends(require_auth))
     exchange = body.get("exchange", "")
     quantity = float(body.get("quantity", 0))
     purchase_price = body.get("purchase_price")
+    purchase_date = body.get("purchase_date")
     category_id = body.get("category_id")
     placeholder = "%s" if USE_POSTGRES else "?"
 
     if not symbol or quantity <= 0:
         return {"success": False, "error": "Invalid symbol or quantity"}
 
+    if not purchase_date:
+        from datetime import datetime as dt_now
+        purchase_date = dt_now.now().strftime("%Y-%m-%d")
+
     try:
         with get_db() as conn:
             # Check if already exists in same category for this user
             existing = conn.execute(
-                f"SELECT id, quantity FROM portfolio WHERE user_id = {placeholder} AND symbol = {placeholder} AND (category_id = {placeholder} OR (category_id IS NULL AND {placeholder} IS NULL))",
+                f"SELECT id, quantity, purchase_price FROM portfolio WHERE user_id = {placeholder} AND symbol = {placeholder} AND (category_id = {placeholder} OR (category_id IS NULL AND {placeholder} IS NULL))",
                 (user_id, symbol, category_id, category_id)
             ).fetchone()
 
             if existing:
-                # Update quantity
-                new_qty = existing["quantity"] + quantity
-                conn.execute(
-                    f"UPDATE portfolio SET quantity = {placeholder} WHERE id = {placeholder} AND user_id = {placeholder}",
-                    (new_qty, existing["id"], user_id)
-                )
+                portfolio_id = existing["id"] if isinstance(existing, dict) else existing[0]
+
+                # Create a new lot
+                conn.execute(f"""
+                    INSERT INTO portfolio_lots (user_id, portfolio_id, quantity, purchase_price, purchase_date)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                """, (user_id, portfolio_id, quantity, purchase_price, purchase_date))
+
+                # Recalculate aggregates from all lots
+                agg = conn.execute(f"""
+                    SELECT SUM(quantity) as total_qty,
+                           SUM(quantity * purchase_price) / SUM(quantity) as weighted_avg_price
+                    FROM portfolio_lots
+                    WHERE portfolio_id = {placeholder}
+                """, (portfolio_id,)).fetchone()
+
+                total_qty = agg["total_qty"] if isinstance(agg, dict) else agg[0]
+                weighted_avg = agg["weighted_avg_price"] if isinstance(agg, dict) else agg[1]
+
+                conn.execute(f"""
+                    UPDATE portfolio SET quantity = {placeholder}, purchase_price = {placeholder}
+                    WHERE id = {placeholder}
+                """, (total_qty, round(weighted_avg, 4), portfolio_id))
+
                 conn.commit()
-                return {"success": True, "message": f"Updated {symbol} quantity to {new_qty}"}
+                return {"success": True, "message": f"Added lot: {quantity} {symbol} @ ${purchase_price}"}
             else:
-                # Insert new (default: tax_exempt = 0, meaning taxable)
+                # Insert new holding + first lot
                 tax_exempt = body.get("tax_exempt", 0)
                 env_id = user.get('environment_id', 1)
                 conn.execute(f"""
                     INSERT INTO portfolio (symbol, name, exchange, quantity, purchase_price, category_id, tax_exempt, user_id, environment_id)
                     VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
                 """, (symbol, name, exchange, quantity, purchase_price, category_id, tax_exempt, user_id, env_id))
+
+                # Get ID of newly inserted portfolio row
+                if USE_POSTGRES:
+                    portfolio_id = conn.execute("SELECT lastval()").fetchone()[0]
+                else:
+                    portfolio_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+                # Create the first lot
+                conn.execute(f"""
+                    INSERT INTO portfolio_lots (user_id, portfolio_id, quantity, purchase_price, purchase_date)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                """, (user_id, portfolio_id, quantity, purchase_price, purchase_date))
+
                 conn.commit()
 
                 # Trigger on-demand fetching of dividend and analyst data for this new stock
-                # This runs in background threads to not block the response
                 import threading
                 def fetch_stock_data_async(sym):
                     try:
-                        # Fetch dividend data (will cache it globally)
                         get_cached_dividends([sym], fetch_missing=True)
-                        # Fetch analyst recommendation (will cache it globally)
                         get_cached_recommendations([sym], fetch_missing=True)
                     except Exception as e:
                         print(f"Background fetch for {sym}: {e}")
@@ -5365,6 +5774,58 @@ async def delete_portfolio_item(item_id: int):
             conn.execute("DELETE FROM portfolio WHERE id = ?", (item_id,))
             conn.commit()
         return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.delete("/api/portfolio/lots/{lot_id}")
+async def delete_portfolio_lot(lot_id: int, user: dict = Depends(require_auth)):
+    """Delete a specific purchase lot. If it's the last lot, delete the holding too."""
+    user_id = user['id']
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    try:
+        with get_db() as conn:
+            # Get the lot and verify ownership
+            lot = conn.execute(f"""
+                SELECT l.id, l.portfolio_id, l.user_id
+                FROM portfolio_lots l
+                WHERE l.id = {placeholder} AND l.user_id = {placeholder}
+            """, (lot_id, user_id)).fetchone()
+
+            if not lot:
+                return {"success": False, "error": "Lot not found"}
+
+            portfolio_id = lot["portfolio_id"] if isinstance(lot, dict) else lot[1]
+
+            # Delete the lot
+            conn.execute(f"DELETE FROM portfolio_lots WHERE id = {placeholder}", (lot_id,))
+
+            # Check if there are remaining lots
+            remaining = conn.execute(f"""
+                SELECT COUNT(*) as cnt, COALESCE(SUM(quantity), 0) as total_qty,
+                       CASE WHEN SUM(quantity) > 0
+                            THEN SUM(quantity * purchase_price) / SUM(quantity)
+                            ELSE 0 END as weighted_avg
+                FROM portfolio_lots WHERE portfolio_id = {placeholder}
+            """, (portfolio_id,)).fetchone()
+
+            cnt = remaining["cnt"] if isinstance(remaining, dict) else remaining[0]
+
+            if cnt == 0:
+                # No lots remaining - delete the holding entirely
+                conn.execute(f"DELETE FROM portfolio WHERE id = {placeholder}", (portfolio_id,))
+            else:
+                total_qty = remaining["total_qty"] if isinstance(remaining, dict) else remaining[1]
+                weighted_avg = remaining["weighted_avg"] if isinstance(remaining, dict) else remaining[2]
+                # Update parent with new aggregates
+                conn.execute(f"""
+                    UPDATE portfolio SET quantity = {placeholder}, purchase_price = {placeholder}
+                    WHERE id = {placeholder}
+                """, (total_qty, round(weighted_avg, 4), portfolio_id))
+
+            conn.commit()
+            return {"success": True, "message": "Lot deleted", "holding_deleted": cnt == 0}
     except Exception as e:
         return {"success": False, "error": str(e)}
 
@@ -5766,7 +6227,7 @@ async def get_portfolio_chart_data(request: Request, days: int = 30, user: dict 
         point = {
             "timestamp": row["created_at"],
             "total_value": row["total_value"] or 0,
-            "stocks_value": row["stocks_value"] or row["total_value"] or 0,
+            "stocks_value": row["stocks_value"] if row["stocks_value"] is not None else (row["total_value"] or 0),
             "total_cost": row["total_cost"] or 0,
             "total_gain": row["total_gain"] or 0,
             "total_gain_pct": row["total_gain_pct"] or 0,
@@ -6005,6 +6466,137 @@ async def proxy_analyst(request: Request, user: dict = Depends(require_auth)):
         return {"error": f"Analysis failed: {str(e)}"}
 
 
+def _render_analysis_json_as_html(ticker: str, data: dict, updated_at) -> str:
+    """Render cached JSON analysis data as HTML for the iframe (cross-device cache)."""
+    company = data.get("company", {})
+    assessment = data.get("assessment", {})
+    direction = assessment.get("direction_next_quarter", {})
+    metrics = data.get("extracted_metrics", [])
+    growth = data.get("growth_calculations", {}).get("last_two_quarters", {})
+    market_data = data.get("market_data", {})
+    rationale = assessment.get("rationale", [])
+    risks = assessment.get("key_risks", [])
+    limitations = assessment.get("limitations", [])
+    documents = data.get("documents", [])
+
+    direction_label = direction.get("label", "N/A")
+    direction_color = "#7ee787" if direction_label.lower() == "up" else "#f85149"
+    confidence = direction.get("confidence", 0)
+
+    # Market data grid
+    market_items = []
+    if market_data:
+        for label, key in [("Market Cap", "market_cap"), ("P/E Ratio", "pe_ratio"), ("P/S Ratio", "ps_ratio"),
+                           ("Forward P/E", "forward_pe"), ("Dividend Yield", "dividend_yield")]:
+            val = market_data.get(key)
+            if val is not None:
+                if key == "market_cap":
+                    if val >= 1e12: display = f"${val/1e12:.1f}T"
+                    elif val >= 1e9: display = f"${val/1e9:.1f}B"
+                    else: display = f"${val/1e6:.0f}M"
+                elif key == "dividend_yield":
+                    display = f"{val:.2f}%"
+                else:
+                    display = f"{val:.1f}"
+                market_items.append(f'<div class="market-item"><span class="market-label">{label}</span><span class="market-value">{display}</span></div>')
+
+    # Growth items
+    growth_items = []
+    for label, key in [("Revenue QoQ", "revenue_qoq_growth_pct_latest"), ("Revenue YoY", "revenue_yoy_growth_pct_latest"),
+                       ("FCF QoQ", "free_cash_flow_qoq_growth_pct_latest")]:
+        val = growth.get(key)
+        if val is not None:
+            color = "#7ee787" if val >= 0 else "#f85149"
+            growth_items.append(f'<div class="growth-item"><span class="growth-label">{label}</span><span class="growth-value" style="color:{color}">{"+" if val >= 0 else ""}{val:.1f}%</span></div>')
+
+    # Quarterly metrics table
+    metrics_rows = ""
+    for m in metrics[:8]:
+        def fmt_metric(v):
+            if v is None: return "—"
+            if isinstance(v, dict):
+                fv = v.get("formatted_value", "—")
+                return fv
+            return str(v)
+        metrics_rows += f"""<tr>
+            <td>{m.get('quarter', '—')}</td>
+            <td>{fmt_metric(m.get('revenue'))}</td>
+            <td>{fmt_metric(m.get('net_income_or_loss'))}</td>
+            <td>{fmt_metric(m.get('free_cash_flow'))}</td>
+        </tr>"""
+
+    rationale_html = "".join(f"<li>{r}</li>" for r in rationale)
+    risks_html = "".join(f"<li>{r}</li>" for r in risks)
+    limitations_html = "".join(f"<li>{r}</li>" for r in limitations)
+    docs_html = "".join(f'<li><a href="{d.get("url","#")}" target="_blank">{d.get("quarter","")} - {d.get("doc_type","")}</a></li>' for d in documents[:8] if d.get("url"))
+
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+    <title>{ticker} Analysis</title>
+    <style>
+        * {{ box-sizing: border-box; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 900px; margin: 0 auto; padding: 40px 20px; background: #0d1117; color: #e6edf3; line-height: 1.6; }}
+        .header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #30363d; }}
+        .ticker-badge {{ background: #7C5CFF; color: white; padding: 12px 24px; border-radius: 25px; font-size: 28px; font-weight: bold; }}
+        .card {{ background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 24px; margin-bottom: 20px; }}
+        .card h2 {{ color: #58a6ff; margin: 0 0 16px 0; font-size: 18px; border-bottom: 1px solid #30363d; padding-bottom: 10px; }}
+        .direction-card {{ text-align: center; }}
+        .direction-badge {{ display: inline-block; padding: 20px 50px; border-radius: 12px; font-size: 32px; font-weight: bold; margin: 10px 0; }}
+        .confidence {{ color: #8b949e; font-size: 14px; }}
+        .confidence-bar {{ width: 200px; height: 8px; background: #21262d; border-radius: 4px; margin: 8px auto; overflow: hidden; }}
+        .confidence-fill {{ height: 100%; border-radius: 4px; }}
+        table {{ width: 100%; border-collapse: collapse; }}
+        th, td {{ padding: 12px; text-align: left; border-bottom: 1px solid #30363d; }}
+        th {{ color: #8b949e; font-weight: 500; font-size: 12px; text-transform: uppercase; }}
+        td {{ font-family: monospace; }}
+        .growth-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }}
+        .growth-item {{ background: #0d1117; padding: 16px; border-radius: 8px; text-align: center; }}
+        .growth-label {{ display: block; color: #8b949e; font-size: 12px; margin-bottom: 8px; }}
+        .growth-value {{ font-size: 24px; font-weight: bold; }}
+        .market-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px; }}
+        .market-item {{ background: #0d1117; padding: 16px; border-radius: 8px; text-align: center; }}
+        .market-label {{ display: block; color: #8b949e; font-size: 12px; margin-bottom: 8px; }}
+        .market-value {{ font-size: 20px; font-weight: bold; color: #58a6ff; }}
+        ul {{ margin: 0; padding-left: 20px; }}
+        li {{ margin: 8px 0; }}
+        ul.risks li {{ color: #f85149; }}
+        ul.limitations li {{ color: #8b949e; }}
+        ul.docs li {{ color: #58a6ff; }}
+        a {{ color: #58a6ff; text-decoration: none; }}
+        a:hover {{ text-decoration: underline; }}
+        .timestamp {{ color: #8b949e; font-size: 12px; text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #30363d; }}
+    </style>
+</head>
+<body>
+    <div class="header">
+        <span class="ticker-badge">{ticker}</span>
+        <span style="color: #8b949e;">{company.get('name', ticker)}</span>
+    </div>
+    <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:12px 16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="color:#9ca3af;font-size:14px;">Cached analysis from {updated_at}</span>
+        <button onclick="window.parent.postMessage({{action:'refreshAnalysis',ticker:'{ticker}'}},'*')" style="background:#7C5CFF;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Refresh Analysis</button>
+    </div>
+    <div class="card direction-card">
+        <h2>Direction Assessment</h2>
+        <div class="direction-badge" style="background:{'#0f291a' if direction_label.lower() == 'up' else '#2d0f0f'};color:{direction_color};">
+            {'&#x2197;' if direction_label.lower() == 'up' else '&#x2198;'} {direction_label}
+        </div>
+        <div class="confidence">Confidence: {confidence}%</div>
+        <div class="confidence-bar"><div class="confidence-fill" style="width:{confidence}%;background:{direction_color};"></div></div>
+    </div>
+    {'<div class="card"><h2>Market Data</h2><div class="market-grid">' + "".join(market_items) + '</div></div>' if market_items else ''}
+    {'<div class="card"><h2>Growth (Last 2 Quarters)</h2><div class="growth-grid">' + "".join(growth_items) + '</div></div>' if growth_items else ''}
+    {'<div class="card"><h2>Quarterly Metrics</h2><table><thead><tr><th>Quarter</th><th>Revenue</th><th>Net Income</th><th>FCF</th></tr></thead><tbody>' + metrics_rows + '</tbody></table></div>' if metrics_rows else ''}
+    {'<div class="card"><h2>Investment Rationale</h2><ul>' + rationale_html + '</ul></div>' if rationale_html else ''}
+    {'<div class="card"><h2>Key Risks</h2><ul class="risks">' + risks_html + '</ul></div>' if risks_html else ''}
+    {'<div class="card"><h2>Limitations</h2><ul class="limitations">' + limitations_html + '</ul></div>' if limitations_html else ''}
+    {'<div class="card"><h2>Source Documents</h2><ul class="docs">' + docs_html + '</ul></div>' if docs_html else ''}
+    <div class="timestamp">Analysis cached at {updated_at}</div>
+</body>
+</html>"""
+
+
 @app.get("/api/analyst/analyze/{ticker}")
 async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Depends(require_auth)):
     """Get stock analysis - returns cached version or loading page for fresh analysis."""
@@ -6100,6 +6692,30 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
 </html>"""
                 return HTMLResponse(content=modified_html, status_code=200)
 
+    # Check JSON cache as fallback (cross-device: may have been cached by iOS app)
+    if not refresh:
+        try:
+            with get_db() as conn:
+                if USE_POSTGRES:
+                    json_row = conn.execute("""
+                        SELECT analysis_json, updated_at FROM stock_analyses_json
+                        WHERE user_id = %s AND ticker = %s
+                    """, (user_id, ticker)).fetchone()
+                else:
+                    json_row = conn.execute("""
+                        SELECT analysis_json, updated_at FROM stock_analyses_json
+                        WHERE user_id = ? AND ticker = ?
+                    """, (user_id, ticker)).fetchone()
+
+                if json_row and json_row["analysis_json"]:
+                    parsed = json.loads(json_row["analysis_json"])
+                    updated_at = json_row["updated_at"]
+                    # Render JSON analysis as HTML for the iframe
+                    html = _render_analysis_json_as_html(ticker, parsed, updated_at)
+                    return HTMLResponse(content=html, status_code=200)
+        except Exception as json_cache_err:
+            print(f"JSON cache fallback failed for {ticker}: {json_cache_err}")
+
     # No cache or refresh requested - return loading page that will fetch fresh data
     try:
         async with httpx.AsyncClient() as client:
@@ -6144,7 +6760,7 @@ async def proxy_analyst_data(ticker: str, user: dict = Depends(require_auth)):
             if response.status_code == 200:
                 analysis_html = response.text
 
-                # Cache the analysis result
+                # Cache the HTML analysis result
                 with get_db() as conn:
                     if USE_POSTGRES:
                         conn.execute("""
@@ -6161,6 +6777,47 @@ async def proxy_analyst_data(ticker: str, user: dict = Depends(require_auth)):
                         """, (user_id, ticker, analysis_html))
                     conn.commit()
                 print(f"Cached analysis for {ticker}")
+
+                # Also cache JSON version for cross-device (iOS) compatibility
+                try:
+                    cache_resp = await client.get(
+                        f"{ANALYST_AGENT_URL}/cache/{ticker}",
+                        timeout=5.0
+                    )
+                    if cache_resp.status_code == 200:
+                        cache_data = cache_resp.json()
+                        if cache_data.get("cached") and cache_data.get("result"):
+                            import re as _re
+                            result = cache_data["result"]
+                            analysis_str = result.get("analysis", "")
+                            if isinstance(analysis_str, str) and analysis_str:
+                                json_match = _re.search(r'```json\s*(.*?)\s*```', analysis_str, _re.DOTALL)
+                                if json_match:
+                                    json_str = json_match.group(1)
+                                else:
+                                    json_start = analysis_str.find('{')
+                                    json_end = analysis_str.rfind('}')
+                                    json_str = analysis_str[json_start:json_end+1] if json_start != -1 and json_end != -1 else None
+                                if json_str:
+                                    parsed_json = json.loads(json_str)
+                                    with get_db() as conn:
+                                        if USE_POSTGRES:
+                                            conn.execute("""
+                                                INSERT INTO stock_analyses_json (user_id, ticker, analysis_json, updated_at)
+                                                VALUES (%s, %s, %s, NOW())
+                                                ON CONFLICT (user_id, ticker) DO UPDATE SET
+                                                    analysis_json = EXCLUDED.analysis_json,
+                                                    updated_at = NOW()
+                                            """, (user_id, ticker, json.dumps(parsed_json)))
+                                        else:
+                                            conn.execute("""
+                                                INSERT OR REPLACE INTO stock_analyses_json (user_id, ticker, analysis_json, updated_at)
+                                                VALUES (?, ?, ?, datetime('now'))
+                                            """, (user_id, ticker, json.dumps(parsed_json)))
+                                        conn.commit()
+                                    print(f"Cross-device JSON cache saved for {ticker}")
+                except Exception as cache_err:
+                    print(f"Cross-device cache save failed for {ticker}: {cache_err}")
 
             return HTMLResponse(content=response.text, status_code=response.status_code)
     except httpx.ConnectError:
@@ -7009,6 +7666,88 @@ def fetch_watchlist_chart_data(symbol):
     except Exception as e:
         print(f"[Watchlist] Chart error for {symbol}: {e}")
         return None
+
+
+@app.get("/api/stocks/{symbol}/chart")
+async def get_stock_chart(symbol: str, range: str = "1mo"):
+    """Get historical OHLCV chart data for a stock symbol."""
+    import time
+
+    range_map = {
+        "1d": ("5m", "1d"),
+        "5d": ("15m", "5d"),
+        "1mo": ("1d", "1mo"),
+        "3mo": ("1d", "3mo"),
+        "6mo": ("1d", "6mo"),
+        "ytd": ("1d", "ytd"),
+        "1y": ("1d", "1y"),
+        "2y": ("1wk", "2y"),
+        "5y": ("1wk", "5y"),
+        "10y": ("1mo", "10y"),
+        "max": ("1mo", "max"),
+    }
+
+    if range not in range_map:
+        return {"error": f"Invalid range: {range}. Valid: {list(range_map.keys())}"}
+
+    interval, yf_range = range_map[range]
+
+    try:
+        timestamp = int(time.time())
+        url = f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval={interval}&range={yf_range}&_={timestamp}'
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            'Cache-Control': 'no-cache'
+        }
+        response = requests.get(url, headers=headers, timeout=15)
+
+        if response.status_code != 200:
+            return {"error": f"Yahoo Finance returned {response.status_code}"}
+
+        data = response.json()
+        result = data.get('chart', {}).get('result', [])
+        if not result:
+            return {"error": "No data returned"}
+
+        timestamps = result[0].get('timestamp', [])
+        meta = result[0].get('meta', {})
+        indicators = result[0].get('indicators', {})
+        quote = indicators.get('quote', [{}])[0]
+
+        opens = quote.get('open', [])
+        highs = quote.get('high', [])
+        lows = quote.get('low', [])
+        closes = quote.get('close', [])
+        volumes = quote.get('volume', [])
+
+        data_points = []
+        for i, ts in enumerate(timestamps):
+            c = closes[i] if i < len(closes) else None
+            if c is None:
+                continue
+            data_points.append({
+                'timestamp': ts,
+                'open': round(opens[i], 4) if i < len(opens) and opens[i] is not None else None,
+                'high': round(highs[i], 4) if i < len(highs) and highs[i] is not None else None,
+                'low': round(lows[i], 4) if i < len(lows) and lows[i] is not None else None,
+                'close': round(c, 4),
+                'volume': volumes[i] if i < len(volumes) and volumes[i] is not None else 0,
+            })
+
+        return {
+            "symbol": symbol,
+            "range": range,
+            "interval": interval,
+            "data_points": data_points,
+            "meta": {
+                "currency": meta.get("currency", "USD"),
+                "previous_close": meta.get("chartPreviousClose") or meta.get("previousClose"),
+                "regular_market_price": meta.get("regularMarketPrice"),
+            }
+        }
+    except Exception as e:
+        print(f"[StockChart] Error for {symbol} range={range}: {e}")
+        return {"error": str(e)}
 
 
 @app.get("/api/watchlist")
@@ -9313,6 +10052,70 @@ async def get_portfolio_uploads(user_id: int = DEFAULT_USER_ID, limit: int = 10)
 # EXTENDED HOURS (PRE/POST MARKET) PROXY ENDPOINTS
 # =============================================================================
 
+@app.get("/api/opportunity/{symbol}")
+async def get_opportunity_analysis(symbol: str):
+    """Proxy to opportunity analyzer for full stock analysis."""
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(f"{OPPORTUNITY_ANALYZER_URL}/analyze/{symbol}", timeout=30.0)
+            return response.json()
+    except Exception as e:
+        return {"error": str(e), "symbol": symbol}
+
+
+@app.post("/api/opportunity/portfolio")
+async def get_opportunity_portfolio(request: Request):
+    """Batch analyze entire portfolio via Opportunity Analyzer."""
+    user = get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    try:
+        # Get all unique symbols from user's portfolio
+        with get_db() as conn:
+            cursor = conn.execute("SELECT DISTINCT symbol FROM portfolio WHERE user_id = ?", (user["id"],))
+            symbols = [row["symbol"] for row in cursor.fetchall()]
+
+            if not symbols:
+                return {"results": [], "total": 0, "message": "No holdings in portfolio"}
+
+            # Get holdings data for enrichment
+            cursor2 = conn.execute(
+                "SELECT symbol, SUM(quantity) as total_qty, SUM(quantity * purchase_price) as total_cost FROM portfolio WHERE user_id = ? GROUP BY symbol",
+                (user["id"],)
+            )
+            holdings_map = {}
+            for row in cursor2.fetchall():
+                holdings_map[row["symbol"]] = {"quantity": float(row["total_qty"]), "cost_basis": float(row["total_cost"])}
+
+        # Call Opportunity Analyzer batch endpoint
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                f"{OPPORTUNITY_ANALYZER_URL}/analyze/batch",
+                json={"symbols": symbols},
+                timeout=120.0
+            )
+            data = response.json()
+
+        # Enrich results with portfolio-specific data (quantity, cost basis, gain)
+        for result in data.get("results", []):
+            sym = result.get("symbol", "")
+            if sym in holdings_map:
+                h = holdings_map[sym]
+                result["quantity"] = h["quantity"]
+                result["cost_basis"] = h["cost_basis"]
+                price = result.get("current_price", 0)
+                market_val = price * h["quantity"] if price else 0
+                result["market_value"] = market_val
+                result["gain_loss"] = market_val - h["cost_basis"] if h["cost_basis"] else 0
+                result["gain_loss_pct"] = ((market_val - h["cost_basis"]) / h["cost_basis"] * 100) if h["cost_basis"] and h["cost_basis"] > 0 else 0
+
+        return data
+    except Exception as e:
+        import traceback
+        return {"error": str(e), "traceback": traceback.format_exc(), "results": []}
+
+
 @app.get("/api/market-status")
 async def get_market_status_proxy():
     """Proxy to opportunity analyzer for market status."""
@@ -9322,6 +10125,17 @@ async def get_market_status_proxy():
             return response.json()
     except Exception as e:
         return {"error": str(e), "is_open": False, "session": None}
+
+
+@app.get("/api/quote/{symbol}")
+async def get_quote(symbol: str):
+    """Get current quote price for a symbol. Used by iOS app to auto-fill purchase price."""
+    try:
+        quote = fetch_quote(symbol)
+        price = quote.get("price") if quote else None
+        return {"symbol": symbol, "price": price}
+    except Exception as e:
+        return {"symbol": symbol, "price": None, "error": str(e)}
 
 
 @app.get("/api/extended-hours/{symbol}")
@@ -9349,3 +10163,213 @@ async def get_extended_hours_portfolio(request: Request):
             return response.json()
     except Exception as e:
         return {"error": str(e), "summary": {"message": "Failed to fetch extended hours data"}}
+
+
+@app.get("/api/intraday/{symbol}")
+async def get_intraday_chart(symbol: str):
+    """Proxy Yahoo Finance intraday chart data for sparklines using direct API."""
+    import time as _time
+    try:
+        timestamp = int(_time.time())
+        url = f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=5m&range=1d&_={timestamp}'
+        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Cache-Control': 'no-cache'}
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code != 200:
+            return {"symbol": symbol, "prices": [], "timestamps": []}
+        data = response.json()
+        result = data.get('chart', {}).get('result', [])
+        if not result:
+            return {"symbol": symbol, "prices": [], "timestamps": []}
+        timestamps_list = result[0].get('timestamp', [])
+        closes = result[0].get('indicators', {}).get('quote', [{}])[0].get('close', [])
+        prices = []
+        timestamps_out = []
+        for i, ts in enumerate(timestamps_list):
+            if i < len(closes) and closes[i] is not None:
+                prices.append(round(float(closes[i]), 2))
+                timestamps_out.append(ts)
+        return {"symbol": symbol, "prices": prices, "timestamps": timestamps_out}
+    except Exception as e:
+        return {"symbol": symbol, "prices": [], "timestamps": [], "error": str(e)}
+
+
+@app.get("/api/market-indices")
+async def get_market_indices():
+    """Fetch market indices using ETF proxies via direct Yahoo API + Opportunity Analyzer benchmarks."""
+    import time as _time
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    etf_map = {
+        "SPY": "S&P 500",
+        "QQQ": "NASDAQ",
+        "DIA": "Dow Jones",
+        "IWM": "Russell 2000"
+    }
+
+    def fetch_etf_data(symbol, name):
+        try:
+            timestamp = int(_time.time())
+            # Fetch quote
+            quote_url = f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=5m&range=1d&_={timestamp}'
+            headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Cache-Control': 'no-cache'}
+            resp = requests.get(quote_url, headers=headers, timeout=10)
+            if resp.status_code != 200:
+                return {"symbol": symbol, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
+
+            data = resp.json()
+            result = data.get('chart', {}).get('result', [])
+            if not result:
+                return {"symbol": symbol, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
+
+            meta = result[0].get('meta', {})
+            current_price = meta.get('regularMarketPrice', 0)
+            prev_close = meta.get('chartPreviousClose') or meta.get('previousClose', current_price)
+
+            # Get intraday prices
+            timestamps_list = result[0].get('timestamp', [])
+            closes = result[0].get('indicators', {}).get('quote', [{}])[0].get('close', [])
+            prices = [round(float(c), 2) for i, c in enumerate(closes) if c is not None]
+
+            change = current_price - prev_close if current_price and prev_close else 0
+            change_pct = (change / prev_close * 100) if prev_close else 0
+
+            return {
+                "symbol": symbol,
+                "name": name,
+                "price": round(current_price, 2),
+                "change": round(change, 2),
+                "change_pct": round(change_pct, 2),
+                "prices": prices
+            }
+        except Exception as e:
+            print(f"[Indices] Error fetching {symbol}: {e}")
+            return {"symbol": symbol, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
+
+    results = []
+    try:
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futures = {executor.submit(fetch_etf_data, sym, name): (sym, name) for sym, name in etf_map.items()}
+            for future in as_completed(futures):
+                results.append(future.result())
+
+        # Sort in the original order
+        order = list(etf_map.keys())
+        results.sort(key=lambda x: order.index(x['symbol']) if x['symbol'] in order else 99)
+    except Exception as e:
+        print(f"[Indices] Error: {e}")
+
+    return {"indices": results}
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+async def privacy_policy():
+    """Privacy policy page for App Store compliance."""
+    return """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy - WealthOS</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; line-height: 1.6; color: #333; }
+        h1 { color: #1a1a1a; }
+        h2 { color: #444; margin-top: 2em; }
+        p { margin: 1em 0; }
+        .updated { color: #666; font-style: italic; }
+    </style>
+</head>
+<body>
+    <h1>Privacy Policy</h1>
+    <p class="updated">Last updated: February 25, 2026</p>
+
+    <h2>Introduction</h2>
+    <p>WealthOS ("we", "our", or "the app") is a personal wealth management tool. We are committed to protecting your privacy and handling your data responsibly.</p>
+
+    <h2>Data We Collect</h2>
+    <p>When you create an account, we collect:</p>
+    <ul>
+        <li><strong>Email address</strong> — used for account authentication</li>
+        <li><strong>Portfolio data</strong> — stock holdings, income, expenses, and real estate entries you add to the app</li>
+    </ul>
+    <p>All financial data is entered manually by you. We do not connect to your brokerage or bank accounts.</p>
+
+    <h2>How We Use Your Data</h2>
+    <ul>
+        <li>To provide the wealth management features you use within the app</li>
+        <li>To generate AI-powered portfolio insights and analysis</li>
+        <li>To authenticate your account and maintain your session</li>
+    </ul>
+
+    <h2>Data Storage &amp; Security</h2>
+    <p>Your data is stored on secure cloud servers. Session tokens are stored locally on your device to keep you logged in. We use industry-standard security practices to protect your information.</p>
+
+    <h2>Third-Party Services</h2>
+    <ul>
+        <li><strong>Yahoo Finance</strong> — we fetch stock price data on your behalf (no personal data is shared)</li>
+        <li><strong>Anthropic (Claude AI)</strong> — we send anonymized portfolio data for AI analysis (no email or personal identifiers are shared)</li>
+    </ul>
+
+    <h2>Data Sharing</h2>
+    <p>We do not sell, trade, or share your personal data with third parties for marketing purposes.</p>
+
+    <h2>Data Deletion</h2>
+    <p>You can delete your account and all associated data by contacting us at the email below.</p>
+
+    <h2>Tracking</h2>
+    <p>WealthOS does not use any tracking or analytics frameworks. We do not track your activity across other apps or websites.</p>
+
+    <h2>Contact</h2>
+    <p>If you have questions about this privacy policy, contact us at: <a href="mailto:support@wealthos.app">support@wealthos.app</a></p>
+</body>
+</html>"""
+
+
+@app.get("/support", response_class=HTMLResponse)
+async def support_page():
+    """Support page for App Store compliance."""
+    return """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Support - WealthOS</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; line-height: 1.6; color: #333; }
+        h1 { color: #1a1a1a; }
+        h2 { color: #444; margin-top: 2em; }
+        p { margin: 1em 0; }
+        a { color: #7C5CFF; }
+    </style>
+</head>
+<body>
+    <h1>WealthOS Support</h1>
+
+    <h2>Getting Started</h2>
+    <p>WealthOS helps you track your complete financial picture — stocks, real estate, income, expenses, and liabilities — all in one place.</p>
+    <ol>
+        <li>Create an account with your email</li>
+        <li>Add your stock holdings manually or via CSV import</li>
+        <li>Track your income, expenses, real estate, and liabilities</li>
+        <li>Use the AI Analyst for deep stock analysis</li>
+        <li>Get personalized portfolio recommendations from the AI Advisor</li>
+    </ol>
+
+    <h2>Frequently Asked Questions</h2>
+
+    <h3>How do I add a stock?</h3>
+    <p>Go to the Portfolio tab, tap the "+" button, search for a ticker symbol, enter the quantity and purchase price, then tap Add.</p>
+
+    <h3>How do I refresh stock prices?</h3>
+    <p>Pull down on the Portfolio screen to refresh all stock prices from live market data.</p>
+
+    <h3>Is my data secure?</h3>
+    <p>Yes. Your data is stored on secure cloud servers and your session is protected with authentication tokens. We support Face ID / Touch ID for app access.</p>
+
+    <h3>How do I delete my account?</h3>
+    <p>Contact us at the email below and we will delete your account and all associated data.</p>
+
+    <h2>Contact Us</h2>
+    <p>For support, bug reports, or feature requests:</p>
+    <p>Email: <a href="mailto:support@wealthos.app">support@wealthos.app</a></p>
+</body>
+</html>"""
