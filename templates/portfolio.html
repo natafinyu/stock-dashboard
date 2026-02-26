@@ -1157,6 +1157,28 @@
         .folder-row:hover {
             background: var(--bg-hover) !important;
         }
+        /* Drag & Drop styles */
+        .holding-row[draggable="true"] {
+            cursor: grab;
+        }
+        .holding-row.dragging {
+            opacity: 0.4;
+        }
+        .folder-row.drop-target-hint {
+            outline: 2px dashed var(--accent-primary);
+            outline-offset: -2px;
+        }
+        .folder-row.drop-target-active {
+            background: var(--accent-primary) !important;
+            outline: 2px solid var(--accent-primary);
+            outline-offset: -2px;
+        }
+        .folder-row.drop-target-active td {
+            color: white !important;
+        }
+        .folder-row.drop-target-active td span {
+            color: white !important;
+        }
 
         .symbol-cell {
             font-weight: var(--font-semibold);
@@ -2623,7 +2645,7 @@
                                 <span>Compare Mode</span>
                             </label>
                             <label style="display: flex; align-items: center; gap: var(--space-2); cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary);">
-                                <input type="checkbox" id="flatViewToggle" onchange="toggleFlatView()" style="width: 16px; height: 16px; cursor: pointer;" checked>
+                                <input type="checkbox" id="flatViewToggle" onchange="toggleFlatView()" style="width: 16px; height: 16px; cursor: pointer;">
                                 <span>Flat View</span>
                             </label>
                             <button class="btn-analysis secondary" onclick="createNewFolder()" style="font-size: var(--text-sm); padding: 4px 10px;">+ Folder</button>
@@ -3095,7 +3117,7 @@
         let historyDays = 1;
         let currentHoldings = [];
         let currentByCategory = {};
-        let flatViewEnabled = true;
+        let flatViewEnabled = false;
         let sortColumn = 'market_value';
         let sortDirection = 'desc';
         let comparisonModeEnabled = false;
@@ -3106,6 +3128,8 @@
         let extendedHoursData = null; // Cached extended hours portfolio response
         let currentMarketSession = 'closed'; // Current market session
         let collapsedFolders = new Set(); // Track which folders are collapsed
+        let cachedCategories = []; // All user categories from /api/categories
+        let draggedHoldingId = null; // Currently dragged holding ID
 
         // ===================== Chart Drag-Select Range =====================
         let chartDragActive = false; // Global flag to suppress tooltips during drag
@@ -3739,10 +3763,72 @@
             }
         }
 
+        // ========== Drag & Drop ==========
+        function onHoldingDragStart(e, holdingId) {
+            draggedHoldingId = holdingId;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', holdingId);
+            e.target.closest('tr').classList.add('dragging');
+            // Highlight all folder rows as drop targets
+            setTimeout(() => {
+                document.querySelectorAll('.folder-row').forEach(row => {
+                    row.classList.add('drop-target-hint');
+                });
+            }, 0);
+        }
+
+        function onHoldingDragEnd(e) {
+            draggedHoldingId = null;
+            e.target.closest('tr')?.classList.remove('dragging');
+            document.querySelectorAll('.folder-row').forEach(row => {
+                row.classList.remove('drop-target-hint', 'drop-target-active');
+            });
+        }
+
+        function onFolderDragOver(e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            e.currentTarget.classList.add('drop-target-active');
+        }
+
+        function onFolderDragLeave(e) {
+            e.currentTarget.classList.remove('drop-target-active');
+        }
+
+        function onFolderDrop(e, categoryId, categoryName) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drop-target-active');
+            const holdingId = parseInt(e.dataTransfer.getData('text/plain'));
+            if (!holdingId || !categoryId) return;
+            moveHoldingToFolder(holdingId, categoryId, categoryName);
+        }
+
+        async function moveHoldingToFolder(holdingId, categoryId, categoryName) {
+            try {
+                const resp = await fetch(`/api/portfolio/${holdingId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({category_id: categoryId})
+                });
+                const data = await resp.json();
+                if (data.success !== false) {
+                    loadPortfolio();
+                } else {
+                    console.error('Failed to move holding:', data.error);
+                }
+            } catch (e) {
+                console.error('Failed to move holding:', e);
+            }
+        }
+
         async function loadPortfolio() {
             try {
-                const response = await fetch('/api/portfolio');
+                const [response, catResponse] = await Promise.all([
+                    fetch('/api/portfolio'),
+                    fetch('/api/categories')
+                ]);
                 const data = await response.json();
+                cachedCategories = await catResponse.json().catch(() => []);
 
                 document.getElementById('totalValue').textContent = '$' + data.summary.total_value.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
                 document.getElementById('totalCost').textContent = '$' + data.summary.total_cost.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
@@ -4135,7 +4221,7 @@
 
             const container = document.getElementById('portfolioContent');
 
-            if (holdings.length === 0) {
+            if (holdings.length === 0 && cachedCategories.length === 0) {
                 container.innerHTML = '<div class="empty-state"><p class="text-muted">No holdings yet. Add stocks using the form.</p></div>';
                 return;
             }
@@ -4159,137 +4245,192 @@
                 return;
             }
 
-            const grouped = {};
+            // Build folder list: all user categories + any holdings-only categories
+            const holdingsByCategory = {};
             filteredHoldings.forEach(h => {
                 const cat = h.category_name || 'Uncategorized';
-                if (!grouped[cat]) {
-                    grouped[cat] = { color: h.category_color || '#6e7681', items: [] };
-                }
-                grouped[cat].items.push(h);
+                if (!holdingsByCategory[cat]) holdingsByCategory[cat] = [];
+                holdingsByCategory[cat].push(h);
             });
 
-            let html = '';
-            for (const [catName, catData] of Object.entries(grouped)) {
+            // Build ordered folder list: user categories first, then any extra from holdings
+            const folders = [];
+            const seenNames = new Set();
+            cachedCategories.forEach(cat => {
+                folders.push({ name: cat.name, color: cat.color || '#58a6ff', id: cat.id });
+                seenNames.add(cat.name);
+            });
+            // Add categories that exist in holdings but not in user categories
+            Object.keys(holdingsByCategory).forEach(catName => {
+                if (catName !== 'Uncategorized' && !seenNames.has(catName)) {
+                    const h = holdingsByCategory[catName][0];
+                    folders.push({ name: catName, color: h.category_color || '#6e7681', id: null });
+                }
+            });
+
+            const uncategorized = holdingsByCategory['Uncategorized'] || [];
+
+            // Helper to render a holding row
+            function renderHoldingRow(h) {
+                return `
+                    <tr class="holding-row" draggable="true" ondragstart="onHoldingDragStart(event, ${h.id})" ondragend="onHoldingDragEnd(event)" onclick="toggleOpportunityRow('${h.symbol}', ${h.id})" style="cursor: pointer;">
+                        <td class="symbol-cell">${h.symbol}${h.tax_exempt ? '<span class="tax-badge" title="Tax Exempt">TE</span>' : ''}</td>
+                        <td>${h.quantity}${(h.lots_count || 0) > 1 ? `<span class="lots-badge" onclick="event.stopPropagation(); toggleLotsRow(${h.id})">${h.lots_count} lots</span>` : ''}</td>
+                        <td>${h.current_price ? '$' + h.current_price.toFixed(2) : '-'}</td>
+                        <td>$${h.market_value?.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) || '0'}</td>
+                        <td>${(() => {
+                            const closedLong = MarketTimeHelper.isMarketClosedMoreThan(3) && !h.symbol.includes('-USD');
+                            if (closedLong) {
+                                return '<span class="daily-badge grey">$0.00<br><span style="font-size:10px;">0.00%</span></span>';
+                            }
+                            if (h.daily_change_total !== null && h.daily_change_total !== undefined) {
+                                const isUp = h.daily_change_total >= 0;
+                                return '<span class="daily-badge ' + (isUp ? 'positive' : 'negative') + '">' +
+                                    (isUp ? '+$' : '-$') + Math.abs(h.daily_change_total).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) +
+                                    '<br><span style="font-size:10px;">' + (h.change_pct >= 0 ? '+' : '') + (h.change_pct?.toFixed(2) || '0') + '%</span></span>';
+                            }
+                            return '-';
+                        })()}</td>
+                        <td class="ah-cell" id="ah-${h.symbol}" style="font-size: 11px; min-width: 55px;">
+                            <span style="color: var(--text-muted);">-</span>
+                        </td>
+                        <td class="${(h.gain_loss || 0) >= 0 ? 'text-up' : 'text-down'}">
+                            ${h.gain_loss !== null && h.gain_loss !== undefined ?
+                                ((h.gain_loss >= 0 ? '+$' : '-$') + Math.abs(h.gain_loss).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})) +
+                                '<br><span style="font-size:10px;">(' + (h.gain_loss_pct >= 0 ? '+' : '') + (h.gain_loss_pct?.toFixed(1) || '0') + '%)</span>'
+                            : '-'}
+                        </td>
+                        <td>
+                            ${h.analyst_rating ? `<span style="
+                                background: ${h.analyst_rating_color}22;
+                                color: ${h.analyst_rating_color};
+                                padding: 2px 6px;
+                                border-radius: 4px;
+                                font-size: 11px;
+                                font-weight: 500;
+                            ">${h.analyst_rating}</span>` : '<span style="color: var(--text-muted);">-</span>'}
+                        </td>
+                        <td class="${h.next_earnings_date ? (isEarningsSoon(h.next_earnings_date) ? 'text-warning' : '') : 'text-muted'}">
+                            ${h.next_earnings_date ? formatEarningsDate(h.next_earnings_date) : '-'}
+                        </td>
+                        <td class="${h.tax_exempt ? 'text-muted' : (h.estimated_tax > 0 ? 'text-down' : 'text-muted')}">
+                            ${h.tax_exempt ? 'Exempt' : (h.estimated_tax > 0 ? '-$' + h.estimated_tax.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) : '-')}
+                        </td>
+                        <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
+                        <td class="actions-cell">
+                            <button class="btn-add-lot" onclick="event.stopPropagation(); openAddLotModal(${h.id}, '${h.symbol}')" title="Add shares">+</button>
+                            <button class="btn-expand-analysis" onclick="toggleOpportunityRow('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Opportunity Analyzer">
+                                Analyze
+                            </button>
+                            <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
+                            <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
+                        </td>
+                    </tr>
+                    <tr class="lots-row" id="lots-row-${h.id}">
+                        <td colspan="12">
+                            <div class="lots-container">${renderLotsTable(h)}</div>
+                        </td>
+                    </tr>
+                    <tr class="analysis-row" id="analysis-row-${h.id}">
+                        <td colspan="12">
+                            <div class="analysis-container" id="oa-container-${h.id}" onclick="event.stopPropagation()">
+                                <div style="padding: var(--space-4); text-align: center;">
+                                    <div class="spinner"></div>
+                                    <span style="color: var(--text-muted); margin-top: var(--space-2); display: block; font-size: var(--text-sm);">Loading Opportunity Analyzer for ${h.symbol}...</span>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>`;
+            }
+
+            // Helper to render a folder row with its holdings
+            function renderFolderSection(catName, catColor, catId, items) {
                 const catTotal = byCategory[catName];
                 const isCollapsed = collapsedFolders.has(catName);
                 const chevron = isCollapsed ? '&#9654;' : '&#9660;';
-                const dailyChange = catTotal?.daily_change || 0;
-                const dailyIsUp = dailyChange >= 0;
-                const totalGain = catTotal?.gain || 0;
-                const totalGainIsUp = totalGain >= 0;
-                const posCount = catTotal?.count || catData.items.length;
-                html += `
-                    <div class="portfolio-section">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Symbol</th>
-                                    <th>Qty</th>
-                                    <th>Price</th>
-                                    <th>Value</th>
-                                    <th>Today</th>
-                                    <th>AH</th>
-                                    <th>Gain</th>
-                                    <th>Analyst</th>
-                                    <th>Earnings</th>
-                                    <th>Tax</th>
-                                    <th>Div</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr class="folder-row" onclick="toggleFolder('${catName.replace(/'/g, "\\'")}')" style="cursor: pointer; background: ${catData.color}0a;">
-                                    <td colspan="3" style="font-weight: 600;">
-                                        <span style="margin-right: 6px; font-size: 10px; color: var(--text-tertiary);">${chevron}</span>
-                                        <span style="color: ${catData.color}; margin-right: 6px;">&#128193;</span>
-                                        <span style="color: ${catData.color}; font-weight: 700;">${catName}</span>
-                                        <span style="color: var(--text-tertiary); font-size: 11px; margin-left: 8px; background: var(--bg-elevated); padding: 1px 6px; border-radius: 4px;">${posCount} stocks</span>
-                                    </td>
-                                    <td style="font-weight: 600;">$${catTotal ? catTotal.value.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) : '0'}</td>
-                                    <td><span class="daily-badge ${dailyIsUp ? 'positive' : 'negative'}" style="font-size: 11px;">${dailyIsUp ? '+$' : '-$'}${Math.abs(dailyChange).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</span></td>
-                                    <td></td>
-                                    <td class="${totalGainIsUp ? 'text-up' : 'text-down'}" style="font-weight: 600;">
-                                        ${totalGainIsUp ? '+$' : '-$'}${Math.abs(totalGain).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}
-                                    </td>
-                                    <td colspan="5" style="text-align: right;">
-                                        ${catName !== 'Uncategorized' ? `<button class="btn-icon" onclick="event.stopPropagation(); promptRenameFolder('${catName.replace(/'/g, "\\'")}')" title="Rename">&#9998;</button><button class="btn-icon delete" onclick="event.stopPropagation(); deleteFolderByName('${catName.replace(/'/g, "\\'")}')" title="Delete folder">&#10005;</button>` : ''}
-                                    </td>
-                                </tr>
-                                ${isCollapsed ? '' : catData.items.map(h => `
-                                    <tr onclick="toggleOpportunityRow('${h.symbol}', ${h.id})" style="cursor: pointer;">
-                                        <td class="symbol-cell">${h.symbol}${h.tax_exempt ? '<span class="tax-badge" title="Tax Exempt">TE</span>' : ''}</td>
-                                        <td>${h.quantity}${(h.lots_count || 0) > 1 ? `<span class="lots-badge" onclick="event.stopPropagation(); toggleLotsRow(${h.id})">${h.lots_count} lots</span>` : ''}</td>
-                                        <td>${h.current_price ? '$' + h.current_price.toFixed(2) : '-'}</td>
-                                        <td>$${h.market_value?.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) || '0'}</td>
-                                        <td>${(() => {
-                                            const closedLong = MarketTimeHelper.isMarketClosedMoreThan(3) && !h.symbol.includes('-USD');
-                                            if (closedLong) {
-                                                return '<span class="daily-badge grey">$0.00<br><span style="font-size:10px;">0.00%</span></span>';
-                                            }
-                                            if (h.daily_change_total !== null && h.daily_change_total !== undefined) {
-                                                const isUp = h.daily_change_total >= 0;
-                                                return '<span class="daily-badge ' + (isUp ? 'positive' : 'negative') + '">' +
-                                                    (isUp ? '+$' : '-$') + Math.abs(h.daily_change_total).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) +
-                                                    '<br><span style="font-size:10px;">' + (h.change_pct >= 0 ? '+' : '') + (h.change_pct?.toFixed(2) || '0') + '%</span></span>';
-                                            }
-                                            return '-';
-                                        })()}</td>
-                                        <td class="ah-cell" id="ah-${h.symbol}" style="font-size: 11px; min-width: 55px;">
-                                            <span style="color: var(--text-muted);">-</span>
-                                        </td>
-                                        <td class="${(h.gain_loss || 0) >= 0 ? 'text-up' : 'text-down'}">
-                                            ${h.gain_loss !== null && h.gain_loss !== undefined ?
-                                                ((h.gain_loss >= 0 ? '+$' : '-$') + Math.abs(h.gain_loss).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})) +
-                                                '<br><span style="font-size:10px;">(' + (h.gain_loss_pct >= 0 ? '+' : '') + (h.gain_loss_pct?.toFixed(1) || '0') + '%)</span>'
-                                            : '-'}
-                                        </td>
-                                        <td>
-                                            ${h.analyst_rating ? `<span style="
-                                                background: ${h.analyst_rating_color}22;
-                                                color: ${h.analyst_rating_color};
-                                                padding: 2px 6px;
-                                                border-radius: 4px;
-                                                font-size: 11px;
-                                                font-weight: 500;
-                                            ">${h.analyst_rating}</span>` : '<span style="color: var(--text-muted);">-</span>'}
-                                        </td>
-                                        <td class="${h.next_earnings_date ? (isEarningsSoon(h.next_earnings_date) ? 'text-warning' : '') : 'text-muted'}">
-                                            ${h.next_earnings_date ? formatEarningsDate(h.next_earnings_date) : '-'}
-                                        </td>
-                                        <td class="${h.tax_exempt ? 'text-muted' : (h.estimated_tax > 0 ? 'text-down' : 'text-muted')}">
-                                            ${h.tax_exempt ? 'Exempt' : (h.estimated_tax > 0 ? '-$' + h.estimated_tax.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) : '-')}
-                                        </td>
-                                        <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
-                                        <td class="actions-cell">
-                                            <button class="btn-add-lot" onclick="event.stopPropagation(); openAddLotModal(${h.id}, '${h.symbol}')" title="Add shares">+</button>
-                                            <button class="btn-expand-analysis" onclick="toggleOpportunityRow('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Opportunity Analyzer">
-                                                Analyze
-                                            </button>
-                                            <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
-                                            <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
-                                        </td>
-                                    </tr>
-                                    <tr class="lots-row" id="lots-row-${h.id}">
-                                        <td colspan="12">
-                                            <div class="lots-container">${renderLotsTable(h)}</div>
-                                        </td>
-                                    </tr>
-                                    <tr class="analysis-row" id="analysis-row-${h.id}">
-                                        <td colspan="12">
-                                            <div class="analysis-container" id="oa-container-${h.id}" onclick="event.stopPropagation()">
-                                                <div style="padding: var(--space-4); text-align: center;">
-                                                    <div class="spinner"></div>
-                                                    <span style="color: var(--text-muted); margin-top: var(--space-2); display: block; font-size: var(--text-sm);">Loading Opportunity Analyzer for ${h.symbol}...</span>
-                                                </div>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                `).join('')}
-                            </tbody>
-                        </table>
-                    </div>
-                `;
+                // Compute aggregates from actual items (live, not just by_category which may be stale for empty folders)
+                let totalValue = 0, totalDailyChange = 0, totalGainVal = 0, totalCost = 0;
+                items.forEach(h => {
+                    totalValue += h.market_value || 0;
+                    totalDailyChange += h.daily_change_total || 0;
+                    totalGainVal += h.gain_loss || 0;
+                    totalCost += h.cost_basis || 0;
+                });
+                // Fall back to by_category data if available and no local items
+                if (items.length === 0 && catTotal) {
+                    totalValue = catTotal.value || 0;
+                    totalDailyChange = catTotal.daily_change || 0;
+                    totalGainVal = catTotal.gain || 0;
+                    totalCost = catTotal.cost || 0;
+                }
+                const gainPct = totalCost > 0 ? ((totalGainVal / totalCost) * 100) : 0;
+                const dailyIsUp = totalDailyChange >= 0;
+                const totalGainIsUp = totalGainVal >= 0;
+                const escapedName = catName.replace(/'/g, "\\'");
+                const catIdAttr = catId ? `data-cat-id="${catId}"` : '';
+
+                return `
+                    <tr class="folder-row" ${catIdAttr} data-cat-name="${catName}" onclick="toggleFolder('${escapedName}')" ondragover="onFolderDragOver(event)" ondragleave="onFolderDragLeave(event)" ondrop="onFolderDrop(event, ${catId || 'null'}, '${escapedName}')" style="cursor: pointer; background: ${catColor}08;">
+                        <td colspan="3" style="font-weight: 600;">
+                            <span style="margin-right: 6px; font-size: 10px; color: var(--text-tertiary);">${chevron}</span>
+                            <span style="color: ${catColor}; margin-right: 6px;">&#128193;</span>
+                            <span style="color: ${catColor}; font-weight: 700;">${catName}</span>
+                            <span style="color: var(--text-tertiary); font-size: 11px; margin-left: 8px; background: var(--bg-elevated); padding: 1px 6px; border-radius: 4px;">${items.length} stock${items.length !== 1 ? 's' : ''}</span>
+                        </td>
+                        <td style="font-weight: 600;">$${totalValue.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</td>
+                        <td><span class="daily-badge ${dailyIsUp ? 'positive' : 'negative'}" style="font-size: 11px;">${dailyIsUp ? '+$' : '-$'}${Math.abs(totalDailyChange).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</span></td>
+                        <td></td>
+                        <td class="${totalGainIsUp ? 'text-up' : 'text-down'}" style="font-weight: 600;">
+                            ${totalGainIsUp ? '+$' : '-$'}${Math.abs(totalGainVal).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}
+                            <br><span style="font-size: 10px;">(${gainPct >= 0 ? '+' : ''}${gainPct.toFixed(1)}%)</span>
+                        </td>
+                        <td colspan="5" style="text-align: right;">
+                            <button class="btn-icon" onclick="event.stopPropagation(); promptRenameFolder('${escapedName}')" title="Rename">&#9998;</button>
+                            <button class="btn-icon delete" onclick="event.stopPropagation(); deleteFolderByName('${escapedName}')" title="Delete folder">&#10005;</button>
+                        </td>
+                    </tr>
+                    ${isCollapsed ? '' : items.map(h => renderHoldingRow(h)).join('')}`;
             }
+
+            // Build the single unified table
+            let tbodyHtml = '';
+
+            // 1. Render all folders at the top (including empty ones)
+            folders.forEach(folder => {
+                const items = holdingsByCategory[folder.name] || [];
+                tbodyHtml += renderFolderSection(folder.name, folder.color, folder.id, items);
+            });
+
+            // 2. Render uncategorized holdings below folders (no folder row for them, just plain rows)
+            uncategorized.forEach(h => {
+                tbodyHtml += renderHoldingRow(h);
+            });
+
+            let html = `
+                <div class="portfolio-section">
+                    <table class="data-table" id="holdingsTable">
+                        <thead>
+                            <tr>
+                                <th>Symbol</th>
+                                <th>Qty</th>
+                                <th>Price</th>
+                                <th>Value</th>
+                                <th>Today</th>
+                                <th>AH</th>
+                                <th>Gain</th>
+                                <th>Analyst</th>
+                                <th>Earnings</th>
+                                <th>Tax</th>
+                                <th>Div</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${tbodyHtml}
+                        </tbody>
+                    </table>
+                </div>
+            `;
 
             // Wrap desktop table in container
             const desktopHtml = `<div class="desktop-holdings-table">${html}</div>`;
