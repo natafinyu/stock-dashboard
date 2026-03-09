@@ -653,24 +653,6 @@ def init_db():
                 )
             """))
 
-        # Insert default categories for default user if not exist
-        default_categories = [
-            ('Long Term', '#3fb950', 1),
-            ('Speculative', '#f0883e', 2),
-            ('Crypto', '#a371f7', 3),
-            ('Kids', '#f85149', 4),
-            ('Cash', '#8b949e', 5),
-        ]
-        for name, color, order in default_categories:
-            exists = conn.execute(
-                "SELECT id FROM portfolio_categories WHERE name = ?", (name,)
-            ).fetchone()
-            if not exists:
-                conn.execute("""
-                    INSERT INTO portfolio_categories (user_id, name, color, sort_order)
-                    VALUES (1, ?, ?, ?)
-                """, (name, color, order))
-
         # ========== PORTFOLIO ==========
         if not table_exists(conn, 'portfolio'):
             conn.execute(sql_for_db("""
@@ -1316,6 +1298,21 @@ def create_user_account(username: str, email: str, display_name: str,
                 INSERT INTO environments (name, owner_id)
                 VALUES (?, ?)
             """, (f"{display_name}'s Environment", user_id))
+
+        # Create default portfolio categories for new user
+        default_categories = [
+            ('Long Term', '#3fb950', 1),
+            ('Speculative', '#f0883e', 2),
+            ('Crypto', '#a371f7', 3),
+            ('Kids', '#f85149', 4),
+            ('Cash', '#8b949e', 5),
+        ]
+        placeholder = "%s" if USE_POSTGRES else "?"
+        for name, color, order in default_categories:
+            conn.execute(f"""
+                INSERT INTO portfolio_categories (user_id, name, color, sort_order)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder})
+            """, (user_id, name, color, order))
 
         conn.commit()
         return user_id
@@ -3441,11 +3438,13 @@ async def reset_all_data(request: Request, user: dict = Depends(require_auth)):
 
     placeholder = "%s" if USE_POSTGRES else "?"
     user_id = user['id']
-    env_id = user.get('environment_id', 1)
 
-    # Tables to clear (in order to handle foreign keys)
+    # Tables to clear — portfolio_lots first (FK to portfolio), then portfolio, then rest
     tables_to_clear = [
+        'portfolio_lots',
         'portfolio',
+        'portfolio_categories',
+        'portfolio_uploads',
         'real_estate',
         'liabilities',
         'income_sources',
@@ -3455,15 +3454,15 @@ async def reset_all_data(request: Request, user: dict = Depends(require_auth)):
         'stock_options',
         'portfolio_snapshots',
         'analysis_history',
-        'portfolio_uploads'
+        'watchlist'
     ]
 
     with get_db() as conn:
         for table in tables_to_clear:
             try:
                 conn.execute(
-                    f"DELETE FROM {table} WHERE user_id = {placeholder} AND environment_id = {placeholder}",
-                    (user_id, env_id)
+                    f"DELETE FROM {table} WHERE user_id = {placeholder}",
+                    (user_id,)
                 )
             except Exception as e:
                 print(f"Error clearing {table}: {e}")
@@ -3499,11 +3498,10 @@ async def reset_selected_data(request: Request, user: dict = Depends(require_aut
 
     placeholder = "%s" if USE_POSTGRES else "?"
     user_id = user['id']
-    env_id = user.get('environment_id', 1)
 
-    # Map category names to database tables
+    # Map category names to database tables (order matters for FK constraints)
     category_to_tables = {
-        'portfolio': ['portfolio', 'portfolio_uploads'],
+        'portfolio': ['portfolio_lots', 'portfolio', 'portfolio_categories', 'portfolio_uploads'],
         'real_estate': ['real_estate'],
         'liabilities': ['liabilities'],
         'income_sources': ['income_sources'],
@@ -3534,8 +3532,8 @@ async def reset_selected_data(request: Request, user: dict = Depends(require_aut
                 for table in tables:
                     try:
                         conn.execute(
-                            f"DELETE FROM {table} WHERE user_id = {placeholder} AND environment_id = {placeholder}",
-                            (user_id, env_id)
+                            f"DELETE FROM {table} WHERE user_id = {placeholder}",
+                            (user_id,)
                         )
                     except Exception as e:
                         print(f"Error clearing {table}: {e}")
@@ -3547,6 +3545,77 @@ async def reset_selected_data(request: Request, user: dict = Depends(require_aut
         "message": f"Deleted {len(deleted_categories)} categories",
         "deleted_categories": deleted_categories
     }
+
+
+@app.post("/api/user/delete-account")
+async def delete_account(request: Request, user: dict = Depends(require_auth)):
+    """Permanently delete user account and all associated data."""
+    data = await request.json()
+    confirmation = data.get('confirmation', '')
+
+    if confirmation != "DELETE MY ACCOUNT":
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": "Please type 'DELETE MY ACCOUNT' to confirm"}
+        )
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+    user_id = user['id']
+
+    # Delete ALL user data from every table
+    tables_to_clear = [
+        'portfolio_lots',
+        'portfolio',
+        'portfolio_categories',
+        'portfolio_uploads',
+        'real_estate',
+        'liabilities',
+        'income_sources',
+        'expenses',
+        'journal_entries',
+        'rsu_grants',
+        'stock_options',
+        'portfolio_snapshots',
+        'analysis_history',
+        'watchlist'
+    ]
+
+    with get_db() as conn:
+        for table in tables_to_clear:
+            try:
+                conn.execute(
+                    f"DELETE FROM {table} WHERE user_id = {placeholder}",
+                    (user_id,)
+                )
+            except Exception as e:
+                print(f"Error clearing {table} for account deletion: {e}")
+
+        # Delete sessions
+        try:
+            conn.execute(
+                f"DELETE FROM sessions WHERE user_id = {placeholder}",
+                (user_id,)
+            )
+        except Exception as e:
+            print(f"Error clearing sessions: {e}")
+
+        # Delete environment
+        try:
+            conn.execute(
+                f"DELETE FROM environments WHERE owner_id = {placeholder}",
+                (user_id,)
+            )
+        except Exception as e:
+            print(f"Error clearing environments: {e}")
+
+        # Delete the user account itself
+        conn.execute(
+            f"DELETE FROM users WHERE id = {placeholder}",
+            (user_id,)
+        )
+        conn.commit()
+
+    return {"success": True, "message": "Account permanently deleted"}
 
 
 @app.get("/api/stocks")
@@ -5633,14 +5702,38 @@ async def add_to_portfolio(request: Request, user: dict = Depends(require_auth))
 
     try:
         with get_db() as conn:
-            # Check if already exists in same category for this user
-            existing = conn.execute(
-                f"SELECT id, quantity, purchase_price FROM portfolio WHERE user_id = {placeholder} AND symbol = {placeholder} AND (category_id = {placeholder} OR (category_id IS NULL AND {placeholder} IS NULL))",
-                (user_id, symbol, category_id, category_id)
-            ).fetchone()
+            # Find existing holding for this symbol
+            # If category_id is specified, match exact category; otherwise find ANY existing holding
+            if category_id is not None:
+                existing = conn.execute(
+                    f"SELECT id, quantity, purchase_price FROM portfolio WHERE user_id = {placeholder} AND symbol = {placeholder} AND category_id = {placeholder} ORDER BY id LIMIT 1",
+                    (user_id, symbol, category_id)
+                ).fetchone()
+            else:
+                # No category specified — find any existing holding with this symbol (prefer uncategorized, then any)
+                existing = conn.execute(
+                    f"SELECT id, quantity, purchase_price FROM portfolio WHERE user_id = {placeholder} AND symbol = {placeholder} ORDER BY CASE WHEN category_id IS NULL THEN 0 ELSE 1 END, id LIMIT 1",
+                    (user_id, symbol)
+                ).fetchone()
 
             if existing:
                 portfolio_id = existing["id"] if isinstance(existing, dict) else existing[0]
+                existing_qty = existing["quantity"] if isinstance(existing, dict) else existing[1]
+                existing_price = existing["purchase_price"] if isinstance(existing, dict) else existing[2]
+
+                # Check if this holding has any lots — if not, create a seed lot for the existing shares
+                lot_count = conn.execute(
+                    f"SELECT COUNT(*) FROM portfolio_lots WHERE portfolio_id = {placeholder}",
+                    (portfolio_id,)
+                ).fetchone()
+                lot_count_val = lot_count[0] if isinstance(lot_count, (tuple, list)) else list(lot_count.values())[0]
+
+                if lot_count_val == 0 and existing_qty and existing_qty > 0:
+                    # Create seed lot for legacy holding (before lot system existed)
+                    conn.execute(f"""
+                        INSERT INTO portfolio_lots (user_id, portfolio_id, quantity, purchase_price, purchase_date)
+                        VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                    """, (user_id, portfolio_id, existing_qty, existing_price or 0, '2020-01-01'))
 
                 # Create a new lot
                 conn.execute(f"""
@@ -5884,28 +5977,11 @@ async def create_user(request: Request):
         return {"success": False, "error": "Username is required"}
 
     try:
-        with get_db() as conn:
-            cursor = conn.execute("""
-                INSERT INTO users (username, email, display_name)
-                VALUES (?, ?, ?)
-            """, (username, email, display_name))
-            user_id = cursor.lastrowid
-
-            # Create default categories for new user
-            default_categories = [
-                ('Long Term', '#3fb950', 1),
-                ('Speculative', '#f0883e', 2),
-                ('Crypto', '#a371f7', 3),
-                ('Kids', '#f85149', 4),
-                ('Cash', '#8b949e', 5),
-            ]
-            for name, color, order in default_categories:
-                conn.execute("""
-                    INSERT INTO portfolio_categories (user_id, name, color, sort_order)
-                    VALUES (?, ?, ?, ?)
-                """, (user_id, name, color, order))
-
-            conn.commit()
+        user_id = create_user_account(
+            username=username,
+            email=email or "",
+            display_name=display_name
+        )
         return {"success": True, "user_id": user_id}
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -7870,6 +7946,10 @@ async def get_watchlist(request: Request, user: dict = Depends(require_auth)):
                 for row_data in rows_data:
                     market_data_cache[row_data['symbol']] = dict(row_data)
 
+        # Fetch analyst recommendations and earnings dates for watchlist symbols
+        recommendations = get_cached_recommendations(symbols_to_fetch)
+        earnings_dates = get_cached_earnings_dates(symbols_to_fetch)
+
         # Populate each watchlist item
         for item in watchlist:
             symbol = item['symbol']
@@ -7906,6 +7986,18 @@ async def get_watchlist(request: Request, user: dict = Depends(require_auth)):
             item['operating_margin'] = mkt.get('operating_margin')
             item['sector'] = mkt.get('sector')
             item['industry'] = mkt.get('industry')
+
+            # Add analyst recommendation
+            rec = recommendations.get(symbol)
+            if rec:
+                item['analyst_rating'] = rec['rating']
+                item['analyst_rating_color'] = rec['rating_color']
+            else:
+                item['analyst_rating'] = None
+                item['analyst_rating_color'] = None
+
+            # Add next earnings date
+            item['next_earnings_date'] = earnings_dates.get(symbol)
 
             # Calculate 52-week position (0-100%)
             if item['current_price'] and item.get('fifty_two_week_high') and item.get('fifty_two_week_low'):

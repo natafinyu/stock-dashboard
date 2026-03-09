@@ -743,6 +743,16 @@
                         Reset Account
                     </button>
                 </div>
+
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <div class="setting-label" style="color: var(--semantic-down);">Delete Account</div>
+                        <div class="setting-description">Permanently delete your account and all data. You will be logged out and cannot recover your account.</div>
+                    </div>
+                    <button class="btn-danger" onclick="showDeleteAccountModal()">
+                        Delete Account
+                    </button>
+                </div>
             </div>
         </main>
     </div>
@@ -817,6 +827,27 @@
             <div class="modal-footer">
                 <button class="btn-secondary" onclick="hideResetModal()">Cancel</button>
                 <button class="btn-danger" onclick="confirmResetData()" id="confirmResetBtn" disabled>Delete Selected Data</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Account Modal -->
+    <div class="modal-overlay" id="deleteAccountModal">
+        <div class="modal-container" style="max-width: 460px;">
+            <div class="modal-header">
+                <div class="modal-title">Delete Account</div>
+                <button class="modal-close" onclick="hideDeleteAccountModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="warning">
+                    This will permanently delete your account and all your data. This action cannot be undone!
+                </div>
+                <p style="margin-bottom: var(--space-3);">To confirm, type <strong>DELETE MY ACCOUNT</strong> below:</p>
+                <input type="text" class="modal-input" id="deleteAccountConfirmation" placeholder="Type DELETE MY ACCOUNT here" autocomplete="off" oninput="updateDeleteAccountBtn()">
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="hideDeleteAccountModal()">Cancel</button>
+                <button class="btn-danger" onclick="confirmDeleteAccount()" id="confirmDeleteAccountBtn" disabled>Delete My Account</button>
             </div>
         </div>
     </div>
@@ -962,17 +993,66 @@
             }
         }
 
-        // Close modal on escape key
+        // Delete Account functions
+        function showDeleteAccountModal() {
+            document.getElementById('deleteAccountModal').classList.add('show');
+            document.getElementById('deleteAccountConfirmation').value = '';
+            document.getElementById('confirmDeleteAccountBtn').disabled = true;
+        }
+
+        function hideDeleteAccountModal() {
+            document.getElementById('deleteAccountModal').classList.remove('show');
+            document.getElementById('deleteAccountConfirmation').value = '';
+        }
+
+        function updateDeleteAccountBtn() {
+            const text = document.getElementById('deleteAccountConfirmation').value.trim();
+            document.getElementById('confirmDeleteAccountBtn').disabled = text !== 'DELETE MY ACCOUNT';
+        }
+
+        async function confirmDeleteAccount() {
+            const confirmation = document.getElementById('deleteAccountConfirmation').value.trim();
+            if (confirmation !== 'DELETE MY ACCOUNT') return;
+
+            try {
+                const response = await fetch('/api/user/delete-account', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ confirmation })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    alert('Your account has been deleted.');
+                    window.location.href = '/login';
+                } else {
+                    alert(result.error || 'Failed to delete account');
+                }
+            } catch (error) {
+                console.error('Failed to delete account:', error);
+                alert('Failed to delete account');
+            }
+        }
+
+        // Close modals on escape key
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                hideResetModal();
+                hideDeleteAccountModal();
+            }
+        });
+
+        // Close modals when clicking outside
+        document.getElementById('resetModal').addEventListener('click', (e) => {
+            if (e.target.classList.contains('modal-overlay')) {
                 hideResetModal();
             }
         });
 
-        // Close modal when clicking outside
-        document.getElementById('resetModal').addEventListener('click', (e) => {
+        document.getElementById('deleteAccountModal').addEventListener('click', (e) => {
             if (e.target.classList.contains('modal-overlay')) {
-                hideResetModal();
+                hideDeleteAccountModal();
             }
         });
     </script>

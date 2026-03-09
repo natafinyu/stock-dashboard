@@ -339,6 +339,164 @@
             color: var(--semantic-down);
         }
 
+        /* Portfolio Mode Toggle */
+        .portfolio-mode-toggle {
+            display: flex;
+            background: var(--bg-base);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            margin-bottom: var(--space-5);
+            overflow: hidden;
+        }
+        .portfolio-mode-btn {
+            flex: 1;
+            padding: var(--space-3) var(--space-4);
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: var(--text-sm);
+            font-weight: var(--font-medium);
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            text-align: center;
+        }
+        .portfolio-mode-btn.active {
+            background: var(--accent-primary);
+            color: white;
+        }
+
+        /* Bulk Upload Dropzone */
+        .bulk-dropzone {
+            border: 2px dashed var(--border-default);
+            border-radius: var(--radius-lg);
+            padding: var(--space-8) var(--space-6);
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            margin-bottom: var(--space-4);
+        }
+        .bulk-dropzone:hover, .bulk-dropzone.dragover {
+            border-color: var(--accent-primary);
+            background: var(--accent-primary-subtle);
+        }
+        .bulk-dropzone-icon {
+            font-size: 40px;
+            margin-bottom: var(--space-3);
+        }
+        .bulk-dropzone-title {
+            font-size: var(--text-base);
+            font-weight: var(--font-semibold);
+            color: var(--text-primary);
+            margin-bottom: var(--space-2);
+        }
+        .bulk-dropzone-subtitle {
+            font-size: var(--text-sm);
+            color: var(--text-muted);
+        }
+        .bulk-formats {
+            display: flex;
+            justify-content: center;
+            gap: var(--space-2);
+            margin-top: var(--space-3);
+        }
+        .bulk-format-badge {
+            padding: var(--space-1) var(--space-3);
+            background: var(--bg-elevated);
+            border-radius: var(--radius-full);
+            font-size: var(--text-xs);
+            color: var(--text-tertiary);
+            font-weight: var(--font-medium);
+        }
+
+        /* Bulk Progress */
+        .bulk-progress {
+            display: none;
+            margin-bottom: var(--space-4);
+        }
+        .bulk-progress-bar {
+            height: 4px;
+            background: var(--bg-elevated);
+            border-radius: var(--radius-full);
+            overflow: hidden;
+            margin-bottom: var(--space-2);
+        }
+        .bulk-progress-fill {
+            height: 100%;
+            background: var(--accent-primary);
+            border-radius: var(--radius-full);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        .bulk-progress-text {
+            font-size: var(--text-sm);
+            color: var(--text-secondary);
+            text-align: center;
+        }
+
+        /* Bulk Preview Table */
+        .bulk-preview {
+            display: none;
+        }
+        .bulk-preview-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-4);
+        }
+        .bulk-preview-count {
+            font-size: var(--text-sm);
+            font-weight: var(--font-semibold);
+            color: var(--text-primary);
+        }
+        .bulk-preview-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: var(--space-4);
+        }
+        .bulk-preview-table th {
+            text-align: left;
+            padding: var(--space-2) var(--space-3);
+            font-size: var(--text-xs);
+            font-weight: var(--font-semibold);
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            letter-spacing: var(--tracking-wide);
+            border-bottom: 1px solid var(--border-default);
+        }
+        .bulk-preview-table td {
+            padding: var(--space-2) var(--space-3);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .bulk-preview-table input {
+            width: 100%;
+            padding: var(--space-2);
+            background: var(--bg-base);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-size: var(--text-sm);
+        }
+        .bulk-preview-table input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+        }
+        .bulk-delete-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: var(--space-1);
+            font-size: var(--text-base);
+        }
+        .bulk-delete-btn:hover {
+            color: var(--semantic-down);
+        }
+        .bulk-preview-actions {
+            display: flex;
+            gap: var(--space-3);
+        }
+        }
+
         /* Add Another Button */
         .btn-add-another {
             width: 100%;
@@ -660,6 +818,11 @@
                             </div>
                         </div>
                         <p class="welcome-note">Each step is optional - you can skip any section and add data later.</p>
+                        <div style="margin-top: var(--space-6);">
+                            <button class="btn btn-secondary" onclick="finishOnboarding()" style="padding: var(--space-3) var(--space-6); font-size: var(--text-sm); color: var(--text-secondary); border: 1px solid var(--border-default);">
+                                Skip setup — go straight to dashboard
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -754,28 +917,81 @@
                         <p class="step-description">Track stocks, ETFs, crypto, and other investments.</p>
                     </div>
                     <div class="wizard-form" id="portfolioForm">
-                        <div class="stock-search-container">
-                            <label class="form-label">Search for a Stock or Crypto</label>
-                            <input type="text" id="stockSearch" class="form-input" placeholder="Search by symbol or name..." autocomplete="off">
-                            <div class="stock-search-results" id="searchResults"></div>
+                        <!-- Mode Toggle -->
+                        <div class="portfolio-mode-toggle">
+                            <button class="portfolio-mode-btn active" onclick="setPortfolioMode('manual')" id="modeManualBtn">Search & Add</button>
+                            <button class="portfolio-mode-btn" onclick="setPortfolioMode('bulk')" id="modeBulkBtn">Bulk Upload</button>
                         </div>
-                        <div id="selectedStock" style="display: none;">
-                            <div class="form-group">
-                                <label class="form-label">Selected</label>
-                                <div id="selectedStockInfo" style="padding: var(--space-3); background: var(--bg-base); border-radius: var(--radius-md);"></div>
+
+                        <!-- Manual Mode -->
+                        <div id="portfolioManualMode">
+                            <div class="stock-search-container">
+                                <label class="form-label">Search for a Stock or Crypto</label>
+                                <input type="text" id="stockSearch" class="form-input" placeholder="Search by symbol or name..." autocomplete="off">
+                                <div class="stock-search-results" id="searchResults"></div>
                             </div>
-                            <div class="form-row">
+                            <div id="selectedStock" style="display: none;">
                                 <div class="form-group">
-                                    <label class="form-label">Quantity</label>
-                                    <input type="number" id="stockQuantity" class="form-input" placeholder="0" step="0.0001" min="0">
+                                    <label class="form-label">Selected</label>
+                                    <div id="selectedStockInfo" style="padding: var(--space-3); background: var(--bg-base); border-radius: var(--radius-md);"></div>
                                 </div>
-                                <div class="form-group">
-                                    <label class="form-label">Purchase Price (Optional)</label>
-                                    <input type="number" id="stockPrice" class="form-input" placeholder="0.00" step="0.01" min="0">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Quantity</label>
+                                        <input type="number" id="stockQuantity" class="form-input" placeholder="0" step="0.0001" min="0">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Purchase Price (Optional)</label>
+                                        <input type="number" id="stockPrice" class="form-input" placeholder="0.00" step="0.01" min="0">
+                                    </div>
                                 </div>
+                                <button class="btn btn-primary" onclick="savePortfolio()" style="width: 100%;">Add to Portfolio</button>
                             </div>
-                            <button class="btn btn-primary" onclick="savePortfolio()" style="width: 100%;">Add to Portfolio</button>
                         </div>
+
+                        <!-- Bulk Upload Mode -->
+                        <div id="portfolioBulkMode" style="display: none;">
+                            <div class="bulk-dropzone" id="bulkDropzone" onclick="document.getElementById('bulkFileInput').click()">
+                                <div class="bulk-dropzone-icon">&#128194;</div>
+                                <div class="bulk-dropzone-title">Drop your file here or click to browse</div>
+                                <div class="bulk-dropzone-subtitle">Upload a spreadsheet with your holdings</div>
+                                <div class="bulk-formats">
+                                    <span class="bulk-format-badge">CSV</span>
+                                    <span class="bulk-format-badge">XLSX</span>
+                                    <span class="bulk-format-badge">XLS</span>
+                                </div>
+                                <input type="file" id="bulkFileInput" accept=".csv,.xlsx,.xls" style="display: none;" onchange="handleBulkFile(event)">
+                            </div>
+
+                            <div class="bulk-progress" id="bulkProgress">
+                                <div class="bulk-progress-bar">
+                                    <div class="bulk-progress-fill" id="bulkProgressFill"></div>
+                                </div>
+                                <div class="bulk-progress-text" id="bulkProgressText">Processing...</div>
+                            </div>
+
+                            <div class="bulk-preview" id="bulkPreview">
+                                <div class="bulk-preview-header">
+                                    <span class="bulk-preview-count" id="bulkPreviewCount"></span>
+                                    <button class="btn btn-secondary" onclick="resetBulkUpload()" style="padding: var(--space-2) var(--space-3); font-size: var(--text-xs);">Choose Different File</button>
+                                </div>
+                                <table class="bulk-preview-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Symbol</th>
+                                            <th>Quantity</th>
+                                            <th>Price (USD)</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="bulkPreviewBody"></tbody>
+                                </table>
+                                <div class="bulk-preview-actions">
+                                    <button class="btn btn-primary" onclick="importBulkPortfolio()" id="bulkImportBtn" style="flex: 1;">Import to Portfolio</button>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="added-items" id="addedPortfolio" style="display: none;">
                             <div class="added-items-title">Added Holdings</div>
                             <div id="portfolioList"></div>
@@ -1057,6 +1273,7 @@
             renderTypeGrids();
             renderFrequencyPills();
             setupStockSearch();
+            setupBulkDropzone();
             updateUI();
         });
 
@@ -1433,6 +1650,177 @@
                 }
             } catch (error) {
                 alert('Failed to save: ' + error.message);
+            }
+        }
+
+        // Bulk Upload State
+        let bulkNormalizedData = [];
+
+        function setPortfolioMode(mode) {
+            const manualMode = document.getElementById('portfolioManualMode');
+            const bulkMode = document.getElementById('portfolioBulkMode');
+            const manualBtn = document.getElementById('modeManualBtn');
+            const bulkBtn = document.getElementById('modeBulkBtn');
+
+            if (mode === 'manual') {
+                manualMode.style.display = 'block';
+                bulkMode.style.display = 'none';
+                manualBtn.classList.add('active');
+                bulkBtn.classList.remove('active');
+            } else {
+                manualMode.style.display = 'none';
+                bulkMode.style.display = 'block';
+                manualBtn.classList.remove('active');
+                bulkBtn.classList.add('active');
+            }
+        }
+
+        function setupBulkDropzone() {
+            const dropzone = document.getElementById('bulkDropzone');
+            if (!dropzone) return;
+
+            dropzone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropzone.classList.add('dragover');
+            });
+            dropzone.addEventListener('dragleave', () => {
+                dropzone.classList.remove('dragover');
+            });
+            dropzone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropzone.classList.remove('dragover');
+                const file = e.dataTransfer.files[0];
+                if (file) processBulkFile(file);
+            });
+        }
+
+        function handleBulkFile(event) {
+            const file = event.target.files[0];
+            if (file) processBulkFile(file);
+        }
+
+        async function processBulkFile(file) {
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['csv', 'xlsx', 'xls'].includes(ext)) {
+                alert('Please upload a CSV or Excel file (.csv, .xlsx, .xls)');
+                return;
+            }
+
+            const dropzone = document.getElementById('bulkDropzone');
+            const progress = document.getElementById('bulkProgress');
+            const progressFill = document.getElementById('bulkProgressFill');
+            const progressText = document.getElementById('bulkProgressText');
+
+            dropzone.style.display = 'none';
+            progress.style.display = 'block';
+            progressFill.style.width = '20%';
+            progressText.textContent = 'Reading file...';
+
+            try {
+                const formData = new FormData();
+                formData.append('file', file);
+
+                progressFill.style.width = '40%';
+                progressText.textContent = 'AI is normalizing your data...';
+
+                const response = await fetch('/api/portfolio/bulk-normalize', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                progressFill.style.width = '80%';
+
+                const data = await response.json();
+
+                if (data.stocks && data.stocks.length > 0) {
+                    bulkNormalizedData = data.stocks;
+                    progressFill.style.width = '100%';
+                    progressText.textContent = `Found ${data.stocks.length} stocks!`;
+                    setTimeout(() => {
+                        progress.style.display = 'none';
+                        renderBulkPreview();
+                    }, 500);
+                } else {
+                    progress.style.display = 'none';
+                    dropzone.style.display = 'block';
+                    alert(data.error || 'No stocks found in the file. Make sure it contains stock symbols and quantities.');
+                }
+            } catch (error) {
+                progress.style.display = 'none';
+                dropzone.style.display = 'block';
+                alert('Failed to process file: ' + error.message);
+            }
+        }
+
+        function renderBulkPreview() {
+            const preview = document.getElementById('bulkPreview');
+            const body = document.getElementById('bulkPreviewBody');
+            const count = document.getElementById('bulkPreviewCount');
+
+            count.textContent = `${bulkNormalizedData.length} stocks detected`;
+
+            body.innerHTML = bulkNormalizedData.map((stock, i) => `
+                <tr>
+                    <td><input type="text" value="${stock.symbol}" oninput="bulkNormalizedData[${i}].symbol = this.value"></td>
+                    <td><input type="number" value="${stock.quantity}" step="0.01" oninput="bulkNormalizedData[${i}].quantity = parseFloat(this.value) || 0"></td>
+                    <td><input type="number" value="${stock.price_usd ? stock.price_usd.toFixed(2) : ''}" step="0.01" placeholder="auto" oninput="bulkNormalizedData[${i}].price_usd = parseFloat(this.value) || null"></td>
+                    <td><button class="bulk-delete-btn" onclick="deleteBulkRow(${i})" title="Remove">&times;</button></td>
+                </tr>
+            `).join('');
+
+            preview.style.display = 'block';
+        }
+
+        function deleteBulkRow(index) {
+            bulkNormalizedData.splice(index, 1);
+            if (bulkNormalizedData.length === 0) {
+                resetBulkUpload();
+            } else {
+                renderBulkPreview();
+            }
+        }
+
+        function resetBulkUpload() {
+            bulkNormalizedData = [];
+            document.getElementById('bulkPreview').style.display = 'none';
+            document.getElementById('bulkProgress').style.display = 'none';
+            document.getElementById('bulkDropzone').style.display = 'block';
+            document.getElementById('bulkFileInput').value = '';
+        }
+
+        async function importBulkPortfolio() {
+            if (bulkNormalizedData.length === 0) return;
+
+            const btn = document.getElementById('bulkImportBtn');
+            btn.disabled = true;
+            btn.textContent = 'Importing...';
+
+            try {
+                const response = await fetch('/api/portfolio/bulk-import', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ stocks: bulkNormalizedData })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    bulkNormalizedData.forEach(s => {
+                        addedItems.portfolio.push({ symbol: s.symbol, quantity: s.quantity });
+                    });
+                    renderAddedItems('portfolio');
+                    resetBulkUpload();
+                    btn.textContent = 'Import to Portfolio';
+                    btn.disabled = false;
+                } else {
+                    alert(result.error || 'Import failed');
+                    btn.textContent = 'Import to Portfolio';
+                    btn.disabled = false;
+                }
+            } catch (error) {
+                alert('Import failed: ' + error.message);
+                btn.textContent = 'Import to Portfolio';
+                btn.disabled = false;
             }
         }
 
