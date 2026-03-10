@@ -800,19 +800,60 @@
             font-weight: var(--font-bold);
             font-size: var(--text-lg);
         }
-        .comparison-panel iframe {
-            width: 100%;
-            height: 600px;
-            border: none;
+        .comparison-body {
+            max-height: 70vh;
+            overflow-y: auto;
             border-radius: var(--radius-md);
-            background: var(--bg-surface);
+            background: #0d1117;
+            color: #e6edf3;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            padding: var(--space-4);
         }
+        .comparison-body .card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        .comparison-body .card h2 {
+            color: #58a6ff;
+            margin: 0 0 12px 0;
+            font-size: 16px;
+            border-bottom: 1px solid #30363d;
+            padding-bottom: 8px;
+        }
+        .comparison-body table { width: 100%; border-collapse: collapse; }
+        .comparison-body th, .comparison-body td { padding: 8px; text-align: left; border-bottom: 1px solid #30363d; font-size: 13px; }
+        .comparison-body th { color: #8b949e; font-weight: 500; font-size: 11px; text-transform: uppercase; }
+        .comparison-body td { font-family: monospace; }
+        .comparison-body .direction-card { text-align: center; }
+        .comparison-body .direction-badge { display: inline-block; padding: 14px 36px; border-radius: 10px; font-size: 24px; font-weight: bold; margin: 8px 0; }
+        .comparison-body .confidence { color: #8b949e; font-size: 13px; }
+        .comparison-body .confidence-bar { width: 150px; height: 6px; background: #21262d; border-radius: 4px; margin: 6px auto; overflow: hidden; }
+        .comparison-body .confidence-fill { height: 100%; border-radius: 4px; }
+        .comparison-body .growth-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .comparison-body .growth-item { background: #0d1117; padding: 12px; border-radius: 8px; text-align: center; }
+        .comparison-body .growth-label { display: block; color: #8b949e; font-size: 11px; margin-bottom: 6px; }
+        .comparison-body .growth-value { font-size: 20px; font-weight: bold; color: #7ee787; }
+        .comparison-body .market-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .comparison-body .market-item { background: #0d1117; padding: 12px; border-radius: 8px; text-align: center; }
+        .comparison-body .market-label { display: block; color: #8b949e; font-size: 11px; margin-bottom: 6px; }
+        .comparison-body .market-value { font-size: 16px; font-weight: bold; color: #58a6ff; }
+        .comparison-body .ticker-badge { background: #7C5CFF; color: white; padding: 8px 16px; border-radius: 20px; font-size: 18px; font-weight: bold; }
+        .comparison-body .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #30363d; }
+        .comparison-body ul { margin: 0; padding-left: 20px; }
+        .comparison-body li { margin: 6px 0; }
+        .comparison-body ul.risks li { color: #f85149; }
+        .comparison-body ul.limitations li { color: #8b949e; }
+        .comparison-body .timestamp { color: #8b949e; font-size: 11px; text-align: center; margin-top: 20px; padding-top: 16px; border-top: 1px solid #30363d; }
         .comparison-loading {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            height: 400px;
+            min-height: 300px;
             color: var(--text-secondary);
         }
         .comparison-loading .spinner {
@@ -823,6 +864,21 @@
             border-radius: 50%;
             animation: spin 1s linear infinite;
             margin-bottom: var(--space-3);
+        }
+        .comparison-status {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-left: auto;
+            font-weight: var(--font-normal);
+        }
+        .comparison-status.active {
+            color: var(--accent-primary);
+        }
+        .comparison-status.done {
+            color: var(--semantic-up);
+        }
+        .comparison-status.error {
+            color: var(--semantic-down);
         }
         @keyframes spin {
             to { transform: rotate(360deg); }
@@ -1664,6 +1720,14 @@
             font-weight: var(--font-medium);
         }
 
+        .mobile-holding-stat .value-subline {
+            font-size: 11px;
+            line-height: 1.2;
+            margin-top: 2px;
+            color: inherit;
+            opacity: 0.85;
+        }
+
         .mobile-holding-actions {
             display: flex;
             gap: var(--space-2);
@@ -2047,24 +2111,45 @@
         .oa-score-badge.neutral { background: rgba(148,163,184,0.15); color: #94A3B8; }
         .oa-section-title { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: var(--space-3); margin-top: var(--space-4); font-weight: var(--font-semibold); }
         .oa-benchmarks { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); }
-        .oa-benchmark-card { background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-3); }
+        .oa-benchmark-card { background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-3); position: relative; transition: border-color 0.15s; }
+        .oa-benchmark-card:hover { border-color: var(--accent-primary); }
         .oa-benchmark-name { font-size: 11px; font-weight: var(--font-semibold); color: var(--text-secondary); margin-bottom: var(--space-2); }
-        .oa-benchmark-row { display: flex; justify-content: space-between; font-size: 11px; padding: 2px 0; }
+        .oa-benchmark-row { display: flex; justify-content: space-between; font-size: 11px; padding: 2px 0; position: relative; }
         .oa-benchmark-label { color: var(--text-muted); }
         .oa-benchmark-val { font-family: var(--font-mono); font-weight: var(--font-medium); }
         .oa-factors { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
-        .oa-factor-card { background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-3); }
+        .oa-factor-card { background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-3); position: relative; transition: border-color 0.15s; }
+        .oa-factor-card:hover { border-color: var(--accent-primary); }
         .oa-factor-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }
         .oa-factor-name { font-size: 12px; font-weight: var(--font-semibold); color: var(--text-secondary); text-transform: capitalize; }
         .oa-factor-score { font-size: 12px; font-weight: var(--font-bold); font-family: var(--font-mono); }
         .oa-factor-bar { height: 4px; background: var(--bg-elevated); border-radius: 2px; overflow: hidden; margin-bottom: var(--space-2); }
         .oa-factor-bar-fill { height: 100%; border-radius: 2px; transition: width 0.5s ease; }
-        .oa-factor-detail { display: flex; justify-content: space-between; font-size: 10px; padding: 1px 0; color: var(--text-muted); }
+        .oa-factor-detail { display: flex; justify-content: space-between; font-size: 10px; padding: 1px 0; color: var(--text-muted); position: relative; }
         .oa-factor-detail span:last-child { font-family: var(--font-mono); }
         .oa-analyst-targets { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); margin-top: var(--space-3); }
-        .oa-target-card { text-align: center; background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-2); }
+        .oa-target-card { text-align: center; background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-2); position: relative; transition: border-color 0.15s; }
+        .oa-target-card:hover { border-color: var(--accent-primary); }
         .oa-target-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; }
         .oa-target-val { font-size: var(--text-sm); font-weight: var(--font-bold); color: var(--text-primary); font-family: var(--font-mono); }
+        /* OA Hover Tooltips */
+        .oa-has-tip { position: relative; cursor: default; }
+        .oa-tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: 250px; padding: 10px 12px; background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: 0 8px 24px rgba(0,0,0,0.45); z-index: 200; text-align: left; pointer-events: none; }
+        .oa-has-tip:hover > .oa-tip { display: block; }
+        .oa-tip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: var(--border-default); }
+        .oa-tip-title { font-size: 11px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; }
+        .oa-tip-desc { font-size: 10px; color: var(--text-secondary); line-height: 1.45; }
+        .oa-tip-hint { font-size: 10px; font-weight: 500; padding: 3px 6px; border-radius: 3px; display: inline-block; margin-top: 5px; }
+        .oa-tip-hint.good { background: rgba(34,197,94,0.15); color: var(--semantic-up); }
+        .oa-tip-hint.bad { background: rgba(239,68,68,0.15); color: var(--semantic-down); }
+        .oa-tip-hint.neutral { background: rgba(124,92,255,0.15); color: var(--accent-primary); }
+        .oa-factor-detail.oa-has-tip:hover { background: var(--bg-hover); border-radius: 3px; }
+        .oa-benchmark-row.oa-has-tip:hover { background: var(--bg-hover); border-radius: 3px; }
+        /* Tip position adjustments for small elements */
+        .oa-factor-detail .oa-tip { bottom: calc(100% + 4px); width: 230px; }
+        .oa-benchmark-row .oa-tip { bottom: calc(100% + 4px); width: 240px; }
+        .oa-target-card .oa-tip { bottom: calc(100% + 6px); width: 200px; }
+        .oa-score-badge.oa-has-tip .oa-tip { width: 260px; }
         /* Portfolio Analysis Table */
         .oa-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
         .oa-table th { padding: var(--space-2) var(--space-3); text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); border-bottom: 1px solid var(--border-default); white-space: nowrap; cursor: pointer; }
@@ -3093,23 +3178,37 @@
 
     <!-- Comparison Modal -->
     <div class="comparison-modal-overlay" id="comparisonModal">
-        <div class="comparison-modal">
-            <div class="comparison-header">
-                <h2>Stock Comparison</h2>
-                <button class="close-btn" onclick="closeComparisonModal()">&times;</button>
+        <div style="max-width:1400px;width:95vw;margin:20px auto;background:#141921;border-radius:16px;border:1px solid #2d333b;display:flex;flex-direction:column;height:calc(100vh - 40px);">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 24px;border-bottom:1px solid #2d333b;background:#1c2128;border-radius:16px 16px 0 0;flex-shrink:0;">
+                <h2 style="margin:0;color:#e6edf3;font-size:18px;">Stock Comparison</h2>
+                <button onclick="closeComparisonModal()" style="background:none;border:none;color:#8b949e;font-size:24px;cursor:pointer;padding:8px;line-height:1;">&times;</button>
             </div>
-            <div class="comparison-content">
-                <div class="comparison-panel" id="comparisonPanel1">
-                    <div class="comparison-panel-header">
-                        <span class="comparison-ticker" id="comparisonTicker1">-</span>
+            <div style="display:grid;grid-template-columns:1fr 1fr;flex:1;min-height:0;">
+                <div style="display:flex;flex-direction:column;border-right:1px solid #2d333b;">
+                    <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #2d333b;flex-shrink:0;">
+                        <span id="comparisonTicker1" style="background:#7C5CFF;color:white;padding:6px 14px;border-radius:20px;font-weight:700;font-size:16px;">-</span>
+                        <span id="comparisonStatus1" style="font-size:11px;color:#8b949e;margin-left:auto;"></span>
                     </div>
-                    <iframe id="comparisonFrame1" src="" frameborder="0"></iframe>
+                    <div style="flex:1;position:relative;min-height:0;">
+                        <div id="comparisonLoading1" style="display:flex;flex-direction:column;align-items:center;justify-content:center;position:absolute;inset:0;color:#9ca3af;background:#0d1117;">
+                            <div style="width:40px;height:40px;border:3px solid #30363d;border-top-color:#7C5CFF;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:12px;"></div>
+                            <p style="margin:0;font-size:14px;">Loading analysis...</p>
+                        </div>
+                        <iframe id="comparisonIframe1" style="display:none;width:100%;height:100%;border:none;background:#0d1117;" sandbox="allow-same-origin allow-scripts"></iframe>
+                    </div>
                 </div>
-                <div class="comparison-panel" id="comparisonPanel2">
-                    <div class="comparison-panel-header">
-                        <span class="comparison-ticker" id="comparisonTicker2">-</span>
+                <div style="display:flex;flex-direction:column;">
+                    <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #2d333b;flex-shrink:0;">
+                        <span id="comparisonTicker2" style="background:#7C5CFF;color:white;padding:6px 14px;border-radius:20px;font-weight:700;font-size:16px;">-</span>
+                        <span id="comparisonStatus2" style="font-size:11px;color:#8b949e;margin-left:auto;"></span>
                     </div>
-                    <iframe id="comparisonFrame2" src="" frameborder="0"></iframe>
+                    <div style="flex:1;position:relative;min-height:0;">
+                        <div id="comparisonLoading2" style="display:flex;flex-direction:column;align-items:center;justify-content:center;position:absolute;inset:0;color:#9ca3af;background:#0d1117;">
+                            <div style="width:40px;height:40px;border:3px solid #30363d;border-top-color:#7C5CFF;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:12px;"></div>
+                            <p style="margin:0;font-size:14px;">Loading analysis...</p>
+                        </div>
+                        <iframe id="comparisonIframe2" style="display:none;width:100%;height:100%;border:none;background:#0d1117;" sandbox="allow-same-origin allow-scripts"></iframe>
+                    </div>
                 </div>
             </div>
         </div>
@@ -4401,6 +4500,9 @@
                     totalCost = catTotal.cost || 0;
                 }
                 const gainPct = totalCost > 0 ? ((totalGainVal / totalCost) * 100) : 0;
+                const dailyChangePct = (catTotal && items.length === 0)
+                    ? (catTotal.daily_change_pct || 0)
+                    : ((totalValue - totalDailyChange) > 0 ? ((totalDailyChange / (totalValue - totalDailyChange)) * 100) : 0);
                 const dailyIsUp = totalDailyChange >= 0;
                 const totalGainIsUp = totalGainVal >= 0;
                 const escapedName = catName.replace(/'/g, "\\'");
@@ -4419,7 +4521,7 @@
                         <td></td>
                         <td></td>
                         <td style="font-weight: 600;">$${totalValue.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</td>
-                        <td><span class="daily-badge ${dailyIsUp ? 'positive' : 'negative'}">${dailyIsUp ? '+$' : '-$'}${Math.abs(totalDailyChange).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</span></td>
+                        <td><span class="daily-badge ${dailyIsUp ? 'positive' : 'negative'}">${dailyIsUp ? '+$' : '-$'}${Math.abs(totalDailyChange).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}<br><span style="font-size:10px;">${dailyChangePct >= 0 ? '+' : ''}${dailyChangePct.toFixed(2)}%</span></span></td>
                         <td></td>
                         <td class="${totalGainIsUp ? 'text-up' : 'text-down'}" style="font-weight: 600;">
                             ${totalGainIsUp ? '+$' : '-$'}${Math.abs(totalGainVal).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}
@@ -4533,7 +4635,8 @@
                                 <span class="label">Today</span>
                                 <span class="value ${dailyChangeClass}">
                                     ${h.daily_change_total !== null && h.daily_change_total !== undefined ?
-                                        (h.daily_change_total >= 0 ? '+' : '-') + '$' + Math.abs(h.daily_change_total).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})
+                                        ((h.daily_change_total >= 0 ? '+' : '-') + '$' + Math.abs(h.daily_change_total).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) +
+                                        '<span class="value-subline">' + (h.change_pct >= 0 ? '+' : '') + (h.change_pct?.toFixed(2) || '0') + '%</span>')
                                     : '-'}
                                 </span>
                             </div>
@@ -4683,30 +4786,70 @@
         function openComparisonModal() {
             if (selectedForComparison.length !== 2) return;
 
-            const modal = document.getElementById('comparisonModal');
-            const ticker1 = document.getElementById('comparisonTicker1');
-            const ticker2 = document.getElementById('comparisonTicker2');
-            const frame1 = document.getElementById('comparisonFrame1');
-            const frame2 = document.getElementById('comparisonFrame2');
+            var modal = document.getElementById('comparisonModal');
+            if (!modal) return;
+            var sym1 = selectedForComparison[0].symbol;
+            var sym2 = selectedForComparison[1].symbol;
 
-            ticker1.textContent = selectedForComparison[0].symbol;
-            ticker2.textContent = selectedForComparison[1].symbol;
+            // Set tickers
+            document.getElementById('comparisonTicker1').textContent = sym1;
+            document.getElementById('comparisonTicker2').textContent = sym2;
 
-            // Load analyses in iframes
-            frame1.src = `/api/analyst/analyze/${selectedForComparison[0].symbol}`;
-            frame2.src = `/api/analyst/analyze/${selectedForComparison[1].symbol}`;
+            // Reset iframes to loading
+            var iframe1 = document.getElementById('comparisonIframe1');
+            var iframe2 = document.getElementById('comparisonIframe2');
+            iframe1.srcdoc = '';
+            iframe2.srcdoc = '';
+            iframe1.style.display = 'none';
+            iframe2.style.display = 'none';
+            document.getElementById('comparisonLoading1').style.display = 'flex';
+            document.getElementById('comparisonLoading2').style.display = 'flex';
+            document.getElementById('comparisonStatus1').textContent = 'Loading...';
+            document.getElementById('comparisonStatus1').style.color = '#7C5CFF';
+            document.getElementById('comparisonStatus2').textContent = 'Loading...';
+            document.getElementById('comparisonStatus2').style.color = '#7C5CFF';
 
             modal.classList.add('show');
+
+            // Fetch the full analyst HTML pages and render in iframes via srcdoc
+            loadComparisonPanel(sym1, 1);
+            loadComparisonPanel(sym2, 2);
+        }
+
+        function loadComparisonPanel(symbol, panelNum) {
+            var iframe = document.getElementById('comparisonIframe' + panelNum);
+            var loading = document.getElementById('comparisonLoading' + panelNum);
+            var status = document.getElementById('comparisonStatus' + panelNum);
+
+            fetch('/api/analyst/analyze/' + encodeURIComponent(symbol), { credentials: 'include' })
+                .then(function(resp) {
+                    if (!resp.ok) throw new Error('Status ' + resp.status);
+                    return resp.text();
+                })
+                .then(function(html) {
+                    // Set the full HTML page as iframe srcdoc — it keeps all its own CSS/styles
+                    iframe.srcdoc = html;
+                    iframe.style.display = 'block';
+                    loading.style.display = 'none';
+                    status.textContent = 'Loaded';
+                    status.style.color = '#22c55e';
+                })
+                .catch(function(err) {
+                    loading.innerHTML = '<p style="color:#f85149;font-size:14px;">Failed: ' + err.message + '</p><button onclick="loadComparisonPanel(\'' + symbol + '\',' + panelNum + ')" style="margin-top:12px;background:#7C5CFF;color:white;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;">Retry</button>';
+                    status.textContent = 'Error';
+                    status.style.color = '#f85149';
+                });
         }
 
         function closeComparisonModal() {
-            const modal = document.getElementById('comparisonModal');
-            const frame1 = document.getElementById('comparisonFrame1');
-            const frame2 = document.getElementById('comparisonFrame2');
-
+            var modal = document.getElementById('comparisonModal');
             modal.classList.remove('show');
-            frame1.src = '';
-            frame2.src = '';
+            document.getElementById('comparisonIframe1').srcdoc = '';
+            document.getElementById('comparisonIframe2').srcdoc = '';
+            document.getElementById('comparisonIframe1').style.display = 'none';
+            document.getElementById('comparisonIframe2').style.display = 'none';
+            document.getElementById('comparisonStatus1').textContent = '';
+            document.getElementById('comparisonStatus2').textContent = '';
         }
 
         // Close comparison modal on Escape key
@@ -4918,6 +5061,58 @@
                 });
         }
 
+        // ===== OA TOOLTIP DICTIONARIES =====
+
+        // Factor analysis tooltip descriptions
+        const factorTooltips = {
+            'momentum': { title: 'Momentum', desc: 'Measures price trend strength. Looks at where the stock sits in its 52-week range and how it\'s performing relative to moving averages. Strong momentum means the stock has been trending upward.', hint: 'Above 70 = strong uptrend', hintClass: 'good' },
+            'valuation': { title: 'Valuation', desc: 'Evaluates whether the stock is cheap or expensive relative to its earnings, sales, and book value. Compares P/E, P/S, and P/B ratios against market and sector benchmarks.', hint: 'Above 70 = undervalued', hintClass: 'good' },
+            'growth': { title: 'Growth', desc: 'Assesses how fast the company is growing. Looks at revenue growth, earnings growth, and the PEG ratio to determine if growth justifies the current valuation.', hint: 'Above 70 = strong growth', hintClass: 'good' },
+            'quality': { title: 'Quality', desc: 'Measures the company\'s financial health and profitability. Evaluates return on equity, profit margins, and debt levels to assess business quality.', hint: 'Above 70 = high quality', hintClass: 'good' },
+            'sentiment': { title: 'Sentiment', desc: 'Reflects what Wall Street analysts think. Based on analyst price targets, buy/sell recommendations, and the gap between current price and target price.', hint: 'Above 70 = bullish consensus', hintClass: 'good' },
+        };
+
+        // Factor detail tooltips
+        const factorDetailTooltips = {
+            '52 week position': 'Where the stock sits between its yearly low (0%) and high (100%). Near the top suggests strong momentum but could be overextended.',
+            'price vs 50d ma': 'How far the stock price is from its 50-day moving average. Positive means trading above the average — a bullish signal.',
+            'price vs 200d ma': 'How far the stock price is from its 200-day moving average. Being above the 200-day MA is a key long-term bullish indicator.',
+            'pe ratio score': 'How the P/E ratio compares to market norms. A lower P/E relative to peers may signal the stock is undervalued.',
+            'ps ratio score': 'How the Price-to-Sales ratio compares to benchmarks. Useful for evaluating growth companies that may not yet be profitable.',
+            'pb ratio score': 'How the Price-to-Book ratio compares to benchmarks. Below 1.0 can indicate the stock trades below its net asset value.',
+            'revenue growth': 'Year-over-year increase in revenue. Higher growth typically justifies a higher valuation multiple.',
+            'earnings growth': 'Year-over-year increase in earnings per share. Accelerating earnings growth is one of the strongest bullish signals.',
+            'peg ratio': 'P/E divided by earnings growth rate. A PEG below 1.0 suggests the stock is cheap relative to how fast it\'s growing.',
+            'return on equity': 'How much profit the company generates for each dollar of shareholder equity. Above 15% is generally considered strong.',
+            'profit margins': 'What percentage of revenue becomes net profit. Higher margins mean the company keeps more of each dollar it earns.',
+            'debt to equity': 'How much debt the company uses relative to equity. Lower ratios indicate less financial risk and more stability.',
+            'analyst targets': 'The gap between the current price and the average analyst price target. A large positive gap suggests analysts see upside.',
+            'recommendation score': 'Aggregated analyst recommendations on a 1-5 scale: 1 = Strong Buy, 3 = Hold, 5 = Strong Sell.',
+        };
+
+        // Benchmark metric tooltips
+        const benchmarkMetricTooltips = {
+            'PE_RATIO': 'Price-to-Earnings ratio comparison. A lower P/E relative to the benchmark suggests the stock is cheaper per dollar of earnings.',
+            'PS_RATIO': 'Price-to-Sales ratio comparison. A lower P/S relative to the benchmark means you\'re paying less per dollar of revenue.',
+            'PB_RATIO': 'Price-to-Book ratio comparison. A lower P/B suggests the stock is cheaper relative to its net asset value.',
+            'DIVIDEND_YIELD': 'Dividend yield comparison. A higher yield relative to the benchmark means more income per dollar invested.',
+            'PROFIT_MARGIN': 'Profit margin comparison. A higher margin vs the benchmark indicates the company is more profitable than its peers.',
+            'REVENUE_GROWTH': 'Revenue growth comparison. Growing faster than the benchmark suggests the company is gaining market share.',
+            'ROE': 'Return on equity comparison. A higher ROE relative to peers means the company is more efficient at generating profits.',
+        };
+
+        // Analyst target tooltips
+        const analystTargetTooltips = {
+            'Low': 'The most conservative analyst price target. This is the lowest price any tracked analyst expects the stock to reach.',
+            'Mean': 'The average of all analyst price targets. This is the consensus view of where the stock should be trading.',
+            'High': 'The most optimistic analyst price target. This is the highest price any tracked analyst expects the stock to reach.',
+        };
+
+        // Helper to build a tooltip HTML string
+        function oaTip(title, desc, hint, hintClass) {
+            return `<div class="oa-tip"><div class="oa-tip-title">${title}</div><div class="oa-tip-desc">${desc}</div>${hint ? `<span class="oa-tip-hint ${hintClass || 'neutral'}">${hint}</span>` : ''}</div>`;
+        }
+
         // Metric tooltip descriptions for OA panels
         const metricInfo = {
             'Price': { desc: 'Current market price per share.', hint: 'Reference point', hintClass: 'neutral' },
@@ -4966,6 +5161,7 @@
                 if (!f || f.score === null || f.score === undefined || !f.data_available) continue;
                 const score = f.score;
                 const barColor = score >= 70 ? 'var(--semantic-up)' : score >= 40 ? 'var(--accent-primary)' : 'var(--semantic-down)';
+                const ft = factorTooltips[name.toLowerCase()] || {};
                 let detailsHtml = '';
                 if (f.details) {
                     for (const [dk, dv] of Object.entries(f.details)) {
@@ -4973,12 +5169,16 @@
                             const label = dk.replace(/_/g, ' ');
                             const val = dv.value !== undefined ? fmtVal(dv.value, 1) : (dv.score !== undefined ? dv.score.toFixed(0) : '-');
                             const interp = dv.interpretation || '';
-                            detailsHtml += `<div class="oa-factor-detail"><span>${label}</span><span>${val} ${interp ? '(' + interp + ')' : ''}</span></div>`;
+                            const detailTipText = factorDetailTooltips[label.toLowerCase()] || '';
+                            const detailTip = detailTipText ? `<div class="oa-tip"><div class="oa-tip-desc">${detailTipText}</div></div>` : '';
+                            detailsHtml += `<div class="oa-factor-detail${detailTipText ? ' oa-has-tip' : ''}"><span>${label}</span><span>${val} ${interp ? '(' + interp + ')' : ''}</span>${detailTip}</div>`;
                         }
                     }
                 }
+                const factorTip = ft.desc ? oaTip(ft.title || name, ft.desc, ft.hint, ft.hintClass) : '';
                 factorsHtml += `
-                    <div class="oa-factor-card">
+                    <div class="oa-factor-card oa-has-tip">
+                        ${factorTip}
                         <div class="oa-factor-header">
                             <span class="oa-factor-name">${name}</span>
                             <span class="oa-factor-score" style="color: ${barColor};">${score.toFixed(0)}</span>
@@ -4991,26 +5191,39 @@
             // Benchmark comparisons
             let benchHtml = '';
             for (const b of benchmarks) {
+                const benchDesc = b.is_peer_group
+                    ? `Compares this stock's valuation metrics against similar companies in the same sector and industry.`
+                    : `Compares this stock's metrics against the ${b.benchmark_name} index to see if it's cheaper or more expensive than the broader market.`;
                 let rows = '';
                 for (const [metric, vals] of Object.entries(b.metrics || {})) {
                     const label = metric.replace(/_/g, ' ').toUpperCase();
                     const diffColor = vals.assessment === 'undervalued' ? 'var(--semantic-up)' : vals.assessment === 'overvalued' ? 'var(--semantic-down)' : 'var(--text-secondary)';
+                    const bmTipText = benchmarkMetricTooltips[label] || '';
+                    const assessLabel = vals.assessment === 'undervalued' ? 'Looks cheap relative to benchmark' : vals.assessment === 'overvalued' ? 'Looks expensive relative to benchmark' : 'In line with benchmark';
+                    const bmTip = bmTipText ? `<div class="oa-tip"><div class="oa-tip-desc">${bmTipText}</div><span class="oa-tip-hint ${vals.assessment === 'undervalued' ? 'good' : vals.assessment === 'overvalued' ? 'bad' : 'neutral'}">${assessLabel}</span></div>` : '';
                     rows += `
-                        <div class="oa-benchmark-row">
+                        <div class="oa-benchmark-row${bmTipText ? ' oa-has-tip' : ''}">
                             <span class="oa-benchmark-label">${label}</span>
                             <span class="oa-benchmark-val">${fmtVal(vals.stock_value)} vs ${fmtVal(vals.benchmark_value)}</span>
                             <span class="oa-benchmark-val" style="color: ${diffColor};">${fmtPct(vals.difference_pct)}</span>
+                            ${bmTip}
                         </div>`;
                 }
-                benchHtml += `<div class="oa-benchmark-card"><div class="oa-benchmark-name">${b.benchmark_name}${b.is_peer_group ? ' (Peer)' : ''}</div>${rows}</div>`;
+                benchHtml += `<div class="oa-benchmark-card oa-has-tip">${oaTip(b.benchmark_name, benchDesc, b.is_peer_group ? 'Peer comparison' : 'Market comparison', 'neutral')}<div class="oa-benchmark-name">${b.benchmark_name}${b.is_peer_group ? ' (Peer)' : ''}</div>${rows}</div>`;
             }
+
+            // Score tooltip
+            const scoreDesc = oa.opportunity_score >= 70 ? 'This stock scores well across most factors — it may represent a good opportunity.' :
+                oa.opportunity_score >= 40 ? 'This stock has mixed signals — some factors are positive, others are neutral or negative.' :
+                'This stock scores poorly on most factors — proceed with caution.';
+            const scoreTip = oaTip('Opportunity Score', `A weighted composite of momentum (30%), valuation (20%), growth (20%), quality (15%), and sentiment (15%). ${scoreDesc}`, signalLabel, signalClass === 'buy' ? 'good' : signalClass === 'sell' ? 'bad' : 'neutral');
 
             return `
                 <div class="oa-panel">
                     <div class="oa-header">
                         <h4>${data.symbol} — ${data.name || ''}</h4>
                         <div style="display: flex; align-items: center; gap: var(--space-3);">
-                            <span class="oa-score-badge ${signalClass}">Score: ${oa.opportunity_score ? oa.opportunity_score.toFixed(0) : '-'} / 100 — ${signalLabel}</span>
+                            <span class="oa-score-badge ${signalClass} oa-has-tip">${scoreTip}Score: ${oa.opportunity_score ? oa.opportunity_score.toFixed(0) : '-'} / 100 — ${signalLabel}</span>
                             <button class="btn-analysis secondary" onclick="document.getElementById('analysis-row-${holdingId}').classList.remove('expanded')" style="font-size: 12px; padding: 4px 10px;">✕</button>
                         </div>
                     </div>
@@ -5033,8 +5246,10 @@
                     ${low52 > 0 && high52 > 0 ? (() => {
                         const pct = Math.min(Math.max(rangePct, 0), 100);
                         const pctColor = pct >= 70 ? 'var(--semantic-up)' : pct <= 30 ? 'var(--semantic-down)' : 'var(--accent-primary)';
+                        const rangeHint = pct >= 70 ? 'Trading near the top of its yearly range' : pct <= 30 ? 'Trading near the bottom of its yearly range' : 'Trading in the middle of its yearly range';
                         return `
-                    <div class="range-bar-container">
+                    <div class="range-bar-container oa-has-tip">
+                        ${oaTip('52-Week Range', 'Shows where the current price sits between the lowest and highest prices over the past year. Near the low could mean a buying opportunity or a falling stock. Near the high could mean strong momentum or overextension.', rangeHint, pct >= 70 ? 'good' : pct <= 30 ? 'bad' : 'neutral')}
                         <div class="range-bar-labels">
                             <span>52W Low: $${low52.toFixed(2)}</span>
                             <span>Current: $${price.toFixed(2)}</span>
@@ -5066,9 +5281,9 @@
                     ${m.target_mean_price ? `
                     <div class="oa-section-title">Analyst Targets (${m.number_of_analyst_opinions || '-'} analysts)</div>
                     <div class="oa-analyst-targets">
-                        <div class="oa-target-card"><div class="oa-target-label">Low</div><div class="oa-target-val">$${fmtVal(m.target_low_price)}</div></div>
-                        <div class="oa-target-card"><div class="oa-target-label">Mean</div><div class="oa-target-val" style="color: var(--accent-primary);">$${fmtVal(m.target_mean_price)}</div></div>
-                        <div class="oa-target-card"><div class="oa-target-label">High</div><div class="oa-target-val">$${fmtVal(m.target_high_price)}</div></div>
+                        <div class="oa-target-card oa-has-tip">${oaTip('Low Target', analystTargetTooltips['Low'])}<div class="oa-target-label">Low</div><div class="oa-target-val">$${fmtVal(m.target_low_price)}</div></div>
+                        <div class="oa-target-card oa-has-tip">${oaTip('Mean Target', analystTargetTooltips['Mean'])}<div class="oa-target-label">Mean</div><div class="oa-target-val" style="color: var(--accent-primary);">$${fmtVal(m.target_mean_price)}</div></div>
+                        <div class="oa-target-card oa-has-tip">${oaTip('High Target', analystTargetTooltips['High'])}<div class="oa-target-label">High</div><div class="oa-target-val">$${fmtVal(m.target_high_price)}</div></div>
                     </div>
                     <div style="margin-top: var(--space-2); font-size: 11px; color: var(--text-muted);">
                         Recommendation: <strong style="color: var(--text-secondary);">${(m.recommendation_key || '-').toUpperCase()}</strong>
@@ -5383,12 +5598,10 @@
             currentAnalysisTicker = null;
         }
 
-        // Listen for refresh requests from iframe
+        // Listen for refresh requests from analyst iframe
         window.addEventListener('message', (event) => {
             if (event.data && event.data.action === 'refreshAnalysis' && event.data.ticker) {
-                // Close the current modal first
                 closeAnalystModal();
-                // Then open with approval flow (refresh=true)
                 openAnalystModal(event.data.ticker, true);
             }
         });
@@ -5866,7 +6079,7 @@
                             return `
                             <tr class="hoverable-row ${isSelected ? 'row-selected' : ''}" onclick="toggleOpportunityRow('${h.symbol}', ${h.id})" style="cursor: pointer;">
                                 ${comparisonModeEnabled ? `
-                                <td>
+                                <td onclick="event.stopPropagation()">
                                     <input type="checkbox"
                                         class="comparison-checkbox"
                                         data-symbol="${h.symbol}"
@@ -6922,11 +7135,18 @@
                     const color = isPositive ? '#4ADE80' : '#FB7185';
                     const sign = isPositive ? '+' : '';
                     const canvasId = `idx-sparkline-${idx.symbol.replace(/[^a-zA-Z0-9]/g, '')}`;
+                    // Format price: no decimals for large indices (>1000), 2 decimals otherwise
+                    const priceFmt = idx.price >= 1000
+                        ? idx.price.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})
+                        : idx.price.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                    const changeFmt = Math.abs(idx.change) >= 10
+                        ? idx.change.toFixed(0)
+                        : idx.change.toFixed(2);
                     return `
                         <div class="market-index-card">
                             <div class="index-name">${idx.name}</div>
-                            <div class="index-price">${idx.price.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
-                            <div class="index-change" style="color: ${color};">${sign}${idx.change.toFixed(2)} (${sign}${idx.change_pct.toFixed(2)}%)</div>
+                            <div class="index-price">${priceFmt}</div>
+                            <div class="index-change" style="color: ${color};">${sign}${changeFmt} (${sign}${idx.change_pct.toFixed(2)}%)</div>
                             <canvas id="${canvasId}" width="160" height="30" style="margin-top: 8px;"></canvas>
                         </div>
                     `;
@@ -6936,7 +7156,8 @@
                     data.indices.forEach(idx => {
                         if (idx.prices && idx.prices.length >= 2) {
                             const canvasId = `idx-sparkline-${idx.symbol.replace(/[^a-zA-Z0-9]/g, '')}`;
-                            const isPos = idx.prices[idx.prices.length - 1] >= idx.prices[0];
+                            // Use daily change direction (vs prev close), not intraday first-to-last
+                            const isPos = idx.change >= 0;
                             drawIndexSparkline(canvasId, idx.prices, isPos);
                         }
                     });
@@ -7213,7 +7434,6 @@
         }
 
         function renderWatchlistOAContent(data) {
-            // Reuse the same renderOpportunityAnalyzer but with a fake holdingId for close button
             const m = data.stock_metrics || {};
             const oa = data.opportunity_assessment || {};
             const benchmarks = data.benchmark_comparisons || [];
@@ -7236,6 +7456,7 @@
                 if (!f || f.score === null || f.score === undefined || !f.data_available) continue;
                 const score = f.score;
                 const barColor = score >= 70 ? 'var(--semantic-up)' : score >= 40 ? 'var(--accent-primary)' : 'var(--semantic-down)';
+                const ft = factorTooltips[name.toLowerCase()] || {};
                 let detailsHtml = '';
                 if (f.details) {
                     for (const [dk, dv] of Object.entries(f.details)) {
@@ -7243,12 +7464,16 @@
                             const label = dk.replace(/_/g, ' ');
                             const val = dv.value !== undefined ? fmtVal(dv.value, 1) : (dv.score !== undefined ? dv.score.toFixed(0) : '-');
                             const interp = dv.interpretation || '';
-                            detailsHtml += `<div class="oa-factor-detail"><span>${label}</span><span>${val} ${interp ? '(' + interp + ')' : ''}</span></div>`;
+                            const detailTipText = factorDetailTooltips[label.toLowerCase()] || '';
+                            const detailTip = detailTipText ? `<div class="oa-tip"><div class="oa-tip-desc">${detailTipText}</div></div>` : '';
+                            detailsHtml += `<div class="oa-factor-detail${detailTipText ? ' oa-has-tip' : ''}"><span>${label}</span><span>${val} ${interp ? '(' + interp + ')' : ''}</span>${detailTip}</div>`;
                         }
                     }
                 }
+                const factorTip = ft.desc ? oaTip(ft.title || name, ft.desc, ft.hint, ft.hintClass) : '';
                 factorsHtml += `
-                    <div class="oa-factor-card">
+                    <div class="oa-factor-card oa-has-tip">
+                        ${factorTip}
                         <div class="oa-factor-header"><span class="oa-factor-name">${name}</span><span class="oa-factor-score" style="color: ${barColor};">${score.toFixed(0)}</span></div>
                         <div class="oa-factor-bar"><div class="oa-factor-bar-fill" style="width: ${score}%; background: ${barColor};"></div></div>
                         ${detailsHtml}
@@ -7257,18 +7482,30 @@
 
             let benchHtml = '';
             for (const b of benchmarks) {
+                const benchDesc = b.is_peer_group
+                    ? `Compares this stock's valuation metrics against similar companies in the same sector and industry.`
+                    : `Compares this stock's metrics against the ${b.benchmark_name} index to see if it's cheaper or more expensive than the broader market.`;
                 let rows = '';
                 for (const [metric, vals] of Object.entries(b.metrics || {})) {
                     const label = metric.replace(/_/g, ' ').toUpperCase();
                     const diffColor = vals.assessment === 'undervalued' ? 'var(--semantic-up)' : vals.assessment === 'overvalued' ? 'var(--semantic-down)' : 'var(--text-secondary)';
-                    rows += `<div class="oa-benchmark-row"><span class="oa-benchmark-label">${label}</span><span class="oa-benchmark-val">${fmtVal(vals.stock_value)} vs ${fmtVal(vals.benchmark_value)}</span><span class="oa-benchmark-val" style="color: ${diffColor};">${fmtPct(vals.difference_pct)}</span></div>`;
+                    const bmTipText = benchmarkMetricTooltips[label] || '';
+                    const assessLabel = vals.assessment === 'undervalued' ? 'Looks cheap relative to benchmark' : vals.assessment === 'overvalued' ? 'Looks expensive relative to benchmark' : 'In line with benchmark';
+                    const bmTip = bmTipText ? `<div class="oa-tip"><div class="oa-tip-desc">${bmTipText}</div><span class="oa-tip-hint ${vals.assessment === 'undervalued' ? 'good' : vals.assessment === 'overvalued' ? 'bad' : 'neutral'}">${assessLabel}</span></div>` : '';
+                    rows += `<div class="oa-benchmark-row${bmTipText ? ' oa-has-tip' : ''}"><span class="oa-benchmark-label">${label}</span><span class="oa-benchmark-val">${fmtVal(vals.stock_value)} vs ${fmtVal(vals.benchmark_value)}</span><span class="oa-benchmark-val" style="color: ${diffColor};">${fmtPct(vals.difference_pct)}</span>${bmTip}</div>`;
                 }
-                benchHtml += `<div class="oa-benchmark-card"><div class="oa-benchmark-name">${b.benchmark_name}${b.is_peer_group ? ' (Peer)' : ''}</div>${rows}</div>`;
+                benchHtml += `<div class="oa-benchmark-card oa-has-tip">${oaTip(b.benchmark_name, benchDesc, b.is_peer_group ? 'Peer comparison' : 'Market comparison', 'neutral')}<div class="oa-benchmark-name">${b.benchmark_name}${b.is_peer_group ? ' (Peer)' : ''}</div>${rows}</div>`;
             }
+
+            // Score tooltip
+            const scoreDesc = oa.opportunity_score >= 70 ? 'This stock scores well across most factors — it may represent a good opportunity.' :
+                oa.opportunity_score >= 40 ? 'This stock has mixed signals — some factors are positive, others are neutral or negative.' :
+                'This stock scores poorly on most factors — proceed with caution.';
+            const scoreTip = oaTip('Opportunity Score', `A weighted composite of momentum (30%), valuation (20%), growth (20%), quality (15%), and sentiment (15%). ${scoreDesc}`, signalLabel, signalClass === 'buy' ? 'good' : signalClass === 'sell' ? 'bad' : 'neutral');
 
             return `
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3);">
-                    <span class="oa-score-badge ${signalClass}">Score: ${oa.opportunity_score ? oa.opportunity_score.toFixed(0) : '-'} / 100 — ${signalLabel}</span>
+                    <span class="oa-score-badge ${signalClass} oa-has-tip">${scoreTip}Score: ${oa.opportunity_score ? oa.opportunity_score.toFixed(0) : '-'} / 100 — ${signalLabel}</span>
                 </div>
                 <div class="metrics-grid">
                     ${metricCard('P/E', fmtVal(m.pe_ratio))}
@@ -7287,8 +7524,10 @@
                 ${low52 > 0 && high52 > 0 ? (() => {
                     const pct = Math.min(Math.max(rangePct, 0), 100);
                     const pctColor = pct >= 70 ? 'var(--semantic-up)' : pct <= 30 ? 'var(--semantic-down)' : 'var(--accent-primary)';
+                    const rangeHint = pct >= 70 ? 'Trading near the top of its yearly range' : pct <= 30 ? 'Trading near the bottom of its yearly range' : 'Trading in the middle of its yearly range';
                     return `
-                <div class="range-bar-container">
+                <div class="range-bar-container oa-has-tip">
+                    ${oaTip('52-Week Range', 'Shows where the current price sits between the lowest and highest prices over the past year. Near the low could mean a buying opportunity or a falling stock. Near the high could mean strong momentum or overextension.', rangeHint, pct >= 70 ? 'good' : pct <= 30 ? 'bad' : 'neutral')}
                     <div class="range-bar-labels"><span>52W Low: $${low52.toFixed(2)}</span><span>Current: $${price.toFixed(2)}</span><span>52W High: $${high52.toFixed(2)}</span></div>
                     <div class="range-bar" style="margin-top: 18px;"><div class="range-bar-fill"></div><div class="range-bar-marker" style="left: ${pct}%;"></div><div class="range-bar-pct" style="left: ${pct}%; color: ${pctColor}; background: ${pctColor}15;">${pct.toFixed(0)}%</div></div>
                 </div>`;
@@ -7311,9 +7550,9 @@
                 ${m.target_mean_price ? `
                 <div class="oa-section-title">Analyst Targets (${m.number_of_analyst_opinions || '-'} analysts)</div>
                 <div class="oa-analyst-targets">
-                    <div class="oa-target-card"><div class="oa-target-label">Low</div><div class="oa-target-val">$${fmtVal(m.target_low_price)}</div></div>
-                    <div class="oa-target-card"><div class="oa-target-label">Mean</div><div class="oa-target-val" style="color: var(--accent-primary);">$${fmtVal(m.target_mean_price)}</div></div>
-                    <div class="oa-target-card"><div class="oa-target-label">High</div><div class="oa-target-val">$${fmtVal(m.target_high_price)}</div></div>
+                    <div class="oa-target-card oa-has-tip">${oaTip('Low Target', analystTargetTooltips['Low'])}<div class="oa-target-label">Low</div><div class="oa-target-val">$${fmtVal(m.target_low_price)}</div></div>
+                    <div class="oa-target-card oa-has-tip">${oaTip('Mean Target', analystTargetTooltips['Mean'])}<div class="oa-target-label">Mean</div><div class="oa-target-val" style="color: var(--accent-primary);">$${fmtVal(m.target_mean_price)}</div></div>
+                    <div class="oa-target-card oa-has-tip">${oaTip('High Target', analystTargetTooltips['High'])}<div class="oa-target-label">High</div><div class="oa-target-val">$${fmtVal(m.target_high_price)}</div></div>
                 </div>
                 <div style="margin-top: var(--space-2); font-size: 11px; color: var(--text-muted);">
                     Recommendation: <strong style="color: var(--text-secondary);">${(m.recommendation_key || '-').toUpperCase()}</strong>

@@ -75,6 +75,67 @@ STOCKS = {
     "TSM": "TSMC",
 }
 
+DEMO_USER_EMAIL = "demo@wealthos.money"
+DEMO_USER_NAME = "David Cohen"
+DEMO_USERNAME = "david-cohen-demo"
+DEMO_ENTRY_PATH = "/demo/david-cohen"
+EMPLOYEE_EQUITY_OWNER_EMAIL = "matan@rapydo.io"
+
+DEMO_CATEGORIES = [
+    {"name": "Core Indexes", "color": "#4ADE80", "sort_order": 1},
+    {"name": "US Large Cap", "color": "#60A5FA", "sort_order": 2},
+    {"name": "Dividend & Income", "color": "#F59E0B", "sort_order": 3},
+    {"name": "Satellite", "color": "#A78BFA", "sort_order": 4},
+]
+
+DEMO_HOLDINGS = [
+    {"symbol": "VTI", "name": "Vanguard Total Stock Market ETF", "exchange": "US", "category": "Core Indexes", "quantity": 900, "purchase_price": 236.0, "assumed_current_price": 290.0, "purchase_date": "2020-03-18", "custom_dividend_yield": 1.35},
+    {"symbol": "VXUS", "name": "Vanguard Total International Stock ETF", "exchange": "US", "category": "Core Indexes", "quantity": 2800, "purchase_price": 52.0, "assumed_current_price": 63.0, "purchase_date": "2020-03-18", "custom_dividend_yield": 2.85},
+    {"symbol": "QQQ", "name": "Invesco QQQ Trust", "exchange": "US", "category": "Core Indexes", "quantity": 260, "purchase_price": 388.0, "assumed_current_price": 500.0, "purchase_date": "2021-06-14", "custom_dividend_yield": 0.65},
+    {"symbol": "IWM", "name": "iShares Russell 2000 ETF", "exchange": "US", "category": "Core Indexes", "quantity": 420, "purchase_price": 182.0, "assumed_current_price": 220.0, "purchase_date": "2022-09-22", "custom_dividend_yield": 1.45},
+    {"symbol": "AAPL", "name": "Apple", "exchange": "US", "category": "US Large Cap", "quantity": 600, "purchase_price": 168.0, "assumed_current_price": 230.0, "purchase_date": "2021-11-08", "custom_dividend_yield": 0.52},
+    {"symbol": "MSFT", "name": "Microsoft", "exchange": "US", "category": "US Large Cap", "quantity": 260, "purchase_price": 305.0, "assumed_current_price": 420.0, "purchase_date": "2022-01-24", "custom_dividend_yield": 0.72},
+    {"symbol": "GOOGL", "name": "Alphabet", "exchange": "US", "category": "US Large Cap", "quantity": 700, "purchase_price": 122.0, "assumed_current_price": 175.0, "purchase_date": "2023-03-10", "custom_dividend_yield": 0.35},
+    {"symbol": "AMZN", "name": "Amazon", "exchange": "US", "category": "US Large Cap", "quantity": 540, "purchase_price": 128.0, "assumed_current_price": 210.0, "purchase_date": "2023-04-04", "custom_dividend_yield": 0.0},
+    {"symbol": "META", "name": "Meta", "exchange": "US", "category": "US Large Cap", "quantity": 110, "purchase_price": 340.0, "assumed_current_price": 650.0, "purchase_date": "2023-02-02", "custom_dividend_yield": 0.42},
+    {"symbol": "NVDA", "name": "NVIDIA", "exchange": "US", "category": "US Large Cap", "quantity": 700, "purchase_price": 71.0, "assumed_current_price": 140.0, "purchase_date": "2023-05-18", "custom_dividend_yield": 0.05},
+    {"symbol": "SCHD", "name": "Schwab US Dividend Equity ETF", "exchange": "US", "category": "Dividend & Income", "quantity": 3200, "purchase_price": 24.0, "assumed_current_price": 28.0, "purchase_date": "2021-02-09", "custom_dividend_yield": 3.65},
+    {"symbol": "VNQ", "name": "Vanguard Real Estate ETF", "exchange": "US", "category": "Dividend & Income", "quantity": 1200, "purchase_price": 78.0, "assumed_current_price": 92.0, "purchase_date": "2022-10-17", "custom_dividend_yield": 3.85},
+    {"symbol": "JPM", "name": "JPMorgan Chase", "exchange": "US", "category": "Dividend & Income", "quantity": 420, "purchase_price": 152.0, "assumed_current_price": 240.0, "purchase_date": "2022-07-15", "custom_dividend_yield": 2.15},
+    {"symbol": "BRK-B", "name": "Berkshire Hathaway B", "exchange": "US", "category": "Satellite", "quantity": 180, "purchase_price": 332.0, "assumed_current_price": 470.0, "purchase_date": "2021-09-20", "custom_dividend_yield": 0.0},
+    {"symbol": "COST", "name": "Costco", "exchange": "US", "category": "Satellite", "quantity": 90, "purchase_price": 620.0, "assumed_current_price": 950.0, "purchase_date": "2022-12-12", "custom_dividend_yield": 0.58},
+]
+
+DEMO_REAL_ESTATE = [
+    {"key": "primary_home", "name": "Herzliya Family Home", "address": "Herzliya Pituach, Israel", "property_type": "House", "purchase_price": 1050000, "current_value": 1450000, "purchase_date": "2018-06-15", "notes": "Primary residence renovated in 2023."},
+    {"key": "tel_aviv_condo", "name": "Tel Aviv Rental Condo", "address": "Old North, Tel Aviv, Israel", "property_type": "Condo", "purchase_price": 720000, "current_value": 980000, "purchase_date": "2019-09-01", "notes": "Long-term rental producing stable cash flow."},
+    {"key": "austin_duplex", "name": "Austin Duplex", "address": "Austin, TX", "property_type": "Investment Property", "purchase_price": 510000, "current_value": 690000, "purchase_date": "2021-05-20", "notes": "US dollar rental exposure and short renovation cycle."},
+]
+
+DEMO_LIABILITIES = [
+    {"name": "Primary Home Mortgage", "liability_type": "mortgage", "original_amount": 690000, "current_balance": 520000, "interest_rate": 3.2, "monthly_payment": 3200, "start_date": "2018-06-15", "end_date": "2048-06-15", "lender": "Bank Leumi", "notes": "30-year fixed mortgage", "linked_asset_key": "primary_home"},
+    {"name": "Rental Condo Mortgage", "liability_type": "mortgage", "original_amount": 420000, "current_balance": 310000, "interest_rate": 3.8, "monthly_payment": 2200, "start_date": "2019-09-01", "end_date": "2044-09-01", "lender": "Mizrahi Tefahot", "notes": "Linked to Tel Aviv rental property", "linked_asset_key": "tel_aviv_condo"},
+    {"name": "Tesla Model Y Loan", "liability_type": "car_loan", "original_amount": 62000, "current_balance": 24000, "interest_rate": 5.1, "monthly_payment": 540, "start_date": "2023-08-01", "end_date": "2028-08-01", "lender": "Capital Motors Finance", "notes": "Family car financing"},
+    {"name": "Travel Rewards Card", "liability_type": "credit_card", "original_amount": 8000, "current_balance": 6200, "interest_rate": 17.9, "monthly_payment": 350, "start_date": "2025-11-01", "end_date": "2026-06-01", "lender": "American Express", "notes": "Short-term revolving balance"},
+]
+
+DEMO_INCOME_SOURCES = [
+    {"name": "Executive Salary", "income_type": "salary", "amount": 22000, "frequency": "monthly", "start_date": "2021-01-01", "source_details": "VP Product compensation", "notes": "Base salary after recent promotion."},
+    {"name": "Rental Income", "income_type": "rental", "amount": 4600, "frequency": "monthly", "start_date": "2019-10-01", "source_details": "Tel Aviv + Austin rentals", "notes": "Net rent before maintenance reserves."},
+    {"name": "Annual Bonus", "income_type": "salary", "amount": 60000, "frequency": "annually", "start_date": "2021-12-31", "source_details": "Performance bonus", "notes": "Paid each December."},
+    {"name": "Advisory Projects", "income_type": "freelance", "amount": 3000, "frequency": "monthly", "start_date": "2024-04-01", "source_details": "Early-stage fintech advisory", "notes": "Side consulting retained for 2-3 clients."},
+]
+
+DEMO_EXPENSES = [
+    {"name": "Household & Schools", "expense_type": "fixed", "category": "childcare", "amount": 4800, "frequency": "monthly", "start_date": "2023-09-01", "notes": "Private school and after-school programs."},
+    {"name": "Utilities", "expense_type": "fixed", "category": "utilities", "amount": 780, "frequency": "monthly", "start_date": "2018-06-15", "notes": "Electric, water, municipal fees."},
+    {"name": "Insurance Bundle", "expense_type": "fixed", "category": "insurance", "amount": 920, "frequency": "monthly", "start_date": "2018-06-15", "notes": "Home, health, life, auto."},
+    {"name": "Internet & Mobile", "expense_type": "fixed", "category": "internet_phone", "amount": 240, "frequency": "monthly", "start_date": "2018-06-15", "notes": "Family mobile plan plus fiber internet."},
+    {"name": "Groceries", "expense_type": "variable", "category": "groceries", "amount": 1450, "frequency": "monthly", "start_date": "2018-06-15", "notes": "Family grocery budget."},
+    {"name": "Dining & Entertainment", "expense_type": "variable", "category": "dining", "amount": 950, "frequency": "monthly", "start_date": "2018-06-15", "notes": "Restaurants and weekend outings."},
+    {"name": "Travel Fund", "expense_type": "variable", "category": "travel", "amount": 1200, "frequency": "monthly", "start_date": "2024-01-01", "notes": "Set aside for quarterly family trips."},
+]
+
 
 # Finnhub API Rate Limit Tracker
 class FinnhubRateLimitTracker:
@@ -1318,6 +1379,263 @@ def create_user_account(username: str, email: str, display_name: str,
         return user_id
 
 
+def _insert_row_and_get_id(conn, table: str, columns: list[str], values: list):
+    """Insert a row and return its ID for both SQLite and PostgreSQL."""
+    if USE_POSTGRES:
+        placeholders = ", ".join(["%s"] * len(values))
+        columns_sql = ", ".join(columns)
+        row = conn.execute(
+            f"INSERT INTO {table} ({columns_sql}) VALUES ({placeholders}) RETURNING id",
+            tuple(values)
+        ).fetchone()
+        return row["id"] if hasattr(row, "keys") else row[0]
+
+    placeholders = ", ".join(["?"] * len(values))
+    columns_sql = ", ".join(columns)
+    cursor = conn.execute(
+        f"INSERT INTO {table} ({columns_sql}) VALUES ({placeholders})",
+        tuple(values)
+    )
+    return cursor.lastrowid
+
+
+def _seed_demo_snapshots(conn, user_id: int):
+    """Create a plausible portfolio history so the demo charts are populated."""
+    now = datetime.now()
+    holdings_count = len(DEMO_HOLDINGS) + len(DEMO_REAL_ESTATE)
+    total_cost = sum(h["quantity"] * h["purchase_price"] for h in DEMO_HOLDINGS) + \
+        sum(r["purchase_price"] for r in DEMO_REAL_ESTATE)
+    stocks_current = sum(h["quantity"] * h["assumed_current_price"] for h in DEMO_HOLDINGS)
+    real_estate_current = sum(r["current_value"] for r in DEMO_REAL_ESTATE)
+
+    current_holdings = []
+    for holding in DEMO_HOLDINGS:
+        current_holdings.append({
+            "type": "stock",
+            "symbol": holding["symbol"],
+            "name": holding["name"],
+            "quantity": holding["quantity"],
+            "price": holding["assumed_current_price"],
+            "market_value": round(holding["quantity"] * holding["assumed_current_price"], 2),
+            "cost_basis": round(holding["quantity"] * holding["purchase_price"], 2),
+            "change_pct": 0
+        })
+    for asset in DEMO_REAL_ESTATE:
+        current_holdings.append({
+            "type": "real_estate",
+            "symbol": asset["name"],
+            "name": asset["name"],
+            "market_value": round(asset["current_value"], 2),
+            "cost_basis": round(asset["purchase_price"], 2),
+            "change_pct": 0
+        })
+
+    stock_factors = [
+        0.82, 0.835, 0.845, 0.858, 0.872, 0.887, 0.902, 0.916, 0.931,
+        0.944, 0.952, 0.961, 0.969, 0.978, 0.985, 0.992, 0.997, 1.0
+    ]
+    real_estate_factors = [
+        0.93, 0.935, 0.939, 0.944, 0.949, 0.953, 0.958, 0.963, 0.968,
+        0.972, 0.976, 0.98, 0.984, 0.988, 0.991, 0.994, 0.997, 1.0
+    ]
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+    for idx, (stock_factor, re_factor) in enumerate(zip(stock_factors, real_estate_factors)):
+        created_at = now - timedelta(days=(len(stock_factors) - idx - 1) * 14)
+        snapshot_holdings = []
+        for item in current_holdings:
+            factor = stock_factor if item["type"] == "stock" else re_factor
+            market_value = round(item["market_value"] * factor, 2)
+            snapshot_holdings.append({
+                **item,
+                "market_value": market_value,
+                "change_pct": round((factor - 1) * 100, 2)
+            })
+
+        total_value = round(stocks_current * stock_factor + real_estate_current * re_factor, 2)
+        total_gain = round(total_value - total_cost, 2)
+        total_gain_pct = round((total_gain / total_cost) * 100, 2) if total_cost else 0
+
+        if USE_POSTGRES:
+            conn.execute(f"""
+                INSERT INTO portfolio_snapshots
+                (user_id, total_value, total_cost, total_gain, total_gain_pct,
+                 holdings_count, stocks_value, real_estate_value, snapshot_data, created_at)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                        {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+            """, (
+                user_id, total_value, round(total_cost, 2), total_gain, total_gain_pct,
+                holdings_count, round(stocks_current * stock_factor, 2),
+                round(real_estate_current * re_factor, 2),
+                json.dumps(snapshot_holdings), created_at
+            ))
+        else:
+            conn.execute(f"""
+                INSERT INTO portfolio_snapshots
+                (user_id, total_value, total_cost, total_gain, total_gain_pct,
+                 holdings_count, stocks_value, real_estate_value, snapshot_data, created_at)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                        {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+            """, (
+                user_id, total_value, round(total_cost, 2), total_gain, total_gain_pct,
+                holdings_count, round(stocks_current * stock_factor, 2),
+                round(real_estate_current * re_factor, 2),
+                json.dumps(snapshot_holdings), created_at.isoformat(sep=" ")
+            ))
+
+
+def ensure_demo_account_seeded() -> int:
+    """Create or reset the public demo account to a curated baseline."""
+    demo_user = get_user_by_email(DEMO_USER_EMAIL)
+    if demo_user:
+        user_id = demo_user["id"]
+    else:
+        user_id = create_user_account(
+            DEMO_USERNAME,
+            DEMO_USER_EMAIL,
+            DEMO_USER_NAME,
+            password_hash=hash_password(generate_token()),
+            email_verified=True
+        )
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+
+    with get_db() as conn:
+        conn.execute(f"""
+            UPDATE users
+            SET username = {placeholder},
+                display_name = {placeholder},
+                email_verified = 1,
+                is_active = 1,
+                onboarding_completed = 1,
+                investment_start_date = {placeholder}
+            WHERE id = {placeholder}
+        """, (DEMO_USERNAME, DEMO_USER_NAME, "2018-01-15", user_id))
+
+        env_row = conn.execute(
+            f"SELECT id FROM environments WHERE owner_id = {placeholder} ORDER BY id LIMIT 1",
+            (user_id,)
+        ).fetchone()
+        if env_row:
+            environment_id = env_row["id"] if hasattr(env_row, "keys") else env_row[0]
+        else:
+            environment_id = _insert_row_and_get_id(
+                conn,
+                "environments",
+                ["name", "owner_id"],
+                [f"{DEMO_USER_NAME}'s Environment", user_id]
+            )
+
+        reset_tables = [
+            "watchlist", "portfolio_uploads", "stock_analyses", "stock_analyses_json",
+            "analysis_history", "journal_entries", "expenses", "income_sources",
+            "liabilities", "real_estate", "portfolio_snapshots", "portfolio_lots",
+            "portfolio", "portfolio_categories", "rsu_grants", "stock_options"
+        ]
+        for table in reset_tables:
+            conn.execute(f"DELETE FROM {table} WHERE user_id = {placeholder}", (user_id,))
+
+        category_ids = {}
+        for category in DEMO_CATEGORIES:
+            category_id = _insert_row_and_get_id(
+                conn,
+                "portfolio_categories",
+                ["user_id", "name", "color", "sort_order"],
+                [user_id, category["name"], category["color"], category["sort_order"]]
+            )
+            category_ids[category["name"]] = category_id
+
+        for holding in DEMO_HOLDINGS:
+            portfolio_id = _insert_row_and_get_id(
+                conn,
+                "portfolio",
+                [
+                    "user_id", "symbol", "name", "exchange", "quantity", "purchase_price",
+                    "category_id", "custom_dividend_yield", "tax_exempt", "environment_id"
+                ],
+                [
+                    user_id, holding["symbol"], holding["name"], holding["exchange"], holding["quantity"],
+                    holding["purchase_price"], category_ids[holding["category"]],
+                    holding["custom_dividend_yield"], 0, environment_id
+                ]
+            )
+            conn.execute(f"""
+                INSERT INTO portfolio_lots
+                (user_id, portfolio_id, quantity, purchase_price, purchase_date, created_at)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+            """, (
+                user_id, portfolio_id, holding["quantity"], holding["purchase_price"],
+                holding["purchase_date"], f"{holding['purchase_date']} 09:30:00"
+            ))
+
+        real_estate_ids = {}
+        for asset in DEMO_REAL_ESTATE:
+            property_id = _insert_row_and_get_id(
+                conn,
+                "real_estate",
+                [
+                    "user_id", "name", "address", "property_type", "purchase_price",
+                    "purchase_date", "current_value", "value_updated_at", "notes",
+                    "tax_exempt", "environment_id"
+                ],
+                [
+                    user_id, asset["name"], asset["address"], asset["property_type"],
+                    asset["purchase_price"], asset["purchase_date"], asset["current_value"],
+                    datetime.now(), asset["notes"], 0, environment_id
+                ]
+            )
+            real_estate_ids[asset["key"]] = property_id
+
+        for liability in DEMO_LIABILITIES:
+            linked_asset_key = liability.get("linked_asset_key")
+            linked_asset_id = real_estate_ids.get(linked_asset_key) if linked_asset_key else None
+            linked_asset_type = "real_estate" if linked_asset_id else None
+            conn.execute(f"""
+                INSERT INTO liabilities
+                (user_id, name, liability_type, original_amount, current_balance, interest_rate,
+                 monthly_payment, start_date, end_date, lender, notes, linked_asset_type,
+                 linked_asset_id, environment_id)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                        {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                        {placeholder}, {placeholder}, {placeholder}, {placeholder})
+            """, (
+                user_id, liability["name"], liability["liability_type"], liability["original_amount"],
+                liability["current_balance"], liability["interest_rate"], liability["monthly_payment"],
+                liability["start_date"], liability["end_date"], liability["lender"], liability["notes"],
+                linked_asset_type, linked_asset_id, environment_id
+            ))
+
+        for income in DEMO_INCOME_SOURCES:
+            conn.execute(f"""
+                INSERT INTO income_sources
+                (user_id, name, income_type, amount, frequency, is_active, start_date,
+                 source_details, notes, environment_id)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                        {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+            """, (
+                user_id, income["name"], income["income_type"], income["amount"], income["frequency"],
+                1, income["start_date"], income["source_details"], income["notes"], environment_id
+            ))
+
+        for expense in DEMO_EXPENSES:
+            conn.execute(f"""
+                INSERT INTO expenses
+                (user_id, name, expense_type, category, amount, frequency, is_active,
+                 start_date, notes, environment_id)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                        {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+            """, (
+                user_id, expense["name"], expense["expense_type"], expense["category"],
+                expense["amount"], expense["frequency"], 1, expense["start_date"],
+                expense["notes"], environment_id
+            ))
+
+        _seed_demo_snapshots(conn, user_id)
+        conn.commit()
+
+    return user_id
+
+
 def set_verification_token(user_id: int) -> str:
     """Set a verification token for a user and return it."""
     token = generate_token()
@@ -1586,6 +1904,24 @@ async def get_current_user(request: Request) -> Optional[dict]:
     if not token:
         return None
     return get_session_user(token)
+
+
+@app.middleware("http")
+async def block_demo_account_mutations(request: Request, call_next):
+    """Keep the public demo account read-only for external users."""
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and not request.url.path.startswith("/demo"):
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if token:
+            user = get_session_user(token)
+            if user and user.get("email") == DEMO_USER_EMAIL:
+                allowed_paths = {"/auth/logout", "/api/auth/logout"}
+                if request.url.path not in allowed_paths:
+                    message = "The demo account is read-only."
+                    if request.url.path.startswith("/api/"):
+                        return JSONResponse(status_code=403, content={"success": False, "message": message})
+                    return RedirectResponse(url="/?demo_read_only=1", status_code=302)
+
+    return await call_next(request)
 
 
 async def require_auth(request: Request) -> dict:
@@ -2542,6 +2878,46 @@ async def health_check():
         "database": db_status,
         "database_type": "postgresql" if USE_POSTGRES else "sqlite"
     }
+
+
+def _resolve_demo_destination(target_path: str = "") -> str:
+    """Map demo URL suffixes to safe in-app destinations."""
+    normalized = (target_path or "").strip("/")
+    if normalized in ("", "dashboard", "home"):
+        return "/"
+
+    allowed_paths = {
+        "portfolio",
+        "real-estate",
+        "liabilities",
+        "income",
+        "expenses",
+        "journal",
+        "settings",
+        "employee-equity",
+    }
+    return f"/{normalized}" if normalized in allowed_paths else "/"
+
+
+@app.get("/demo", include_in_schema=False)
+@app.get(DEMO_ENTRY_PATH, include_in_schema=False)
+@app.get(f"{DEMO_ENTRY_PATH}" + "/{target_path:path}", include_in_schema=False)
+async def demo_login(target_path: str = ""):
+    """Public entrypoint that resets and signs into the curated demo account."""
+    user_id = ensure_demo_account_seeded()
+    token = create_session(user_id)
+    update_last_login(user_id)
+
+    response = RedirectResponse(url=_resolve_demo_destination(target_path), status_code=302)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        max_age=SESSION_EXPIRY_DAYS * 24 * 60 * 60,
+        samesite="lax"
+    )
+    response.delete_cookie(key=SHADOW_COOKIE_NAME, path="/", samesite="lax")
+    return response
 
 
 # ========== AUTH ROUTES ==========
@@ -5083,7 +5459,11 @@ def init_tlv_symbols():
 @app.get("/portfolio", response_class=HTMLResponse)
 async def portfolio_page(request: Request, user: dict = Depends(require_auth)):
     """Render the portfolio page."""
-    return templates.TemplateResponse("portfolio.html", {"request": request, "user": user})
+    response = templates.TemplateResponse("portfolio.html", {"request": request, "user": user})
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
 
 
 @app.get("/api/symbols/search")
@@ -5672,7 +6052,9 @@ async def get_portfolio(request: Request, category_id: int = None, refresh: bool
                 "color": data["color"],
                 "pct_of_total": round((data["value"] / total_value) * 100, 2) if total_value else 0,
                 "count": data["count"],
-                "daily_change": round(data["daily_change"], 2)
+                "daily_change": round(data["daily_change"], 2),
+                "daily_change_pct": round((data["daily_change"] / (data["value"] - data["daily_change"])) * 100, 2)
+                if (data["value"] - data["daily_change"]) > 0 else 0
             }
             for name, data in category_totals.items()
         }
@@ -6669,8 +7051,154 @@ def _render_analysis_json_as_html(ticker: str, data: dict, updated_at) -> str:
     {'<div class="card"><h2>Limitations</h2><ul class="limitations">' + limitations_html + '</ul></div>' if limitations_html else ''}
     {'<div class="card"><h2>Source Documents</h2><ul class="docs">' + docs_html + '</ul></div>' if docs_html else ''}
     <div class="timestamp">Analysis cached at {updated_at}</div>
+    <script>try{{if(window.parent!==window)window.parent.postMessage({{action:'analystStatus',ticker:'{ticker}',status:'done',detail:'Cached analysis loaded'}},'*')}}catch(e){{}}</script>
 </body>
 </html>"""
+
+
+@app.get("/api/analyst/compare/{ticker}")
+async def get_analyst_comparison(ticker: str, user: dict = Depends(require_auth)):
+    """Get cached analyst analysis as HTML fragment for comparison view. Returns 404 if not cached."""
+    from fastapi.responses import HTMLResponse
+    import re as _re
+
+    user_id = user.get("id", 1)
+    ticker = ticker.upper()
+
+    # Check stock_analyses table first (HTML cache)
+    with get_db() as conn:
+        if USE_POSTGRES:
+            row = conn.execute("""
+                SELECT analysis_html, updated_at FROM stock_analyses
+                WHERE user_id = %s AND ticker = %s
+            """, (user_id, ticker)).fetchone()
+        else:
+            row = conn.execute("""
+                SELECT analysis_html, updated_at FROM stock_analyses
+                WHERE user_id = ? AND ticker = ?
+            """, (user_id, ticker)).fetchone()
+
+        if row and row["analysis_html"]:
+            cached_html = row["analysis_html"]
+            # Extract just the body content (strip full HTML wrapper)
+            body_match = _re.search(r'<body[^>]*>([\s\S]*)</body>', cached_html, _re.IGNORECASE)
+            if body_match:
+                content = body_match.group(1)
+            else:
+                content = cached_html
+            # Remove script tags
+            content = _re.sub(r'<script[\s\S]*?</script>', '', content, flags=_re.IGNORECASE)
+            # Remove the refresh banner (not needed in comparison)
+            content = _re.sub(r'<div style="background:#1f2937.*?</div>\s*', '', content, count=1, flags=_re.DOTALL)
+            return HTMLResponse(content=content.strip(), status_code=200)
+
+    # Check JSON cache as fallback
+    with get_db() as conn:
+        if USE_POSTGRES:
+            json_row = conn.execute("""
+                SELECT analysis_json, updated_at FROM stock_analyses_json
+                WHERE user_id = %s AND ticker = %s
+            """, (user_id, ticker)).fetchone()
+        else:
+            json_row = conn.execute("""
+                SELECT analysis_json, updated_at FROM stock_analyses_json
+                WHERE user_id = ? AND ticker = ?
+            """, (user_id, ticker)).fetchone()
+
+        if json_row and json_row["analysis_json"]:
+            try:
+                parsed = json.loads(json_row["analysis_json"])
+                updated_at = json_row["updated_at"]
+                fragment = _render_analysis_json_as_fragment(ticker, parsed, updated_at)
+                return HTMLResponse(content=fragment, status_code=200)
+            except Exception as e:
+                print(f"JSON cache parse error for {ticker}: {e}")
+
+    # Not cached
+    return JSONResponse({"status": "not_cached", "message": f"No cached analysis for {ticker}"}, status_code=404)
+
+
+def _render_analysis_json_as_fragment(ticker: str, data: dict, updated_at) -> str:
+    """Render cached JSON analysis data as an HTML fragment (no html/head/body wrapper) for comparison view."""
+    company = data.get("company", {})
+    assessment = data.get("assessment", {})
+    direction = assessment.get("direction_next_quarter", {})
+    metrics = data.get("extracted_metrics", [])
+    growth = data.get("growth_calculations", {}).get("last_two_quarters", {})
+    market_data = data.get("market_data", {})
+    rationale = assessment.get("rationale", [])
+    risks = assessment.get("key_risks", [])
+    limitations = assessment.get("limitations", [])
+    documents = data.get("documents", [])
+
+    direction_label = direction.get("label", "N/A")
+    direction_color = "#7ee787" if direction_label.lower() == "up" else "#f85149"
+    confidence = direction.get("confidence", 0)
+
+    market_items = []
+    if market_data:
+        for label, key in [("Market Cap", "market_cap"), ("P/E Ratio", "pe_ratio"), ("P/S Ratio", "ps_ratio"),
+                           ("Forward P/E", "forward_pe"), ("Dividend Yield", "dividend_yield")]:
+            val = market_data.get(key)
+            if val is not None:
+                if key == "market_cap":
+                    if val >= 1e12: display = f"${val/1e12:.1f}T"
+                    elif val >= 1e9: display = f"${val/1e9:.1f}B"
+                    else: display = f"${val/1e6:.0f}M"
+                elif key == "dividend_yield":
+                    display = f"{val:.2f}%"
+                else:
+                    display = f"{val:.1f}"
+                market_items.append(f'<div class="market-item"><span class="market-label">{label}</span><span class="market-value">{display}</span></div>')
+
+    growth_items = []
+    for label, key in [("Revenue QoQ", "revenue_qoq_growth_pct_latest"), ("Revenue YoY", "revenue_yoy_growth_pct_latest"),
+                       ("FCF QoQ", "free_cash_flow_qoq_growth_pct_latest")]:
+        val = growth.get(key)
+        if val is not None:
+            color = "#7ee787" if val >= 0 else "#f85149"
+            growth_items.append(f'<div class="growth-item"><span class="growth-label">{label}</span><span class="growth-value" style="color:{color}">{"+" if val >= 0 else ""}{val:.1f}%</span></div>')
+
+    em = "\u2014"
+    metrics_rows = ""
+    for m in metrics[:8]:
+        q = m.get('quarter', em)
+        def fmt_m(v):
+            if v is None: return "\u2014"
+            if isinstance(v, dict):
+                return v.get("formatted_value", "\u2014")
+            return str(v)
+        rev = fmt_m(m.get('revenue'))
+        ni = fmt_m(m.get('net_income_or_loss'))
+        fcf = fmt_m(m.get('free_cash_flow'))
+        metrics_rows += f"<tr><td>{q}</td><td>{rev}</td><td>{ni}</td><td>{fcf}</td></tr>"
+
+    rationale_html = "".join(f"<li>{r}</li>" for r in rationale)
+    risks_html = "".join(f"<li>{r}</li>" for r in risks)
+    limitations_html = "".join(f"<li>{r}</li>" for r in limitations)
+    docs_html = "".join(f'<li><a href="{d.get("url","#")}" target="_blank">{d.get("quarter","")} - {d.get("doc_type","")}</a></li>' for d in documents[:8] if d.get("url"))
+
+    return f"""
+    <div class="header">
+        <span class="ticker-badge">{ticker}</span>
+        <span style="color: #8b949e;">{company.get('name', ticker)}</span>
+    </div>
+    <div class="card direction-card">
+        <h2>Direction Assessment</h2>
+        <div class="direction-badge" style="background:{'#0f291a' if direction_label.lower() == 'up' else '#2d0f0f'};color:{direction_color};">
+            {'&#x2197;' if direction_label.lower() == 'up' else '&#x2198;'} {direction_label}
+        </div>
+        <div class="confidence">Confidence: {confidence}%</div>
+    </div>
+    {'<div class="card"><h2>Market Data</h2><div class="market-grid">' + "".join(market_items) + '</div></div>' if market_items else ''}
+    {'<div class="card"><h2>Growth (Last 2 Quarters)</h2><div class="growth-grid">' + "".join(growth_items) + '</div></div>' if growth_items else ''}
+    {'<div class="card"><h2>Quarterly Metrics</h2><table><thead><tr><th>Quarter</th><th>Revenue</th><th>Net Income</th><th>FCF</th></tr></thead><tbody>' + metrics_rows + '</tbody></table></div>' if metrics_rows else ''}
+    {'<div class="card"><h2>Investment Rationale</h2><ul>' + rationale_html + '</ul></div>' if rationale_html else ''}
+    {'<div class="card"><h2>Key Risks</h2><ul class="risks">' + risks_html + '</ul></div>' if risks_html else ''}
+    {'<div class="card"><h2>Limitations</h2><ul class="limitations">' + limitations_html + '</ul></div>' if limitations_html else ''}
+    {'<div class="card"><h2>Source Documents</h2><ul class="docs">' + docs_html + '</ul></div>' if docs_html else ''}
+    <div class="timestamp">Analysis from {updated_at}</div>
+    """
 
 
 @app.get("/api/analyst/analyze/{ticker}")
@@ -6699,12 +7227,13 @@ async def proxy_analyst_get(ticker: str, refresh: bool = False, user: dict = Dep
                 # Return cached analysis with refresh button
                 cached_html = row["analysis_html"]
                 updated_at = row["updated_at"]
-                # Inject refresh button and timestamp into the cached HTML
+                # Inject refresh button, timestamp, and parent notification into the cached HTML
                 refresh_banner = f'''
                 <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:12px 16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
                     <span style="color:#9ca3af;font-size:14px;">Cached analysis from {updated_at}</span>
                     <button onclick="window.parent.postMessage({{action:'refreshAnalysis',ticker:'{ticker}'}},'*')" style="background:#7C5CFF;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Refresh Analysis</button>
                 </div>
+                <script>try{{if(window.parent!==window)window.parent.postMessage({{action:'analystStatus',ticker:'{ticker}',status:'done',detail:'Cached analysis loaded'}},'*')}}catch(e){{}}</script>
                 '''
 
                 # Check if it's already a full HTML page
@@ -9644,17 +10173,36 @@ async def employee_equity_page(request: Request, user: dict = Depends(require_au
     return templates.TemplateResponse("employee-equity.html", {"request": request, "user": user})
 
 
+def get_employee_equity_owner_id(user: dict) -> int:
+    """Restrict the legacy riskified employee-equity dataset to Matan only."""
+    if user.get("email") == EMPLOYEE_EQUITY_OWNER_EMAIL:
+        return DEFAULT_USER_ID
+    return user["id"]
+
+
+def is_restricted_employee_equity_row(company_symbol: str = None, company_name: str = None) -> bool:
+    """Detect legacy Riskified employee-equity records that should stay private."""
+    symbol = (company_symbol or "").strip().upper()
+    name = (company_name or "").strip().lower()
+    return symbol == "RSKD" or "riskified" in name
+
+
 @app.get("/api/rsu")
-async def get_rsu_grants(user_id: int = DEFAULT_USER_ID):
+async def get_rsu_grants(user: dict = Depends(require_auth)):
     """Get all RSU grants with calculated vesting information."""
+    user_id = get_employee_equity_owner_id(user)
+    placeholder = "%s" if USE_POSTGRES else "?"
     with get_db() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT id, company_symbol, company_name, grant_date, total_shares, vested_shares,
                    cliff_months, vesting_months, vesting_frequency, grant_price, tax_treatment, notes, created_at
             FROM rsu_grants
-            WHERE user_id = ?
+            WHERE user_id = {placeholder}
             ORDER BY grant_date DESC
         """, (user_id,)).fetchall()
+
+    if user.get("email") != EMPLOYEE_EQUITY_OWNER_EMAIL:
+        rows = [row for row in rows if not is_restricted_employee_equity_row(row["company_symbol"], row["company_name"])]
 
     # Get current prices for all unique symbols
     symbols = list(set(row["company_symbol"] for row in rows if row["company_symbol"]))
@@ -9731,10 +10279,10 @@ async def get_rsu_grants(user_id: int = DEFAULT_USER_ID):
 
 
 @app.post("/api/rsu")
-async def create_rsu_grant(request: Request):
+async def create_rsu_grant(request: Request, user: dict = Depends(require_auth)):
     """Create a new RSU grant."""
     body = await request.json()
-    user_id = body.get("user_id", DEFAULT_USER_ID)
+    user_id = get_employee_equity_owner_id(user)
     company_symbol = body.get("company_symbol", "").strip().upper()
     company_name = body.get("company_name", "").strip()
     grant_date = body.get("grant_date", "")
@@ -9748,18 +10296,35 @@ async def create_rsu_grant(request: Request):
 
     if not company_symbol or not grant_date or not total_shares:
         return {"success": False, "error": "Company symbol, grant date, and total shares are required"}
+    if user.get("email") != EMPLOYEE_EQUITY_OWNER_EMAIL and is_restricted_employee_equity_row(company_symbol, company_name):
+        return {"success": False, "error": "Not authorized to modify this employee equity data"}
 
     try:
+        placeholder = "%s" if USE_POSTGRES else "?"
         with get_db() as conn:
-            cursor = conn.execute("""
-                INSERT INTO rsu_grants
-                (user_id, company_symbol, company_name, grant_date, total_shares, cliff_months,
-                 vesting_months, vesting_frequency, grant_price, tax_treatment, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (user_id, company_symbol, company_name, grant_date, int(total_shares),
-                  int(cliff_months), int(vesting_months), vesting_frequency,
-                  float(grant_price) if grant_price else None, tax_treatment, notes))
-            grant_id = cursor.lastrowid
+            if USE_POSTGRES:
+                cursor = conn.execute(f"""
+                    INSERT INTO rsu_grants
+                    (user_id, company_symbol, company_name, grant_date, total_shares, cliff_months,
+                     vesting_months, vesting_frequency, grant_price, tax_treatment, notes)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                            {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                    RETURNING id
+                """, (user_id, company_symbol, company_name, grant_date, int(total_shares),
+                      int(cliff_months), int(vesting_months), vesting_frequency,
+                      float(grant_price) if grant_price else None, tax_treatment, notes))
+                grant_id = cursor.fetchone()["id"]
+            else:
+                cursor = conn.execute(f"""
+                    INSERT INTO rsu_grants
+                    (user_id, company_symbol, company_name, grant_date, total_shares, cliff_months,
+                     vesting_months, vesting_frequency, grant_price, tax_treatment, notes)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                            {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                """, (user_id, company_symbol, company_name, grant_date, int(total_shares),
+                      int(cliff_months), int(vesting_months), vesting_frequency,
+                      float(grant_price) if grant_price else None, tax_treatment, notes))
+                grant_id = cursor.lastrowid
             conn.commit()
 
         return {"success": True, "id": grant_id, "message": f"RSU grant for {company_symbol} created"}
@@ -9768,9 +10333,11 @@ async def create_rsu_grant(request: Request):
 
 
 @app.put("/api/rsu/{grant_id}")
-async def update_rsu_grant(grant_id: int, request: Request):
+async def update_rsu_grant(grant_id: int, request: Request, user: dict = Depends(require_auth)):
     """Update an RSU grant."""
     body = await request.json()
+    owner_id = get_employee_equity_owner_id(user)
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     updates = []
     params = []
@@ -9780,7 +10347,7 @@ async def update_rsu_grant(grant_id: int, request: Request):
 
     for field in fields:
         if field in body:
-            updates.append(f"{field} = ?")
+            updates.append(f"{field} = {placeholder}")
             value = body[field]
             if field == "company_symbol" and value:
                 value = value.strip().upper()
@@ -9793,11 +10360,25 @@ async def update_rsu_grant(grant_id: int, request: Request):
     if not updates:
         return {"success": False, "error": "No updates provided"}
 
-    params.append(grant_id)
+    if user.get("email") != EMPLOYEE_EQUITY_OWNER_EMAIL:
+        if is_restricted_employee_equity_row(body.get("company_symbol"), body.get("company_name")):
+            return {"success": False, "error": "Not authorized to modify this employee equity data"}
+        with get_db() as conn:
+            row = conn.execute(
+                f"SELECT company_symbol, company_name FROM rsu_grants WHERE id = {placeholder} AND user_id = {placeholder}",
+                (grant_id, owner_id)
+            ).fetchone()
+        if row and is_restricted_employee_equity_row(row["company_symbol"], row["company_name"]):
+            return {"success": False, "error": "Not authorized to modify this employee equity data"}
+
+    params.extend([grant_id, owner_id])
 
     try:
         with get_db() as conn:
-            conn.execute(f"UPDATE rsu_grants SET {', '.join(updates)} WHERE id = ?", params)
+            conn.execute(
+                f"UPDATE rsu_grants SET {', '.join(updates)} WHERE id = {placeholder} AND user_id = {placeholder}",
+                tuple(params)
+            )
             conn.commit()
         return {"success": True}
     except Exception as e:
@@ -9805,11 +10386,24 @@ async def update_rsu_grant(grant_id: int, request: Request):
 
 
 @app.delete("/api/rsu/{grant_id}")
-async def delete_rsu_grant(grant_id: int):
+async def delete_rsu_grant(grant_id: int, user: dict = Depends(require_auth)):
     """Delete an RSU grant."""
+    owner_id = get_employee_equity_owner_id(user)
+    placeholder = "%s" if USE_POSTGRES else "?"
+    if user.get("email") != EMPLOYEE_EQUITY_OWNER_EMAIL:
+        with get_db() as conn:
+            row = conn.execute(
+                f"SELECT company_symbol, company_name FROM rsu_grants WHERE id = {placeholder} AND user_id = {placeholder}",
+                (grant_id, owner_id)
+            ).fetchone()
+        if row and is_restricted_employee_equity_row(row["company_symbol"], row["company_name"]):
+            return {"success": False, "error": "Not authorized to delete this employee equity data"}
     try:
         with get_db() as conn:
-            conn.execute("DELETE FROM rsu_grants WHERE id = ?", (grant_id,))
+            conn.execute(
+                f"DELETE FROM rsu_grants WHERE id = {placeholder} AND user_id = {placeholder}",
+                (grant_id, owner_id)
+            )
             conn.commit()
         return {"success": True}
     except Exception as e:
@@ -9819,17 +10413,22 @@ async def delete_rsu_grant(grant_id: int):
 # ============== STOCK OPTIONS ==============
 
 @app.get("/api/options")
-async def get_stock_options(user_id: int = DEFAULT_USER_ID):
+async def get_stock_options(user: dict = Depends(require_auth)):
     """Get all stock options with calculated vesting and gain information."""
+    user_id = get_employee_equity_owner_id(user)
+    placeholder = "%s" if USE_POSTGRES else "?"
     with get_db() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(f"""
             SELECT id, company_symbol, company_name, grant_date, total_options, exercised_options,
                    strike_price, expiration_date, cliff_months, vesting_months, vesting_frequency,
                    tax_treatment, notes, created_at
             FROM stock_options
-            WHERE user_id = ?
+            WHERE user_id = {placeholder}
             ORDER BY grant_date DESC
         """, (user_id,)).fetchall()
+
+    if user.get("email") != EMPLOYEE_EQUITY_OWNER_EMAIL:
+        rows = [row for row in rows if not is_restricted_employee_equity_row(row["company_symbol"], row["company_name"])]
 
     # Get current prices for all unique symbols
     symbols = list(set(row["company_symbol"] for row in rows if row["company_symbol"]))
@@ -9931,10 +10530,10 @@ async def get_stock_options(user_id: int = DEFAULT_USER_ID):
 
 
 @app.post("/api/options")
-async def create_stock_option(request: Request):
+async def create_stock_option(request: Request, user: dict = Depends(require_auth)):
     """Create a new stock option grant."""
     body = await request.json()
-    user_id = body.get("user_id", DEFAULT_USER_ID)
+    user_id = get_employee_equity_owner_id(user)
     company_symbol = body.get("company_symbol", "").strip().upper()
     company_name = body.get("company_name", "").strip()
     grant_date = body.get("grant_date", "")
@@ -9949,18 +10548,35 @@ async def create_stock_option(request: Request):
 
     if not company_symbol or not grant_date or not total_options or not strike_price:
         return {"success": False, "error": "Company symbol, grant date, total options, and strike price are required"}
+    if user.get("email") != EMPLOYEE_EQUITY_OWNER_EMAIL and is_restricted_employee_equity_row(company_symbol, company_name):
+        return {"success": False, "error": "Not authorized to modify this employee equity data"}
 
     try:
+        placeholder = "%s" if USE_POSTGRES else "?"
         with get_db() as conn:
-            cursor = conn.execute("""
-                INSERT INTO stock_options
-                (user_id, company_symbol, company_name, grant_date, total_options, strike_price,
-                 expiration_date, cliff_months, vesting_months, vesting_frequency, tax_treatment, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (user_id, company_symbol, company_name, grant_date, int(total_options),
-                  float(strike_price), expiration_date or None, int(cliff_months), int(vesting_months),
-                  vesting_frequency, tax_treatment, notes))
-            option_id = cursor.lastrowid
+            if USE_POSTGRES:
+                cursor = conn.execute(f"""
+                    INSERT INTO stock_options
+                    (user_id, company_symbol, company_name, grant_date, total_options, strike_price,
+                     expiration_date, cliff_months, vesting_months, vesting_frequency, tax_treatment, notes)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                            {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                    RETURNING id
+                """, (user_id, company_symbol, company_name, grant_date, int(total_options),
+                      float(strike_price), expiration_date or None, int(cliff_months), int(vesting_months),
+                      vesting_frequency, tax_treatment, notes))
+                option_id = cursor.fetchone()["id"]
+            else:
+                cursor = conn.execute(f"""
+                    INSERT INTO stock_options
+                    (user_id, company_symbol, company_name, grant_date, total_options, strike_price,
+                     expiration_date, cliff_months, vesting_months, vesting_frequency, tax_treatment, notes)
+                    VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder},
+                            {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                """, (user_id, company_symbol, company_name, grant_date, int(total_options),
+                      float(strike_price), expiration_date or None, int(cliff_months), int(vesting_months),
+                      vesting_frequency, tax_treatment, notes))
+                option_id = cursor.lastrowid
             conn.commit()
 
         return {"success": True, "id": option_id, "message": f"Stock option for {company_symbol} created"}
@@ -9969,9 +10585,11 @@ async def create_stock_option(request: Request):
 
 
 @app.put("/api/options/{option_id}")
-async def update_stock_option(option_id: int, request: Request):
+async def update_stock_option(option_id: int, request: Request, user: dict = Depends(require_auth)):
     """Update a stock option grant."""
     body = await request.json()
+    owner_id = get_employee_equity_owner_id(user)
+    placeholder = "%s" if USE_POSTGRES else "?"
 
     updates = []
     params = []
@@ -9982,7 +10600,7 @@ async def update_stock_option(option_id: int, request: Request):
 
     for field in fields:
         if field in body:
-            updates.append(f"{field} = ?")
+            updates.append(f"{field} = {placeholder}")
             value = body[field]
             if field == "company_symbol" and value:
                 value = value.strip().upper()
@@ -9995,11 +10613,25 @@ async def update_stock_option(option_id: int, request: Request):
     if not updates:
         return {"success": False, "error": "No updates provided"}
 
-    params.append(option_id)
+    if user.get("email") != EMPLOYEE_EQUITY_OWNER_EMAIL:
+        if is_restricted_employee_equity_row(body.get("company_symbol"), body.get("company_name")):
+            return {"success": False, "error": "Not authorized to modify this employee equity data"}
+        with get_db() as conn:
+            row = conn.execute(
+                f"SELECT company_symbol, company_name FROM stock_options WHERE id = {placeholder} AND user_id = {placeholder}",
+                (option_id, owner_id)
+            ).fetchone()
+        if row and is_restricted_employee_equity_row(row["company_symbol"], row["company_name"]):
+            return {"success": False, "error": "Not authorized to modify this employee equity data"}
+
+    params.extend([option_id, owner_id])
 
     try:
         with get_db() as conn:
-            conn.execute(f"UPDATE stock_options SET {', '.join(updates)} WHERE id = ?", params)
+            conn.execute(
+                f"UPDATE stock_options SET {', '.join(updates)} WHERE id = {placeholder} AND user_id = {placeholder}",
+                tuple(params)
+            )
             conn.commit()
         return {"success": True}
     except Exception as e:
@@ -10007,11 +10639,24 @@ async def update_stock_option(option_id: int, request: Request):
 
 
 @app.delete("/api/options/{option_id}")
-async def delete_stock_option(option_id: int):
+async def delete_stock_option(option_id: int, user: dict = Depends(require_auth)):
     """Delete a stock option grant."""
+    owner_id = get_employee_equity_owner_id(user)
+    placeholder = "%s" if USE_POSTGRES else "?"
+    if user.get("email") != EMPLOYEE_EQUITY_OWNER_EMAIL:
+        with get_db() as conn:
+            row = conn.execute(
+                f"SELECT company_symbol, company_name FROM stock_options WHERE id = {placeholder} AND user_id = {placeholder}",
+                (option_id, owner_id)
+            ).fetchone()
+        if row and is_restricted_employee_equity_row(row["company_symbol"], row["company_name"]):
+            return {"success": False, "error": "Not authorized to delete this employee equity data"}
     try:
         with get_db() as conn:
-            conn.execute("DELETE FROM stock_options WHERE id = ?", (option_id,))
+            conn.execute(
+                f"DELETE FROM stock_options WHERE id = {placeholder} AND user_id = {placeholder}",
+                (option_id, owner_id)
+            )
             conn.commit()
         return {"success": True}
     except Exception as e:
@@ -10156,16 +10801,13 @@ async def get_opportunity_analysis(symbol: str):
 
 
 @app.post("/api/opportunity/portfolio")
-async def get_opportunity_portfolio(request: Request):
+async def get_opportunity_portfolio(request: Request, user: dict = Depends(require_auth)):
     """Batch analyze entire portfolio via Opportunity Analyzer."""
-    user = get_current_user(request)
-    if not user:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-
     try:
+        placeholder = "%s" if USE_POSTGRES else "?"
         # Get all unique symbols from user's portfolio
         with get_db() as conn:
-            cursor = conn.execute("SELECT DISTINCT symbol FROM portfolio WHERE user_id = ?", (user["id"],))
+            cursor = conn.execute(f"SELECT DISTINCT symbol FROM portfolio WHERE user_id = {placeholder}", (user["id"],))
             symbols = [row["symbol"] for row in cursor.fetchall()]
 
             if not symbols:
@@ -10173,7 +10815,7 @@ async def get_opportunity_portfolio(request: Request):
 
             # Get holdings data for enrichment
             cursor2 = conn.execute(
-                "SELECT symbol, SUM(quantity) as total_qty, SUM(quantity * purchase_price) as total_cost FROM portfolio WHERE user_id = ? GROUP BY symbol",
+                f"SELECT symbol, SUM(quantity) as total_qty, SUM(quantity * purchase_price) as total_cost FROM portfolio WHERE user_id = {placeholder} GROUP BY symbol",
                 (user["id"],)
             )
             holdings_map = {}
@@ -10287,46 +10929,51 @@ async def get_intraday_chart(symbol: str):
 
 @app.get("/api/market-indices")
 async def get_market_indices():
-    """Fetch market indices using ETF proxies via direct Yahoo API + Opportunity Analyzer benchmarks."""
+    """Fetch actual market index values via Yahoo Finance chart API."""
     import time as _time
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    etf_map = {
-        "SPY": "S&P 500",
-        "QQQ": "NASDAQ",
-        "DIA": "Dow Jones",
-        "IWM": "Russell 2000"
-    }
+    # Use actual Yahoo Finance index symbols
+    index_map = [
+        {"symbol": "^GSPC", "name": "S&P 500", "display": "SPX"},
+        {"symbol": "^IXIC", "name": "NASDAQ", "display": "COMP"},
+        {"symbol": "^DJI",  "name": "Dow Jones", "display": "DJI"},
+        {"symbol": "^RUT",  "name": "Russell 2000", "display": "RUT"},
+    ]
 
-    def fetch_etf_data(symbol, name):
+    def fetch_index_data(entry):
+        symbol = entry["symbol"]
+        name = entry["name"]
+        display = entry["display"]
         try:
             timestamp = int(_time.time())
-            # Fetch quote
-            quote_url = f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=5m&range=1d&_={timestamp}'
+            # URL-encode the ^ character
+            encoded_symbol = symbol.replace("^", "%5E")
+            quote_url = f'https://query1.finance.yahoo.com/v8/finance/chart/{encoded_symbol}?interval=5m&range=1d&_={timestamp}'
             headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Cache-Control': 'no-cache'}
             resp = requests.get(quote_url, headers=headers, timeout=10)
             if resp.status_code != 200:
-                return {"symbol": symbol, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
+                print(f"[Indices] Yahoo returned {resp.status_code} for {symbol}")
+                return {"symbol": display, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
 
             data = resp.json()
             result = data.get('chart', {}).get('result', [])
             if not result:
-                return {"symbol": symbol, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
+                return {"symbol": display, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
 
             meta = result[0].get('meta', {})
             current_price = meta.get('regularMarketPrice', 0)
             prev_close = meta.get('chartPreviousClose') or meta.get('previousClose', current_price)
 
             # Get intraday prices
-            timestamps_list = result[0].get('timestamp', [])
             closes = result[0].get('indicators', {}).get('quote', [{}])[0].get('close', [])
-            prices = [round(float(c), 2) for i, c in enumerate(closes) if c is not None]
+            prices = [round(float(c), 2) for c in closes if c is not None]
 
             change = current_price - prev_close if current_price and prev_close else 0
             change_pct = (change / prev_close * 100) if prev_close else 0
 
             return {
-                "symbol": symbol,
+                "symbol": display,
                 "name": name,
                 "price": round(current_price, 2),
                 "change": round(change, 2),
@@ -10335,17 +10982,17 @@ async def get_market_indices():
             }
         except Exception as e:
             print(f"[Indices] Error fetching {symbol}: {e}")
-            return {"symbol": symbol, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
+            return {"symbol": display, "name": name, "price": 0, "change": 0, "change_pct": 0, "prices": []}
 
     results = []
     try:
         with ThreadPoolExecutor(max_workers=4) as executor:
-            futures = {executor.submit(fetch_etf_data, sym, name): (sym, name) for sym, name in etf_map.items()}
+            futures = {executor.submit(fetch_index_data, entry): entry for entry in index_map}
             for future in as_completed(futures):
                 results.append(future.result())
 
         # Sort in the original order
-        order = list(etf_map.keys())
+        order = [e["display"] for e in index_map]
         results.sort(key=lambda x: order.index(x['symbol']) if x['symbol'] in order else 99)
     except Exception as e:
         print(f"[Indices] Error: {e}")

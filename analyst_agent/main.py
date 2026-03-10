@@ -746,6 +746,22 @@ async def analyze_stock_get(ticker: str):
 
                 const eventSource = new EventSource(window.location.origin + '/api/analyst/analyze/{ticker}/stream');
 
+                // Notify parent window (for comparison modal tracking)
+                function notifyParent(status, detail) {{
+                    try {{
+                        if (window.parent !== window) {{
+                            window.parent.postMessage({{
+                                action: 'analystStatus',
+                                ticker: ticker,
+                                status: status,
+                                detail: detail || ''
+                            }}, '*');
+                        }}
+                    }} catch(e) {{}}
+                }}
+
+                notifyParent('loading', 'Connecting to AI analyst...');
+
                 eventSource.onmessage = function(event) {{
                     try {{
                         const data = JSON.parse(event.data);
@@ -753,6 +769,7 @@ async def analyze_stock_get(ticker: str):
                         if (data.type === 'connected') {{
                             updateLastLogEntry('found', 'Connected to AI analyst');
                             addLogEntry('processing', 'Starting fiscal year analysis...', true);
+                            notifyParent('analyzing', 'Connected — analysis started');
                         }}
                         else if (data.type === 'search') {{
                             searchCount++;
@@ -767,19 +784,23 @@ async def analyze_stock_get(ticker: str):
                         else if (data.type === 'processing') {{
                             addLogEntry('processing', data.message, true);
                             updateStatus('Processing...', data.detail || 'Analyzing extracted data');
+                            notifyParent('analyzing', data.message);
                         }}
                         else if (data.type === 'complete') {{
                             updateLastLogEntry('complete', data.message || 'Analysis complete!');
                             updateStatus('Complete!', 'Loading results...');
+                            notifyParent('complete', 'Analysis complete');
                         }}
                         else if (data.type === 'result') {{
                             eventSource.close();
                             document.getElementById('loadingContainer').style.display = 'none';
                             document.getElementById('resultContainer').innerHTML = data.html;
+                            notifyParent('done', 'Results loaded');
                         }}
                         else if (data.type === 'error') {{
                             eventSource.close();
                             showError(data.message);
+                            notifyParent('error', data.message);
                         }}
                     }} catch (e) {{
                         console.error('Parse error:', e);
@@ -789,6 +810,7 @@ async def analyze_stock_get(ticker: str):
                 eventSource.onerror = function(err) {{
                     console.error('SSE error:', err);
                     eventSource.close();
+                    notifyParent('fallback', 'SSE failed, trying alternate method...');
                     // Fallback to regular fetch if SSE fails
                     fetchAnalysisFallback();
                 }};
@@ -807,6 +829,7 @@ async def analyze_stock_get(ticker: str):
                         const html = await response.text();
                         document.getElementById('loadingContainer').style.display = 'none';
                         document.getElementById('resultContainer').innerHTML = html;
+                        notifyParent('done', 'Results loaded');
                     }} else {{
                         const error = await response.text();
                         showError(error || 'Analysis request failed');
@@ -820,6 +843,7 @@ async def analyze_stock_get(ticker: str):
                 document.getElementById('loadingContainer').style.display = 'none';
                 document.getElementById('errorContainer').style.display = 'block';
                 document.getElementById('errorMessage').textContent = message;
+                notifyParent('error', message);
             }}
 
             // Start fetching immediately
@@ -920,11 +944,28 @@ async def analyze_stock_stream(ticker: str):
             ]
 
             msg_index = 0
+            heartbeat_count = 0
+            heartbeat_messages = [
+                "AI model is generating analysis...",
+                "Evaluating financial metrics...",
+                "Reviewing earnings data...",
+                "Assessing growth trajectory...",
+                "Analyzing competitive position...",
+                "Building investment thesis...",
+                "Compiling final report...",
+                "Still working on analysis...",
+            ]
             while not analysis_future.done():
                 if msg_index < len(progress_messages):
                     msg_type, msg_text, msg_detail = progress_messages[msg_index]
                     yield sse_message({"type": msg_type, "message": msg_text, "detail": msg_detail})
                     msg_index += 1
+                else:
+                    # Keep sending heartbeat messages so the UI doesn't appear frozen
+                    hb_text = heartbeat_messages[heartbeat_count % len(heartbeat_messages)]
+                    elapsed = (msg_index + heartbeat_count) * 6
+                    yield sse_message({"type": "processing", "message": hb_text, "detail": f"Elapsed: {elapsed}s — this typically takes 1-2 minutes"})
+                    heartbeat_count += 1
                 await asyncio.sleep(6)  # Wait 6 seconds between messages
 
             # Get the result
