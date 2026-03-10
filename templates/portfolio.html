@@ -4455,9 +4455,6 @@
                         <td class="${h.dividend_yield > 0 ? 'text-up' : 'text-muted'}">${h.dividend_yield !== null && h.dividend_yield > 0 ? h.dividend_yield.toFixed(1) + '%' : '-'}</td>
                         <td class="actions-cell">
                             <button class="btn-add-lot" onclick="event.stopPropagation(); openAddLotModal(${h.id}, '${h.symbol}')" title="Add shares">+</button>
-                            <button class="btn-expand-analysis" onclick="toggleOpportunityRow('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Opportunity Analyzer">
-                                Analyze
-                            </button>
                             <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
                             <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
                         </td>
@@ -6122,9 +6119,6 @@
                                 <td id="ah-${h.symbol}" style="text-align:center; font-size:10px; color: var(--text-muted);">-</td>
                                 <td class="actions-cell">
                                     <button class="btn-add-lot" onclick="openAddLotModal(${h.id}, '${h.symbol}')" title="Add shares">+</button>
-                                    <button class="btn-expand-analysis" onclick="toggleOpportunityRow('${h.symbol}', ${h.id})" id="expand-btn-${h.id}" title="Opportunity Analyzer">
-                                        Analyze
-                                    </button>
                                     <button class="btn-icon" onclick="openEditModal(${h.id}, '${h.symbol}', ${h.quantity}, ${h.purchase_price || 'null'}, ${h.category_id || 'null'}, ${h.custom_dividend_yield || 'null'}, ${h.tax_exempt ? 'true' : 'false'})">&#9998;</button>
                                     <button class="btn-icon delete" onclick="deleteHolding(${h.id})">&#10005;</button>
                                 </td>
