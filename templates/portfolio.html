@@ -2299,6 +2299,184 @@
         @media (max-width: 480px) {
             .stats-grid { grid-template-columns: 1fr; }
         }
+
+        /* AI Chat Panel */
+        .ai-chat-btn {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: linear-gradient(135deg, #7C5CFF, #6B4FD8);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            padding: 14px 22px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            z-index: 1500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 20px rgba(124, 92, 255, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .ai-chat-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 28px rgba(124, 92, 255, 0.5); }
+        .ai-chat-btn svg { width: 18px; height: 18px; }
+        .ai-chat-panel {
+            position: fixed;
+            bottom: 80px;
+            right: 24px;
+            width: 420px;
+            max-height: calc(100vh - 120px);
+            background: var(--bg-base, #0d1117);
+            border: 1px solid var(--border-default, #30363d);
+            border-radius: 16px;
+            z-index: 1600;
+            display: none;
+            flex-direction: column;
+            box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+        .ai-chat-panel.open { display: flex; }
+        .ai-chat-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-subtle, #21262d);
+            background: var(--bg-surface, #161b22);
+            flex-shrink: 0;
+        }
+        .ai-chat-header h3 { margin: 0; font-size: 15px; color: var(--text-primary, #e6edf3); flex: 1; }
+        .ai-experimental-badge {
+            background: rgba(234, 179, 8, 0.15);
+            color: #eab308;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .ai-chat-close {
+            background: none;
+            border: none;
+            color: var(--text-muted, #8b949e);
+            font-size: 20px;
+            cursor: pointer;
+            padding: 4px;
+            line-height: 1;
+        }
+        .ai-chat-close:hover { color: var(--text-primary, #e6edf3); }
+        .ai-chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-height: 200px;
+            max-height: 50vh;
+        }
+        .ai-msg {
+            max-width: 88%;
+            padding: 10px 14px;
+            border-radius: 12px;
+            font-size: 13px;
+            line-height: 1.55;
+            word-wrap: break-word;
+        }
+        .ai-msg p { margin: 0 0 8px 0; }
+        .ai-msg p:last-child { margin-bottom: 0; }
+        .ai-msg ul, .ai-msg ol { margin: 4px 0; padding-left: 18px; }
+        .ai-msg li { margin: 2px 0; }
+        .ai-msg strong { color: #e6edf3; }
+        .ai-msg-bot {
+            align-self: flex-start;
+            background: var(--bg-surface, #161b22);
+            color: var(--text-secondary, #c9d1d9);
+            border: 1px solid var(--border-subtle, #21262d);
+        }
+        .ai-msg-user {
+            align-self: flex-end;
+            background: #7C5CFF;
+            color: white;
+        }
+        .ai-msg-loading {
+            align-self: flex-start;
+            background: var(--bg-surface, #161b22);
+            border: 1px solid var(--border-subtle, #21262d);
+            color: var(--text-muted, #8b949e);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .ai-msg-loading .dot-pulse { display: flex; gap: 4px; }
+        .ai-msg-loading .dot-pulse span {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: var(--text-muted, #8b949e);
+            animation: dotPulse 1.4s infinite;
+        }
+        .ai-msg-loading .dot-pulse span:nth-child(2) { animation-delay: 0.2s; }
+        .ai-msg-loading .dot-pulse span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes dotPulse {
+            0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
+            40% { opacity: 1; transform: scale(1); }
+        }
+        .ai-suggestions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            padding: 0 16px 12px;
+            flex-shrink: 0;
+        }
+        .ai-chip {
+            background: var(--bg-surface, #161b22);
+            border: 1px solid var(--border-subtle, #21262d);
+            color: var(--text-secondary, #c9d1d9);
+            font-size: 11px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+        }
+        .ai-chip:hover { border-color: #7C5CFF; background: rgba(124, 92, 255, 0.1); }
+        .ai-chat-input-bar {
+            display: flex;
+            gap: 8px;
+            padding: 12px 16px;
+            border-top: 1px solid var(--border-subtle, #21262d);
+            background: var(--bg-surface, #161b22);
+            flex-shrink: 0;
+        }
+        .ai-chat-input-bar input {
+            flex: 1;
+            background: var(--bg-base, #0d1117);
+            border: 1px solid var(--border-default, #30363d);
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: var(--text-primary, #e6edf3);
+            font-size: 13px;
+            outline: none;
+        }
+        .ai-chat-input-bar input:focus { border-color: #7C5CFF; }
+        .ai-chat-input-bar input::placeholder { color: var(--text-muted, #8b949e); }
+        .ai-chat-send {
+            background: #7C5CFF;
+            border: none;
+            border-radius: 10px;
+            padding: 0 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            color: white;
+        }
+        .ai-chat-send:disabled { opacity: 0.4; cursor: not-allowed; }
+        .ai-chat-send svg { width: 18px; height: 18px; }
+        @media (max-width: 768px) {
+            .ai-chat-btn { bottom: calc(70px + 16px); right: 16px; padding: 12px 18px; font-size: 13px; }
+            .ai-chat-panel { width: calc(100vw - 32px); right: 16px; bottom: calc(70px + 60px); }
+        }
     </style>
 </head>
 <body>
@@ -3222,7 +3400,144 @@
     <!-- Stock Details Hover Popup -->
     <div id="stockDetailsPopup" class="stock-details-popup"></div>
 
+    <!-- AI Chat Button -->
+    <button class="ai-chat-btn" id="aiChatBtn" onclick="toggleAIChat()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        Ask AI
+    </button>
+
+    <!-- AI Chat Panel -->
+    <div class="ai-chat-panel" id="aiChatPanel">
+        <div class="ai-chat-header">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C5CFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <h3>Ask About My Portfolio</h3>
+            <span class="ai-experimental-badge">Experimental</span>
+            <button class="ai-chat-close" onclick="toggleAIChat()">&times;</button>
+        </div>
+        <div class="ai-chat-messages" id="aiChatMessages">
+            <div class="ai-msg ai-msg-bot">Hi! I can answer questions about your portfolio, holdings, dividends, gains, and more. Try asking something below.</div>
+        </div>
+        <div class="ai-suggestions" id="aiSuggestions">
+            <button class="ai-chip" onclick="sendAIChip(this)">How many stocks are in profit?</button>
+            <button class="ai-chip" onclick="sendAIChip(this)">What are my total annual dividends?</button>
+            <button class="ai-chip" onclick="sendAIChip(this)">What's my biggest position?</button>
+            <button class="ai-chip" onclick="sendAIChip(this)">Summarize my portfolio</button>
+        </div>
+        <div class="ai-chat-input-bar">
+            <input type="text" id="aiChatInput" placeholder="Ask anything about your portfolio..." onkeydown="if(event.key==='Enter')sendAIQuestion()">
+            <button class="ai-chat-send" id="aiChatSend" onclick="sendAIQuestion()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </button>
+        </div>
+    </div>
+
     <script>
+        // ============== AI CHAT ==============
+        var aiChatOpen = false;
+
+        function toggleAIChat() {
+            var panel = document.getElementById('aiChatPanel');
+            aiChatOpen = !aiChatOpen;
+            if (aiChatOpen) {
+                panel.classList.add('open');
+                document.getElementById('aiChatInput').focus();
+            } else {
+                panel.classList.remove('open');
+            }
+        }
+
+        function sendAIChip(btn) {
+            var question = btn.textContent.trim();
+            document.getElementById('aiSuggestions').style.display = 'none';
+            sendAIQuestionText(question);
+        }
+
+        function sendAIQuestion() {
+            var input = document.getElementById('aiChatInput');
+            var question = input.value.trim();
+            if (!question) return;
+            input.value = '';
+            document.getElementById('aiSuggestions').style.display = 'none';
+            sendAIQuestionText(question);
+        }
+
+        function sendAIQuestionText(question) {
+            var messages = document.getElementById('aiChatMessages');
+            var sendBtn = document.getElementById('aiChatSend');
+            var input = document.getElementById('aiChatInput');
+
+            // Add user message
+            var userMsg = document.createElement('div');
+            userMsg.className = 'ai-msg ai-msg-user';
+            userMsg.textContent = question;
+            messages.appendChild(userMsg);
+
+            // Add loading
+            var loadingMsg = document.createElement('div');
+            loadingMsg.className = 'ai-msg ai-msg-loading';
+            loadingMsg.innerHTML = '<div class="dot-pulse"><span></span><span></span><span></span></div> Thinking...';
+            messages.appendChild(loadingMsg);
+            messages.scrollTop = messages.scrollHeight;
+
+            sendBtn.disabled = true;
+            input.disabled = true;
+
+            fetch('/api/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ question: question })
+            })
+            .then(function(resp) { return resp.json(); })
+            .then(function(data) {
+                messages.removeChild(loadingMsg);
+                var botMsg = document.createElement('div');
+                botMsg.className = 'ai-msg ai-msg-bot';
+                if (data.error) {
+                    botMsg.textContent = 'Error: ' + data.error;
+                    botMsg.style.color = '#f85149';
+                } else {
+                    botMsg.innerHTML = formatAIResponse(data.answer || 'No response received.');
+                }
+                messages.appendChild(botMsg);
+                messages.scrollTop = messages.scrollHeight;
+            })
+            .catch(function(err) {
+                messages.removeChild(loadingMsg);
+                var errMsg = document.createElement('div');
+                errMsg.className = 'ai-msg ai-msg-bot';
+                errMsg.textContent = 'Failed to reach AI service. Please try again.';
+                errMsg.style.color = '#f85149';
+                messages.appendChild(errMsg);
+                messages.scrollTop = messages.scrollHeight;
+            })
+            .finally(function() {
+                sendBtn.disabled = false;
+                input.disabled = false;
+                input.focus();
+            });
+        }
+
+        function formatAIResponse(text) {
+            // Simple markdown: bold, lists, line breaks
+            var html = text
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                .replace(/^\* (.+)$/gm, '<li>$1</li>')
+                .replace(/^- (.+)$/gm, '<li>$1</li>')
+                .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
+                .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
+                .replace(/\n\n/g, '</p><p>')
+                .replace(/\n/g, '<br>');
+            // Wrap consecutive <li> in <ul>
+            html = html.replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, function(match) {
+                if (!match.startsWith('<ul>')) return '<ul>' + match + '</ul>';
+                return match;
+            });
+            return '<p>' + html + '</p>';
+        }
+
+        // ============== ORIGINAL CODE ==============
         function toggleAddStock() {
             const header = document.querySelector('.collapsible-header');
             const content = document.getElementById('addStockContent');

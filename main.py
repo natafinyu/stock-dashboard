@@ -9699,80 +9699,79 @@ Keep insights concise but specific. Reference actual numbers from the portfolio.
 
 
 @app.post("/api/ask")
-async def ask_about_finances(request: Request, user_id: int = DEFAULT_USER_ID):
+async def ask_about_finances(request: Request, user: dict = Depends(require_auth)):
     """Answer user questions about their financial data using Claude."""
     import anthropic
 
     if not ANTHROPIC_API_KEY:
         return {"error": "Anthropic API key not configured", "answer": None}
 
+    user_id = user["id"]
     body = await request.json()
     question = body.get("question", "").strip()
 
     if not question:
         return {"error": "No question provided", "answer": None}
 
+    placeholder = "%s" if USE_POSTGRES else "?"
+    is_active_check = "is_active = TRUE" if USE_POSTGRES else "is_active = 1"
+
     # Gather all portfolio data for context
     with get_db() as conn:
-        # Get portfolio holdings
-        holdings = conn.execute("""
+        holdings = conn.execute(f"""
             SELECT p.symbol, p.name, p.quantity, p.purchase_price,
+                   p.custom_dividend_yield, p.tax_exempt,
                    c.name as category_name
             FROM portfolio p
             LEFT JOIN portfolio_categories c ON p.category_id = c.id
-            WHERE p.user_id = ?
+            WHERE p.user_id = {placeholder}
         """, (user_id,)).fetchall()
 
-        # Get real estate
-        real_estate = conn.execute("""
+        real_estate = conn.execute(f"""
             SELECT name, property_type, purchase_price, current_value
-            FROM real_estate WHERE user_id = ?
+            FROM real_estate WHERE user_id = {placeholder}
         """, (user_id,)).fetchall()
 
-        # Get liabilities
-        liabilities = conn.execute("""
-            SELECT name, liability_type, current_balance, interest_rate, monthly_payment,
-                   linked_asset_type, linked_asset_id
-            FROM liabilities WHERE user_id = ?
+        liabilities = conn.execute(f"""
+            SELECT name, liability_type, current_balance, interest_rate, monthly_payment
+            FROM liabilities WHERE user_id = {placeholder}
         """, (user_id,)).fetchall()
 
-        # Get income sources
-        income_sources = conn.execute("""
+        income_sources = conn.execute(f"""
             SELECT name, income_type, amount, frequency
-            FROM income_sources WHERE user_id = ? AND is_active = 1
+            FROM income_sources WHERE user_id = {placeholder} AND {is_active_check}
         """, (user_id,)).fetchall()
 
-    # Build portfolio summary with current prices
+    # Get cached quotes and market data for speed
+    symbols = [h["symbol"] for h in holdings]
+    cached_quotes = get_cached_quotes(symbols) if symbols else {}
+    cached_market = get_cached_market_data(symbols) if symbols else {}
+    cached_divs = get_cached_dividends(symbols, fetch_missing=False) if symbols else {}
+
     portfolio_summary = {
         "holdings": [],
         "real_estate": [],
         "liabilities": [],
         "income_sources": [],
-        "totals": {
-            "stocks_value": 0,
-            "crypto_value": 0,
-            "real_estate_value": 0,
-            "liabilities_total": 0,
-            "monthly_income": 0
-        }
+        "totals": {"stocks_value": 0, "crypto_value": 0, "real_estate_value": 0, "liabilities_total": 0, "monthly_income": 0}
     }
 
-    # Process holdings with current prices
     for h in holdings:
-        quote = fetch_quote(h["symbol"])
-        current_price = quote["price"] if quote else 0
+        sym = h["symbol"]
+        quote = cached_quotes.get(sym, {})
+        mkt = cached_market.get(sym, {})
+        current_price = quote.get("price", 0) or 0
         market_value = current_price * h["quantity"]
         cost_basis = (h["purchase_price"] or 0) * h["quantity"]
         gain_loss = market_value - cost_basis
         gain_pct = (gain_loss / cost_basis * 100) if cost_basis > 0 else 0
+        is_crypto = sym.endswith("-USD")
 
-        is_crypto = h["symbol"].endswith("-USD")
-
-        # Get analyst recommendation
-        rec = fetch_analyst_recommendation(h["symbol"])
+        div_yield = h["custom_dividend_yield"] or cached_divs.get(sym, {}).get("dividend_yield") or 0
+        annual_dividend = market_value * (div_yield / 100) if div_yield else 0
 
         portfolio_summary["holdings"].append({
-            "symbol": h["symbol"],
+            "symbol": sym,
             "name": h["name"],
             "quantity": h["quantity"],
             "current_price": round(current_price, 2),
@@ -9781,7 +9780,12 @@ async def ask_about_finances(request: Request, user_id: int = DEFAULT_USER_ID):
             "gain_loss": round(gain_loss, 2),
             "gain_pct": round(gain_pct, 2),
             "category": h["category_name"] or "Uncategorized",
-            "analyst_rating": rec["rating"] if rec else None
+            "sector": mkt.get("sector", ""),
+            "industry": mkt.get("industry", ""),
+            "dividend_yield_pct": round(div_yield, 2) if div_yield else 0,
+            "annual_dividend": round(annual_dividend, 2),
+            "tax_exempt": bool(h["tax_exempt"]),
+            "is_crypto": is_crypto
         })
 
         if is_crypto:
@@ -9789,87 +9793,70 @@ async def ask_about_finances(request: Request, user_id: int = DEFAULT_USER_ID):
         else:
             portfolio_summary["totals"]["stocks_value"] += market_value
 
-    # Process real estate
-    for re in real_estate:
+    for re_item in real_estate:
         portfolio_summary["real_estate"].append({
-            "name": re["name"],
-            "type": re["property_type"],
-            "purchase_price": re["purchase_price"],
-            "current_value": re["current_value"]
+            "name": re_item["name"], "type": re_item["property_type"],
+            "purchase_price": re_item["purchase_price"], "current_value": re_item["current_value"]
         })
-        portfolio_summary["totals"]["real_estate_value"] += re["current_value"] or 0
+        portfolio_summary["totals"]["real_estate_value"] += re_item["current_value"] or 0
 
-    # Process liabilities
-    for l in liabilities:
+    for li in liabilities:
         portfolio_summary["liabilities"].append({
-            "name": l["name"],
-            "type": l["liability_type"],
-            "balance": l["current_balance"],
-            "interest_rate": l["interest_rate"],
-            "monthly_payment": l["monthly_payment"]
+            "name": li["name"], "type": li["liability_type"],
+            "balance": li["current_balance"], "interest_rate": li["interest_rate"],
+            "monthly_payment": li["monthly_payment"]
         })
-        portfolio_summary["totals"]["liabilities_total"] += l["current_balance"] or 0
+        portfolio_summary["totals"]["liabilities_total"] += li["current_balance"] or 0
 
-    # Process income
     freq_multipliers = {"weekly": 4.33, "bi_weekly": 2.17, "monthly": 1, "quarterly": 0.33, "annually": 0.083}
     for inc in income_sources:
         multiplier = freq_multipliers.get(inc["frequency"], 1)
         monthly = inc["amount"] * multiplier
         portfolio_summary["income_sources"].append({
-            "name": inc["name"],
-            "type": inc["income_type"],
-            "monthly_amount": round(monthly, 2)
+            "name": inc["name"], "type": inc["income_type"], "monthly_amount": round(monthly, 2)
         })
         portfolio_summary["totals"]["monthly_income"] += monthly
 
-    # Calculate net worth
     total_assets = (portfolio_summary["totals"]["stocks_value"] +
                    portfolio_summary["totals"]["crypto_value"] +
                    portfolio_summary["totals"]["real_estate_value"])
     portfolio_summary["totals"]["net_worth"] = round(total_assets - portfolio_summary["totals"]["liabilities_total"], 2)
 
-    # Generate answer with Claude
     try:
         client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 
-        prompt = f"""You are a helpful financial assistant for a wealth management app called wealthOS.
-The user is asking a question about their personal financial data. Answer based on the data provided.
+        prompt = f"""You are a financial assistant for wealthOS, a wealth management platform.
+The user is asking about their personal portfolio. Answer using ONLY the data provided below.
 
-USER'S FINANCIAL DATA:
+PORTFOLIO DATA:
 {json.dumps(portfolio_summary, indent=2)}
 
-USER'S QUESTION: {question}
+USER QUESTION: {question}
 
-Guidelines:
-- Be concise and direct (2-4 sentences for simple questions, more for complex analysis)
-- Reference specific numbers from their data
-- If asked about recommendations, be balanced and mention this is not financial advice
-- Use plain language, avoid jargon
-- If the data doesn't contain information to answer the question, say so
-- Format currency as $X,XXX.XX
-- For percentages, use one decimal place
+Rules:
+- Answer concisely and directly. Use short paragraphs.
+- Reference specific numbers, symbols, and names from the data.
+- Format currency as $X,XXX.XX. Percentages with 1 decimal place.
+- If the data doesn't have enough info to answer, say so clearly.
+- For Israeli stocks (symbols ending in .TA), treat them as Tel Aviv Stock Exchange holdings.
+- Crypto holdings have symbols ending in -USD.
+- Use markdown for formatting (bold, lists, etc.) when helpful.
+- This is not financial advice — if asked for recommendations, mention this.
+- Do NOT make up data that isn't in the portfolio.
 
-Answer the question:"""
+Answer:"""
 
         message = client.messages.create(
             model="claude-sonnet-4-20250514",
-            max_tokens=500,
-            messages=[
-                {"role": "user", "content": prompt}
-            ]
+            max_tokens=1000,
+            messages=[{"role": "user", "content": prompt}]
         )
 
-        answer = message.content[0].text
+        return {"answer": message.content[0].text, "question": question}
 
-        return {
-            "answer": answer,
-            "question": question
-        }
-
-    except anthropic.APIError as e:
-        return {"error": f"Claude API error: {str(e)}", "answer": None}
     except Exception as e:
-        return {"error": f"Error generating answer: {str(e)}", "answer": None}
+        print(f"AI Ask error: {e}")
+        return {"error": f"Failed to generate answer: {str(e)}", "answer": None}
 
 
 # ============== ANALYSIS HISTORY (Page State) ==============
