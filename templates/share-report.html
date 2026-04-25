@@ -1,0 +1,126 @@
+{% if not_found %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report not found · wealthOS</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <style>
+        body { background: var(--bg-base); color: var(--text-primary); margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; font-family: var(--font-sans, 'Inter', sans-serif); }
+        .empty { max-width: 480px; text-align: center; padding: var(--space-8); }
+        .empty h1 { font-size: var(--text-2xl); margin: 0 0 var(--space-3); }
+        .empty p { color: var(--text-muted); margin: 0 0 var(--space-6); }
+        .empty a { color: var(--accent, #7C5CFF); text-decoration: none; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="empty">
+        <h1>Report not available</h1>
+        <p>This shared report was not found, or its owner has revoked the link.</p>
+        <a href="/">Go to wealthOS</a>
+    </div>
+</body>
+</html>
+{% else %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ entry.title }}{% if entry.related_symbol %} · {{ entry.related_symbol }}{% endif %} · wealthOS</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/static/styles/design-system.css">
+    <meta property="og:title" content="{{ entry.title }}">
+    <meta property="og:description" content="{{ author }}'s report{% if entry.related_symbol %} on {{ entry.related_symbol }}{% endif %} on wealthOS">
+    <meta property="og:type" content="article">
+    <style>
+        body { background: var(--bg-base); color: var(--text-primary); margin: 0; font-family: var(--font-sans, 'Inter', sans-serif); }
+        .share-shell { max-width: 760px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
+        .share-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-6); }
+        .brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; color: var(--text-primary); text-decoration: none; }
+        .brand-mark { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #7C5CFF 0%, #9B7CFF 100%); display: inline-block; }
+        .brand-name { font-size: var(--text-lg); }
+        .cta { background: var(--accent, #7C5CFF); color: white; padding: 8px 16px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: var(--text-sm); }
+        .report-card { background: var(--bg-elevated, #1a1a22); border: 1px solid var(--border-subtle, rgba(255,255,255,0.08)); border-radius: var(--radius-lg, 16px); padding: var(--space-6); }
+        .meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); font-size: var(--text-sm); color: var(--text-muted); }
+        .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--bg-hover, rgba(255,255,255,0.06)); color: var(--text-secondary); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+        .symbol-chip { background: rgba(124,92,255,0.12); color: #B7A3FF; }
+        .report-title { font-size: var(--text-2xl); font-weight: 700; margin: 0 0 var(--space-3); line-height: 1.2; }
+        .author { color: var(--text-secondary); font-size: var(--text-sm); margin-bottom: var(--space-6); }
+        .author strong { color: var(--text-primary); }
+        .section { margin-top: var(--space-5); }
+        .section-label { font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: var(--space-2); font-weight: 600; }
+        .section-body { font-size: var(--text-base); color: var(--text-primary); white-space: pre-wrap; line-height: 1.6; }
+        .panel { background: var(--bg-hover, rgba(255,255,255,0.04)); border-radius: var(--radius-md, 12px); padding: var(--space-4); margin-top: var(--space-3); }
+        .panel .section-label { margin-bottom: var(--space-1); }
+        .panel .section-body { font-size: var(--text-sm); color: var(--text-secondary); }
+        .footer { margin-top: var(--space-8); text-align: center; color: var(--text-muted); font-size: var(--text-xs); }
+        .footer a { color: var(--accent, #7C5CFF); text-decoration: none; }
+        @media (max-width: 600px) {
+            .share-shell { padding: var(--space-5) var(--space-4); }
+            .report-title { font-size: var(--text-xl); }
+        }
+    </style>
+</head>
+<body>
+    <div class="share-shell">
+        <div class="share-topbar">
+            <a class="brand" href="/">
+                <span class="brand-mark"></span>
+                <span class="brand-name">wealthOS</span>
+            </a>
+            <a class="cta" href="/signup">Get wealthOS</a>
+        </div>
+
+        <article class="report-card">
+            <div class="meta-row">
+                <span class="badge">{{ type_info.icon }} {{ type_info.name }}</span>
+                {% if entry.related_symbol %}
+                <span class="badge symbol-chip">{{ entry.related_symbol }}</span>
+                {% endif %}
+                {% if formatted_date %}
+                <span>{{ formatted_date }}</span>
+                {% endif %}
+            </div>
+
+            <h1 class="report-title">{{ entry.title }}</h1>
+            <div class="author">Shared by <strong>{{ author }}</strong></div>
+
+            {% if entry.content %}
+            <div class="section">
+                <div class="section-label">Overview</div>
+                <div class="section-body">{{ entry.content }}</div>
+            </div>
+            {% endif %}
+
+            {% if entry.decision_reasoning %}
+            <div class="panel">
+                <div class="section-label">Reasoning</div>
+                <div class="section-body">{{ entry.decision_reasoning }}</div>
+            </div>
+            {% endif %}
+
+            {% if entry.expected_outcome %}
+            <div class="panel">
+                <div class="section-label">Expected outcome</div>
+                <div class="section-body">{{ entry.expected_outcome }}</div>
+            </div>
+            {% endif %}
+
+            {% if entry.actual_outcome %}
+            <div class="panel">
+                <div class="section-label">Actual outcome</div>
+                <div class="section-body">{{ entry.actual_outcome }}</div>
+            </div>
+            {% endif %}
+        </article>
+
+        <div class="footer">
+            Shared via <a href="/">wealthOS</a> · Track investments, real estate, and income in one place.
+        </div>
+    </div>
+</body>
+</html>
+{% endif %}

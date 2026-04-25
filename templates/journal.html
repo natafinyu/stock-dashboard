@@ -370,12 +370,38 @@
                             <textarea class="form-textarea" id="editOutcome" rows="3" placeholder="What actually happened? Update this when you have results."></textarea>
                             <p style="font-size: var(--text-xs); color: var(--text-muted); margin-top: var(--space-1);">Record the real outcome to learn from your decisions.</p>
                         </div>
-                        <div style="display: flex; gap: var(--space-2); margin-top: var(--space-4);">
+                        <div style="display: flex; gap: var(--space-2); margin-top: var(--space-4); flex-wrap: wrap;">
                             <button type="button" class="btn btn-ghost" onclick="closeEditModal()">Cancel</button>
                             <button type="submit" class="btn btn-primary">Save Changes</button>
+                            <button type="button" class="btn btn-ghost" onclick="openShareModal()" style="color: var(--accent, #7C5CFF);">🔗 Share</button>
                             <button type="button" class="btn btn-ghost" style="margin-left: auto; color: var(--semantic-down);" onclick="deleteEntry()">Delete</button>
                         </div>
                     </form>
+                </div>
+            </div>
+
+            <!-- Share Report Modal -->
+            <div id="shareModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1001; padding: var(--space-8);">
+                <div class="card" style="max-width: 520px; margin: 0 auto;">
+                    <div class="card-header">
+                        <span class="card-title">Share this report</span>
+                        <button class="btn btn-ghost" onclick="closeShareModal()" style="padding: var(--space-1);">✕</button>
+                    </div>
+                    <p style="font-size: var(--text-sm); color: var(--text-muted); margin: 0 0 var(--space-3);">
+                        Anyone with this link can view the report — no login required.
+                    </p>
+                    <div id="shareLinkRow" style="display: none; gap: var(--space-2); align-items: stretch;">
+                        <input type="text" id="shareLinkInput" class="form-input" readonly style="flex: 1; font-size: var(--text-sm);">
+                        <button type="button" class="btn btn-primary" onclick="copyShareLink()" id="copyShareBtn">Copy</button>
+                    </div>
+                    <div id="shareEmpty" style="font-size: var(--text-sm); color: var(--text-secondary);">
+                        No share link yet. Generate one to share this entry publicly.
+                    </div>
+                    <div id="shareViews" style="display: none; font-size: var(--text-xs); color: var(--text-muted); margin-top: var(--space-3);"></div>
+                    <div style="display: flex; gap: var(--space-2); margin-top: var(--space-4);">
+                        <button type="button" class="btn btn-primary" onclick="generateShareLink()" id="generateShareBtn">Create share link</button>
+                        <button type="button" class="btn btn-ghost" onclick="revokeShareLink()" id="revokeShareBtn" style="display: none; color: var(--semantic-down); margin-left: auto;">Revoke link</button>
+                    </div>
                 </div>
             </div>
         </main>
@@ -649,6 +675,110 @@
             }
         }
 
+        // ===== Share modal =====
+        function setShareUI(data) {
+            const row = document.getElementById('shareLinkRow');
+            const empty = document.getElementById('shareEmpty');
+            const views = document.getElementById('shareViews');
+            const generateBtn = document.getElementById('generateShareBtn');
+            const revokeBtn = document.getElementById('revokeShareBtn');
+            const input = document.getElementById('shareLinkInput');
+            const copyBtn = document.getElementById('copyShareBtn');
+
+            if (data && data.shared && data.share_url) {
+                row.style.display = 'flex';
+                empty.style.display = 'none';
+                input.value = data.share_url;
+                generateBtn.style.display = 'none';
+                revokeBtn.style.display = 'inline-flex';
+                copyBtn.textContent = 'Copy';
+                if (typeof data.view_count === 'number') {
+                    views.style.display = 'block';
+                    views.textContent = `${data.view_count} view${data.view_count === 1 ? '' : 's'} so far`;
+                } else {
+                    views.style.display = 'none';
+                }
+            } else {
+                row.style.display = 'none';
+                empty.style.display = 'block';
+                input.value = '';
+                generateBtn.style.display = 'inline-flex';
+                revokeBtn.style.display = 'none';
+                views.style.display = 'none';
+            }
+        }
+
+        async function openShareModal() {
+            if (!currentEditId) return;
+            setShareUI(null);
+            document.getElementById('shareModal').style.display = 'block';
+            try {
+                const res = await fetch(`/api/journal/${currentEditId}/share`);
+                if (res.ok) {
+                    const data = await res.json();
+                    setShareUI(data);
+                }
+            } catch (e) {
+                console.error('Error loading share state', e);
+            }
+        }
+
+        function closeShareModal() {
+            document.getElementById('shareModal').style.display = 'none';
+        }
+
+        async function generateShareLink() {
+            if (!currentEditId) return;
+            const btn = document.getElementById('generateShareBtn');
+            btn.disabled = true;
+            try {
+                const res = await fetch(`/api/journal/${currentEditId}/share`, { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    setShareUI({ shared: true, share_url: data.share_url, view_count: 0 });
+                } else {
+                    alert(data.error || 'Failed to create share link');
+                }
+            } catch (e) {
+                alert('Error creating share link');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function revokeShareLink() {
+            if (!currentEditId) return;
+            if (!confirm('Revoke this share link? Anyone with the URL will lose access.')) return;
+            try {
+                const res = await fetch(`/api/journal/${currentEditId}/share`, { method: 'DELETE' });
+                const data = await res.json();
+                if (data.success) {
+                    setShareUI(null);
+                } else {
+                    alert(data.error || 'Failed to revoke');
+                }
+            } catch (e) {
+                alert('Error revoking share link');
+            }
+        }
+
+        async function copyShareLink() {
+            const input = document.getElementById('shareLinkInput');
+            const btn = document.getElementById('copyShareBtn');
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(input.value);
+                } else {
+                    input.select();
+                    document.execCommand('copy');
+                }
+                btn.textContent = 'Copied!';
+                setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+            } catch (e) {
+                alert('Could not copy. Select the link manually.');
+            }
+        }
+
         // Escape HTML
         function escapeHtml(text) {
             if (!text) return '';
@@ -660,7 +790,9 @@
         // Handle keyboard shortcuts
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
-                if (document.getElementById('editModal').style.display === 'block') {
+                if (document.getElementById('shareModal').style.display === 'block') {
+                    closeShareModal();
+                } else if (document.getElementById('editModal').style.display === 'block') {
                     closeEditModal();
                 } else if (document.getElementById('newEntryForm').style.display === 'block') {
                     hideNewEntryForm();

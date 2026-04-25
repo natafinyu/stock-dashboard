@@ -975,6 +975,27 @@ def init_db():
             ON journal_entries(user_id, created_at DESC)
         """)
 
+        # ========== REPORT SHARES ==========
+        conn.execute(sql_for_db("""
+            CREATE TABLE IF NOT EXISTS report_shares (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                share_token TEXT NOT NULL UNIQUE,
+                journal_entry_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                view_count INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                revoked_at TIMESTAMP
+            )
+        """))
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_report_shares_entry
+            ON report_shares(journal_entry_id)
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_report_shares_token
+            ON report_shares(share_token)
+        """)
+
         # ========== ANALYSIS HISTORY ==========
         conn.execute(sql_for_db("""
             CREATE TABLE IF NOT EXISTS analysis_history (
@@ -10150,6 +10171,180 @@ async def delete_journal_entry(entry_id: int):
         return {"success": True}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+# ============== REPORT SHARING ==============
+
+def _share_url(token: str) -> str:
+    """Build the absolute share URL for a given token."""
+    base = (BASE_URL or "").rstrip("/")
+    return f"{base}/share/report/{token}" if base else f"/share/report/{token}"
+
+
+def _fetch_journal_entry_for_user(entry_id: int, user_id: int) -> Optional[dict]:
+    """Load a journal entry that belongs to user_id, or None."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+    with get_db() as conn:
+        row = conn.execute(f"""
+            SELECT id, user_id, entry_type, title, content, related_symbol,
+                   decision_reasoning, expected_outcome, actual_outcome,
+                   outcome_updated_at, created_at
+            FROM journal_entries
+            WHERE id = {placeholder} AND user_id = {placeholder}
+        """, (entry_id, user_id)).fetchone()
+    return dict(row) if row else None
+
+
+@app.post("/api/journal/{entry_id}/share")
+async def create_report_share(entry_id: int, user: dict = Depends(require_auth)):
+    """Create (or reuse) a public share link for a journal entry the user owns."""
+    entry = _fetch_journal_entry_for_user(entry_id, user["id"])
+    if not entry:
+        raise HTTPException(status_code=404, detail="Journal entry not found")
+
+    placeholder = "%s" if USE_POSTGRES else "?"
+    try:
+        with get_db() as conn:
+            existing = conn.execute(f"""
+                SELECT share_token FROM report_shares
+                WHERE journal_entry_id = {placeholder}
+                  AND user_id = {placeholder}
+                  AND revoked_at IS NULL
+                ORDER BY id DESC LIMIT 1
+            """, (entry_id, user["id"])).fetchone()
+
+            if existing:
+                token = existing["share_token"]
+            else:
+                token = generate_token()
+                conn.execute(f"""
+                    INSERT INTO report_shares (share_token, journal_entry_id, user_id)
+                    VALUES ({placeholder}, {placeholder}, {placeholder})
+                """, (token, entry_id, user["id"]))
+                conn.commit()
+
+        return {
+            "success": True,
+            "share_token": token,
+            "share_url": _share_url(token),
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/journal/{entry_id}/share")
+async def get_report_share(entry_id: int, user: dict = Depends(require_auth)):
+    """Return the active share link for a journal entry, if any."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+    with get_db() as conn:
+        row = conn.execute(f"""
+            SELECT share_token, view_count, created_at
+            FROM report_shares
+            WHERE journal_entry_id = {placeholder}
+              AND user_id = {placeholder}
+              AND revoked_at IS NULL
+            ORDER BY id DESC LIMIT 1
+        """, (entry_id, user["id"])).fetchone()
+
+    if not row:
+        return {"success": True, "shared": False}
+
+    return {
+        "success": True,
+        "shared": True,
+        "share_token": row["share_token"],
+        "share_url": _share_url(row["share_token"]),
+        "view_count": row["view_count"],
+        "created_at": row["created_at"],
+    }
+
+
+@app.delete("/api/journal/{entry_id}/share")
+async def revoke_report_share(entry_id: int, user: dict = Depends(require_auth)):
+    """Revoke any active share link for a journal entry."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+    try:
+        with get_db() as conn:
+            conn.execute(f"""
+                UPDATE report_shares
+                SET revoked_at = CURRENT_TIMESTAMP
+                WHERE journal_entry_id = {placeholder}
+                  AND user_id = {placeholder}
+                  AND revoked_at IS NULL
+            """, (entry_id, user["id"]))
+            conn.commit()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/share/report/{share_token}", response_class=HTMLResponse)
+async def view_shared_report(request: Request, share_token: str):
+    """Public, no-auth view of a shared journal entry."""
+    placeholder = "%s" if USE_POSTGRES else "?"
+    with get_db() as conn:
+        row = conn.execute(f"""
+            SELECT rs.id AS share_id, rs.share_token, rs.view_count, rs.created_at AS shared_at,
+                   je.id AS entry_id, je.entry_type, je.title, je.content, je.related_symbol,
+                   je.decision_reasoning, je.expected_outcome, je.actual_outcome,
+                   je.outcome_updated_at, je.created_at AS entry_created_at,
+                   u.display_name, u.username, u.email
+            FROM report_shares rs
+            JOIN journal_entries je ON je.id = rs.journal_entry_id
+            JOIN users u ON u.id = rs.user_id
+            WHERE rs.share_token = {placeholder}
+              AND rs.revoked_at IS NULL
+        """, (share_token,)).fetchone()
+
+        if not row:
+            return templates.TemplateResponse(
+                "share-report.html",
+                {"request": request, "not_found": True},
+                status_code=404,
+            )
+
+        conn.execute(f"""
+            UPDATE report_shares
+            SET view_count = view_count + 1
+            WHERE id = {placeholder}
+        """, (row["share_id"],))
+        conn.commit()
+
+    record = dict(row)
+    type_info = next(
+        (t for t in JOURNAL_ENTRY_TYPES if t["id"] == record["entry_type"]),
+        {"id": record["entry_type"], "name": (record["entry_type"] or "Note").title(),
+         "icon": "📝", "color": "#94A3B8"},
+    )
+
+    author = (
+        record.get("display_name")
+        or record.get("username")
+        or (record.get("email") or "").split("@")[0]
+        or "Anonymous"
+    )
+
+    created = record.get("entry_created_at")
+    if isinstance(created, str):
+        try:
+            created_dt = datetime.fromisoformat(created.replace("Z", "+00:00")) if "T" in created \
+                else datetime.strptime(created, "%Y-%m-%d %H:%M:%S")
+            formatted_date = created_dt.strftime("%b %d, %Y")
+        except Exception:
+            formatted_date = created
+    elif isinstance(created, datetime):
+        formatted_date = created.strftime("%b %d, %Y")
+    else:
+        formatted_date = ""
+
+    return templates.TemplateResponse("share-report.html", {
+        "request": request,
+        "not_found": False,
+        "entry": record,
+        "type_info": type_info,
+        "author": author,
+        "formatted_date": formatted_date,
+    })
 
 
 # ============== EMPLOYEE EQUITY ==============
